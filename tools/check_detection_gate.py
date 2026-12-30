@@ -57,7 +57,7 @@ def component(spec):
 
 INVENTORY = {
     f"{s}.{n}" for s, count in ((1, 5), (2, 9), (3, 9), (4, 6), (5, 4), (6, 5), (7, 3)) for n in range(1, count + 1)
-} | {"6.7", "7.5", "7.6", "7.7", "7.8", "7.10"}  # 6.6 declined, 7.4 in 7.3, 7.9 in 7.8.
+} | {"6.7", "7.5", "7.6", "7.7", "7.8", "7.10"} | {f"8.{i}" for i in range(1, 9)}
 LINKS = {
     "agents/detection_agent.py#run_detection_agent": {
         "prepare_primary",
@@ -66,6 +66,7 @@ LINKS = {
         "run_anthropic_detection_visual_registry_agent",
         "run_ordinary_membership",
         "classify_islands",
+        "JOINT_MEMBERSHIP",
     },
     "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent": {
         "select_working_evidence",
@@ -94,6 +95,10 @@ LINKS = {
         "build_document_context",
         "format_document_context",
         "format_detection_v5_review_handoff",
+        "membership_input",
+        "check_delivery",
+        "resolve",
+        "included",
         "check_membership_capacity",
         "plan_membership_request",
         "membership_image_sizes",
@@ -144,6 +149,11 @@ LINKS = {
     "agents/island_inventory.py#registry_projection": {"island_metadata"},
     "agents/detection_ordinary_membership.py#run_ordinary_membership": {"build_island_images", "frozen_crops"},
     "agents/membership_images.py#build_island_images": {"PixelMap", "_adaptive_side", "_page_image"},
+    "agents/membership_input.py#prepare": {
+        "worklist", "format_island_ocr", "inventory_line", "format_document_context",
+        "fingerprint_lines", "pair_lines",
+    },
+    "agents/membership_decisions.py#resolve": {"separate_conflicts", "is_membership_view", "Membership"},
     "agents/island_discovery.py#discover": {
         "classifier", "assign_types",
         "build_pages",
@@ -334,7 +344,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "14.13"
+        current.get("detection") != "15.0"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

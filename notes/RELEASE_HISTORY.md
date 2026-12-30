@@ -5,6 +5,15 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 15.0 · 31 December 2026 · isolated staging candidate
+
+[Feature catalog](detection_13_features.md) · [Offline evidence](DETECTION_BENCHMARK.md)
+
+- Use one Membership request for 8.1 through 8.8. Reuse the original 6.3 OCR groups, inventory, crops, overviews, fingerprint and Q/X queue. Compute comparison features once before the request.
+- Replace the second Ownership request with directed assignments in the same answer. Shared sources cannot merge their owners. Preserve ambiguous notes for review.
+- Require individual pair decisions, scoped evidence, island statuses and separate review questions. Check completeness in Python and withhold conflicting links. Reserve response capacity for the actual worklist.
+- Keep Labor 14.3. Compare live results to the accepted 14.13 checkpoint. Offline delivery checks do not establish model quality.
+
 ## Detection 14.13 · 30 December 2026 · isolated staging
 
 [Feature catalog](detection_13_features.md) · [Handoff](detection_14_dimensions.md) · [Offline results](DETECTION_BENCHMARK.md)

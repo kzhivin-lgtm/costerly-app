@@ -401,6 +401,8 @@ def test_exif_orientation_identity_and_one_pixel_corner(monkeypatch):
 
 def test_offline_through_file_review_and_frozen_evidence(monkeypatch):
     from agents.detection_coordinates import indexed_crops
+    from agents.detection_version import DETECTION_1121
+    from island_fixture import solo_membership
 
     models = []
 
@@ -414,6 +416,9 @@ def test_offline_through_file_review_and_frozen_evidence(monkeypatch):
             meta = json.loads(req["messages"][0]["content"][0]["text"])
             assert meta == {"n": 1, "sheet": 1, "crop_size": [220, 180], "core_in_crop": [0, 0, 220, 180]}
             result = {"rows": [[meta["n"], "side_elevation"]]}
+        elif DETECTION_1121:
+            result = solo_membership("sheet-1-view-1")
+            assert set(result) == set(fields)
         else:
             assert "object_hypotheses" in fields
             result = {k: [] for k in fields}
@@ -446,7 +451,11 @@ def test_offline_through_file_review_and_frozen_evidence(monkeypatch):
         company_id="local", run_id="pixels", source_sha256="0" * 64, audit=audit
     )
     assert snapshot["views"][0]["bbox"] == expected
-    assert [fields[0] for fields in models] == ["sheets", "rows", "object_hypotheses"]
+    assert [fields[0] for fields in models] == [
+        "sheets", "rows", "pair_decisions" if DETECTION_1121 else "object_hypotheses"
+    ]
+    if DETECTION_1121:
+        assert audit["membership_coverage"]["complete"] and not audit["shared_source_review"]
     assert audit["island_verification"]["classification"]["status"] == "applied"
     assert audit["island_verification"]["islands"]["sheet-1-view-1"]["t"] == "side_elevation"
     assert snapshot["coordinate_frames"][0]["fusion_dimensions"] == dims(1200, 900)

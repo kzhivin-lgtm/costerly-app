@@ -112,7 +112,7 @@ def kind_of(request):
     if island_classification_schema(schema):
         return "island_classification"
     props = schema.get("properties", {})
-    if "object_hypotheses" in props:
+    if "object_hypotheses" in props or "pair_decisions" in props:
         return "membership"
     if "decisions" in props and "independent visual conflict resolver" in str(request.get("system")):
         return "role"
@@ -794,6 +794,10 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
         model_calls.bind(stage="island_verification" if "checks" in fields else stage)
         # The registry now plans the final primary request before this delivery.
         response, diagnostics = adapter.create_claude_message_streamed(client, **request)
+        if "pair_decisions" in fields:
+            # The joint contract owns the complete queue, attachments and annotations.
+            # Do not replay it through the legacy technical-only recovery loop.
+            return response, diagnostics
         if stage == "island_classification":
             # Recompilation reuses the verified inventory. Never hash or replay its crop payload.
             return response, diagnostics

@@ -780,11 +780,12 @@ def run_detection_agent(
             comparison.prepare_primary(ocr_package)
         # Recompiling Membership must not invoke Discovery or OCR a second time.
         from agents.island_classification import classify_islands
+        from agents.detection_version import JOINT_MEMBERSHIP
         run_registry = partial(
             run_anthropic_detection_visual_registry_agent,
             file_name=file_name, company_id=company_id,file_bytes=file_bytes,
             page_images=registry_images,regions=[],ocr_package=ocr_package,
-            verified_inventory={},
+            verified_inventory={}, joint_membership=JOINT_MEMBERSHIP,
             classifier=classify_islands,
             read_dimension_spans=(native_dimension_span_reader(
                 file_bytes, packets=dimension_pages

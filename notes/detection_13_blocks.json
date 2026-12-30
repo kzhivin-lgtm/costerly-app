@@ -1,12 +1,12 @@
 {
-  "detection": "14.13",
+  "detection": "15.0",
   "status": "release",
-  "count": 47,
+  "count": 55,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.30",
+      "revision": "1.31",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -23,9 +23,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Select Detection 14.13 for isolated staging with Labor 14.3.",
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "sha256": "beb140f2aa01a1d57ba164ebdaed2ff85f2e9d133d8c509926e952982aaa7c9e"
+      "note": "Select Detection 15.0 for the QA runtime with Labor 14.3. Keep the production route unchanged.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "f2c56af8ad63ba04db008ed28978df51d73e27c3f072f77f4d2275967144492c"
     },
     "1.2": {
       "name": "Original",
@@ -299,7 +299,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.20",
+      "revision": "1.21",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -320,9 +320,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "note": "Refresh the shared entry point for candidate handoff. Preserve the Discovery prompts and schema.",
-      "sha256": "30b73d16b3fb799b9e43b18baef781d6fa146c43aafe621062aea99be23c23d7"
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "note": "Preserve the Discovery input and prompt. Connect its frozen inventory to the joint Membership route.",
+      "sha256": "7ee9db54a929642dea4d5f20b685f5b460e68cd9d4aaa6b219f4b1f5270e4564"
     },
     "3.2": {
       "name": "Page inputs",
@@ -491,7 +491,7 @@
     },
     "3.9": {
       "name": "Island classification",
-      "revision": "1.13",
+      "revision": "1.14",
       "components": [
         "notes/detection_13_island_classification.md",
         "agents/island_classification.py",
@@ -509,9 +509,9 @@
         "3.8",
         "5.1"
       ],
-      "note": "Retain the separate classification pass when using the simplified Discovery contract.",
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "sha256": "02c483f3899940755d0cc9c0ea9cf8b36bdeaa876b01d7b26c2bcd68d3ddda9b"
+      "note": "Keep original classifications on the frozen inventory, including any challenged Role.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "6c390b473959d17baa4a8f367fc1b9818cdce0f8ad3929694d25057ea74b803a"
     },
     "4.1": {
       "name": "Validation",
@@ -724,7 +724,7 @@
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -780,15 +780,16 @@
         "6.5",
         "6.7",
         "7.1",
-        "7.8"
+        "7.8",
+        "8.3"
       ],
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "note": "Route every issued island once by page and role. Retain the original eligibility of context and render views.",
-      "sha256": "97f46cd836cb07162d4d8cd37a08139dc6a640ece25595316558f30a48543e82"
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "note": "Consume the structured catalog directly for full island accounting.",
+      "sha256": "4759a3fcae2b031e685d0a7bdd03b4c218971b2c7356cd2d4081c53ff8272c74"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -799,15 +800,16 @@
       ],
       "consumers": [
         "6.4",
-        "6.7"
+        "6.7",
+        "8.1"
       ],
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "note": "Keep image inventory independent of local and cross-sheet nominations. Preserve every existing crop.",
-      "sha256": "7dafa54c0e4f4313a359c852558b5d4dab01a218b3ac8bf5ed0410a0b3e27024"
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "note": "Require one labeled image per island in the single joint delivery.",
+      "sha256": "c6994da2b95ed07dde1b5a296c136c251dc4dcd0e5b88db57240ccd92718dca3"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -833,15 +835,17 @@
         "6.7",
         "7.1",
         "7.6",
-        "7.8"
+        "7.8",
+        "8.1",
+        "8.7"
       ],
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "note": "Carry localized caption references and reuse the single sheet item index. Keep spatial OCR records intact when disambiguating numeric input.",
-      "sha256": "ec0c3d34d6680eb43e771c323596454698be12b75ffa7e9a31bbcd63be0179f2"
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "note": "Reuse format_island_ocr and its position receipt. Keep the SF ledger in Python and identify notes by scope.",
+      "sha256": "4ec777bcf8ed30a5b09fff6b672e947018098cdbcc9b4d3eae0eab6784aaf259"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -855,11 +859,12 @@
       ],
       "consumers": [
         "6.5",
-        "6.7"
+        "6.7",
+        "8.1"
       ],
-      "note": "Keep the page coordinate map and original overview images when carrying cross-sheet reasons.",
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "sha256": "1611330e0b8b0451454bea21ca9eb1780e9204fa5a5ba21b857e437b41df03cb"
+      "note": "Reuse the page context and validate each overview is delivered once.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "3a2296cd06111cebc3fb66980fe8b155ed7ce8970793a269de5fb32dbce2be16"
     },
     "6.5": {
       "name": "Document Context",
@@ -871,16 +876,17 @@
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent"
       ],
       "consumers": [
-        "6.7"
+        "6.7",
+        "8.3"
       ],
-      "revision": "1.6",
-      "sha256": "7759f7d1f52bfdd1489f1da225d6068c217d574dd0ef7b4a075078cbce59db9d",
-      "note": "Preserve the existing document context in both request routes with the new pair queue.",
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate."
+      "revision": "1.7",
+      "sha256": "02bedb538c28cbe83598de860afaac5a5a279070469788722cf057491df0b2a9",
+      "note": "Pass document context once with the mandatory worklist and no separate ownership call.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -913,10 +919,12 @@
         "agents/detection_membership_v11.py#collect_ownership",
         "agents/detection_shared_sources.py#add_link_schema"
       ],
-      "consumers": [],
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "note": "Measure the final request with explicit cross-sheet reasons, no extra provider calls.",
-      "sha256": "6f859efe2b1bc23bd56e096e6c5c6af6aefed52d99b8cea86ca2b40774d4989a"
+      "consumers": [
+        "8.1"
+      ],
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "note": "Plan after final serialization. Include room for per-pair evidence, statuses and notes. Do not resend truncated joint responses.",
+      "sha256": "4794973ea1b08155e0edeb284df0efa90dd438316e62be9ce94849b2bd2e3ab2"
     },
     "7.1": {
       "name": "Dimension Selection",
@@ -958,7 +966,7 @@
     },
     "7.3": {
       "name": "Dimensional Fingerprint",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/dimension_fingerprint.py",
         "use_cases/cycle_facts/references.py#dimension_token",
@@ -972,30 +980,32 @@
       "consumers": [
         "7.5",
         "7.6",
-        "7.8"
+        "7.8",
+        "8.1"
       ],
-      "note": "Keep one fingerprint and document weighting table for the scoped geometric pass. Carry reassigned positions without copying their votes.",
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "sha256": "603b62b60886b8268269d418ec13625b2f2460da93176db2c888f39075537ff2"
+      "note": "Project the existing fingerprint in the final evidence frame before the request. Preserve original occurrence links in Python.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "fa42d1fd986ef01734ab996e23a37f1c070933179168902a42330c1d5b982706"
     },
     "7.5": {
       "name": "Geometric Similarity",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/dimension_fingerprint.py#DimensionWeights",
         "agents/detection_cross_sheet.py#cross_sheet_pairs",
         "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph"
       ],
       "consumers": [
-        "7.8"
+        "7.8",
+        "8.1"
       ],
-      "note": "Keep all 7.5 weights and thresholds. Score only requested cross-sheet pairs at nomination time. Preserve local final-graph behavior.",
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "sha256": "096969b41657f347e7ebdb654913363dd510ca0c3bf1a7c783fc8a088d8dc882"
+      "note": "Compute local feature scores before the call and reuse the same graph after it. Keep all current coefficients.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "8cff734039f1e16a1f9f31c0801558cd881039257b4debd640a85c87a424ba7f"
     },
     "7.6": {
       "name": "Projection Compatibility",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/detection_projections.py",
         "agents/projection_geometry.py",
@@ -1004,30 +1014,32 @@
       ],
       "consumers": [
         "6.7",
-        "7.10"
+        "7.10",
+        "8.1"
       ],
-      "note": "Share the document field guard with numeric selection and link projection comparisons to local Q without repeating the analysis.",
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "sha256": "0c92c86d20a62afa0a5f9a79270fb0e3dc5f4a710fe95925f15448f0ae62d810"
+      "note": "Give projection candidates and their supplemental scope to the joint task.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "a17e1bdca66b4379baced5b5ee0e97430a9791b75efb8be487702eeda36b0bb6"
     },
     "7.7": {
       "name": "Visual Similarity",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/detection_pixel_outlines.py",
         "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent"
       ],
       "consumers": [
-        "7.10"
+        "7.10",
+        "8.1"
       ],
-      "note": "Register the accepted visual fallback unchanged. Reuse pixel outlines and measured horizontal spans at compatible scales.",
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "sha256": "6d99bfd969b097c95dda4f1f978f9f9e54c30bde6fdc06ad7b1ef3574d278742"
+      "note": "Expose the existing outline and span checks to Membership without treating them as identity.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "ceb49043bc48d1630e5c06c802007cb5aba58b7d7cee632bb55aa2984e7b2051"
     },
     "7.8": {
       "name": "Candidate Pairs",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/candidate_geometry.py",
         "agents/detection_cross_sheet.py",
@@ -1039,13 +1051,13 @@
       "consumers": [
         "7.10"
       ],
-      "note": "Combine 7.8 and 7.9. Compare all local islands, retain evidence roles, index corroborated geometry and allow optional item plus projection links.",
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "sha256": "a16b4cc66ee76448895b6c33eaa2c51926786e36bc1526992c304b10c538b097"
+      "note": "Keep cross-sheet match terms from the 7.5 pass for the joint request. Preserve nomination rules.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "24a936d8a644a514c7d0a951c479fe39f0ccafcf88ce68a4a27a26361d35023b"
     },
     "7.10": {
       "name": "Candidate Pair Queue",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/candidate_queue.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1054,11 +1066,131 @@
         "tests/test_detection1413.py"
       ],
       "consumers": [
-        "6.7"
+        "6.7",
+        "8.1"
       ],
-      "note": "Emit stable, deduplicated Q and X. Preserve reasons, third views, zero scores and authored source references independently of grouping.",
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "sha256": "9848647d867965f74ba46148af72159236dfc9bc2cba7306f52d0668ad69525b"
+      "note": "Use all the Q and X IDs directly. Check endpoints once and account for each returned comparison.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "c3fd48fe9f1d4ccbabf445bc921f18fc7fef8dacc220fd27e3695100be17c218"
+    },
+    "8.1": {
+      "name": "Membership Prompt",
+      "revision": "1.0",
+      "components": [
+        "agents/prompts/membership.md",
+        "agents/membership_input.py",
+        "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
+        "agents/detection_agent.py#run_detection_agent"
+      ],
+      "consumers": [
+        "8.2",
+        "8.3"
+      ],
+      "note": "Use the accepted English prompt and one structured inventory. Deliver each crop, overview, OCR group and pair once.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "1bd30f5167b0e2259722711768ab56f807ea834ec071e568254b7f3c7485234c"
+    },
+    "8.2": {
+      "name": "Membership JSON Schema",
+      "revision": "1.0",
+      "components": [
+        "agents/schemas/membership.json",
+        "agents/compact_json.py#layout",
+        "tests/test_detection15.py"
+      ],
+      "consumers": [
+        "8.8"
+      ],
+      "note": "Use one verdict per issued pair with inline criterion, witness and source references. Carry additional observations separately.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "8431f939a881e520e7aab3ad45a5f559be10c7185e918b3da90efa7c03121cb0"
+    },
+    "8.3": {
+      "name": "Document Structure & Assembly Set",
+      "revision": "1.0",
+      "components": [
+        "agents/membership_input.py",
+        "agents/membership_decisions.py"
+      ],
+      "consumers": [
+        "8.4",
+        "8.5"
+      ],
+      "note": "Respect document, sheet, annotation and island scope. Keep original Roles and audit justified exceptions.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "bb82b732227c800545ba8f8b9f533f43a5cb6e43982e85d51ee7c683ca129c87"
+    },
+    "8.4": {
+      "name": "Technical View Grouping",
+      "revision": "1.0",
+      "components": [
+        "agents/membership_decisions.py",
+        "agents/schemas/detection_registry_schema.py#derive_detection_proof_components"
+      ],
+      "consumers": [
+        "8.8"
+      ],
+      "note": "Form provisional components only from supported technical identity edges. Withhold conflicting paths without inferring a direct link.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "c59d567034a56e4fea5aaa49a8c912ad72f06bb33c41f7e82fb3179316b8a133"
+    },
+    "8.5": {
+      "name": "Supporting Evidence Assignment",
+      "revision": "1.0",
+      "components": [
+        "agents/membership_decisions.py",
+        "agents/anthropic_adapter.py#normalize_detection_v711_presentation_render_decisions"
+      ],
+      "consumers": [
+        "8.6",
+        "8.7"
+      ],
+      "note": "Treat directed support, including renders, separately from technical identity. Preserve supported single and shared assignments.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "53b2cf833094146fb53b771fbbd6ee0b9fdfda8a01efae1328cac5ea3970e95d"
+    },
+    "8.6": {
+      "name": "Shared Source Ownership",
+      "revision": "1.0",
+      "components": [
+        "agents/membership_decisions.py",
+        "agents/detection_shared_sources.py#freeze_source_links",
+        "agents/detection_ordinary_membership.py#run_ordinary_membership",
+        "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent"
+      ],
+      "consumers": [
+        "8.8"
+      ],
+      "note": "Assign one or more owners in the same answer. Pass shared sources by existing IDs and preserve independently marked depictions.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "c4dd103e0dd739ab8d7e431978f56997c2c069b94e8837df9da45c05b61fada9"
+    },
+    "8.7": {
+      "name": "Annotation Assignment",
+      "revision": "1.0",
+      "components": [
+        "agents/membership_decisions.py",
+        "agents/detection_view_text.py#bind_sheet_annotations"
+      ],
+      "consumers": [
+        "8.8"
+      ],
+      "note": "Bind annotations and out-of-inventory OCR notes by scope. Preserve administrative exclusions and undecided assignments.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "7d33dca17d193b39c79d4f2fcb27e433e0d398f7b979c659d244938df13ee62d"
+    },
+    "8.8": {
+      "name": "Membership Output",
+      "revision": "1.0",
+      "components": [
+        "agents/membership_decisions.py",
+        "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
+        "tests/test_detection15.py"
+      ],
+      "consumers": [],
+      "note": "Check pair, island, assignment and evidence coverage separately. Retain answers, Review Required and gaps for verification.",
+      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
+      "sha256": "912b0810741a12c781a937f7a0fb1b2cd38f499259c60f833a483737efdbf38c"
     }
   },
   "removed": {}

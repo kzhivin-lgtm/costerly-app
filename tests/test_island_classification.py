@@ -199,6 +199,8 @@ def test_overflow_restarts_numbering_and_isolates_failed_batches(monkeypatch, fa
 
 def test_detection_counts_classification_once_including_fallback(monkeypatch):
     from types import SimpleNamespace
+    from agents.detection_version import DETECTION_1121
+    from island_fixture import solo_membership
 
     from agents.detection_agent import run_detection_agent
 
@@ -215,7 +217,9 @@ def test_detection_counts_classification_once_including_fallback(monkeypatch):
             payload = {
                 "discovery": {"sheets": [sheet(card())]},
                 "island_classification": {"rows": labels},
-                "membership": {"object_hypotheses": [], "presentation_render_decisions": []},
+                "membership": solo_membership("sheet-1-view-1") if DETECTION_1121 else {
+                    "object_hypotheses": [], "presentation_render_decisions": []
+                },
             }[kind]
             response, diag = mock_response(payload, request["model"])
             response.model_copy = lambda update: SimpleNamespace(**(vars(response) | update))

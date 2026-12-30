@@ -313,6 +313,8 @@ def bind_sheet_annotations(annotations, proposals, registry, views):
         targets = set()
         if annotation["administrative"]:
             reason = "administrative_sheet_context"
+        elif proposal and proposal.get("disposition") == "pending":
+            reason = "pending_membership_scope"
         elif not candidates:
             reason = "no_object_on_sheet"
         elif proposal and proposal.get("disposition") == "unrelated" and not proposal["view_ids"]:

@@ -1,5 +1,31 @@
 # Detection Agent benchmark
 
+## Detection 15.0 · offline delivery · 31 December 2026
+
+[verified] One primary Membership request per saved input. Separate 8.6
+requests were absent. The replay used real evidence, a scripted answer
+and disabled network access. Each incoming OCR record maps to a compact
+position. Exact aliases share positions while distinct locations survive.
+The source text matched the 6.3 formatter. Image counts include overviews.
+
+| Saved 14.13 input | Islands | Images | OCR records | Positions | Headers | Q | X | Local input estimate | Output allowance |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Floor 06 A | 91 | 104 | 9,790 | 9,014 | 334 | 93 | 31 | 262,291 | 20,000 |
+| Floor 06 B | 97 | 110 | 9,790 | 9,014 | 330 | 127 | 28 | 274,548 | 22,736 |
+| TV Unit | 13 | 14 | 179 | 179 | 26 | 6 | 0 | 20,524 | 6,144 |
+
+The earlier 8.2 experiment grouped only consecutive OCR entries. Floor 06 B
+had 2,556 headers, a local estimate of 457,543 and actual input of 486,172.
+The new estimates include the final measurement spans. Measure actual usage
+and elapsed time separately for each new live job.
+
+[verified] The 22 archived queues retained their endpoints. Scripted
+responses exercised explicit insufficient evidence, missing, duplicate and
+unknown pair IDs. The local Detection Gate covered 55 subblocks.
+[unknown] Live schema acceptance, pair accuracy, item count and supporting
+assignments still need fresh staging jobs. Retest shared plans and the TV
+Unit render before accepting block 8.
+
 ## Detection 14.13 · TV Unit on isolated staging · 30 December 2026
 
 [verified] Keep block 7. The two one-page inputs have 13/13 matched

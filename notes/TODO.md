@@ -3178,7 +3178,7 @@ from evidence lost at the boundary and later grouping mistakes.
     Crop generation rose from 1.81 to 6.04 s with the larger inventory
     and original OCR rasters. Primary input rose from 53,271 to 192,039
     tokens. Retest optimizations without dropping text or control values.
-  - [P1 deferred until Membership review] Compare technical splits, merges,
+  - [P1 open in Membership, before measuring final grouping] Compare technical splits, merges,
     attachments, Registry and end-to-end times separately. Both runs
     logged RegistryReplayError. A local controlled reconstruction with
     saved 14.4 inventory, simulated request markers and partial responses
@@ -3187,6 +3187,12 @@ from evidence lost at the boundary and later grouping mistakes.
     the cached inventory. Excluding only those markers let it return.
     Check replay scope without relaxing checks on actual Membership calls.
     No runtime changes. Do not attribute this to the 6.4 page selection.
+    [verified] The two Floor 06 runs and TV Unit on 14.13 all retain
+    render_review_pending and record RegistryReplayError at render_review.
+    All three timing receipts include the render recompile. Check unused
+    replies and technical partition preservation separately. The exception
+    subtype alone does not establish which guard fired. Do not count these
+    as completed attachments or assume the model skipped its comparison.
 - 6.5 Document Context, P1, included in 14.5 for staging validation.
   - [Verified staging] All 15 Floor 06 pages indexed. Native sheet
     marks matched the local stamp on all 13 item sheets. TV retained
@@ -4033,6 +4039,9 @@ Profile the unchanged document lexicon lookup separately from queue work.
 On six local Floor 06 replays relevant_context took 5.21 to 5.41 s per
 input (approximately). Confirm a live cost before changing it. Preserve
 matching terms and prompt content. No runtime change in the 7.10 trial.
+In the 14.13 input audit four local lookups on two saved Floor 06
+requests took 8.52 to 8.87 s each. Results were identical within each
+input. Measure the actual repeated work before estimating savings.
 
 [7.7 Visual Similarity, P1 completed, owner accepted 30 December 2026]
 Keep current A unchanged. No expansion or deletion. The off trial
@@ -4042,12 +4051,19 @@ DETECTION_BENCHMARK.md and private visual-similarity-7.7/off/report.md.
 
 [Owner deferred beyond block 7. The 8.1 diagnosis is now active.] Retain
 the full cross-block findings in architecture.md in the parent folder.
-- P1, 6.1, 6.7 and 8.1–8.2. Use existing structured views instead of
-  reading the prepared request text back into the render selector.
+- P1, 8.1–8.2 consuming 6.1 and 6.7. Use existing structured views
+  instead of reading the prepared request text back into the render selector.
+  Keep the catalog and capacity planner. The parser is in Membership.
+  Build the final request from the catalog and queue directly. On 21
+  saved inputs the two selectors agreed on 634 eligible views, 1,045
+  local pairs and 81 attachment IDs. Only technical_groups was exercised.
   Validate complete requests, annotation scope and fallback routing.
 - P1, 8 through 10. Profile repeated Registry work alongside the existing
   replay issue. Reuse invariant facts, images and candidates only with
-  matching inputs. Keep separate decisions and validation.
+  matching inputs. Eight local recompilations on three 14.13 traces
+  (4, 3, 1). Separate OCR assignment, overviews, contours, pair work
+  and request preparation from answer-dependent validation. Reuse the
+  verified composition and shared owner links in Registry.
 - P1, 7.3, 10 and 11. [Owner deferred, 30 December] At the Fingerprint
   handoff to Evidence Package, carry the primary and additional dimension
   records with source IDs, page coordinates and ownership. Reuse 7.3
@@ -4129,10 +4145,12 @@ Membership output contract.
 
 **P1, active. Block 8. Membership.**
 Owner authorized the transition on 30 December after the TV Unit check.
-Start with 8.1 and 8.2 together for diagnosis. Preserve IDs, coordinates,
-Type, Role and detail_parent, including unknown types and verified parent
-references. Use the existing 7.10 queue. Separate technical grouping,
-supporting links, shared ownership, annotation assignment and validation.
+The owner accepted Stage I input, Stage II assembly decisions for
+8.3–8.7, the 8.1 English prompt and the 8.8 output for integration.
+Active work is 8.2 schema review. Preserve IDs, coordinates, original Type, Role and detail_parent,
+including unknown types and verified parent references. Use the existing
+7.10 queue. Distinguish the decisions for technical grouping, supporting
+links, shared ownership, annotation assignment and validation.
 An island may supply evidence without creating an item.
 
 [verified] The [entry diagnostic](DETECTION_BENCHMARK.md) reproduces a
@@ -4144,6 +4162,348 @@ check false joins on independent objects, Floor 06 sheet 7, shared
 sources, missing views, rendered attachments and input size. Preserve
 explicit pair endpoints and witnesses. No change to deployed logic
 approved. Revisit the structured handoff finding under block 7.
+
+[8.1–8.2, P1 owner decision] Python alone issues internal IDs within the
+existing entity types. Membership references issued island, pair and
+source IDs verbatim. Return groups using member references. Never ask
+the model for new keys or use printed product numbers as internal IDs.
+Python assigns object_id in Object Registry. Validate references against
+the issued set by type and scope. Flag invalid references without
+guessing replacements or treating failed comparisons as negative.
+
+[8.1, P1 owner direction] Every retained 7.10 pair requires comparison.
+Q and X describe how pairs were selected. Neither queue membership nor
+the score proves a common item. An omitted comparison is never a negative.
+Keep the existing queue as the worklist. No new all-to-all search.
+Account for attachment comparisons without giving renders merge authority.
+The earlier agent proposal to require a separate verdict for X only is
+superseded. Output decisions are deferred, including how to verify coverage.
+
+[8.1, P1 owner decisions] Identify each distinct item to be manufactured,
+determine which islands depict or support it, and justify each assignment.
+Assemble items, assign supporting evidence, identify standalone items and
+account for every island. Use English for the design. Include topology
+in Geometric & Visual Compatibility and one concise sentence per material
+criterion. Explain both the item and competing links for a solo view.
+Reuse derived vector measurements. Map existing named sources to their
+uses. The future English prompt must explain how to perform each task.
+Assign supporting evidence during assembly. Provide the evidence once
+across Membership. Refer to source IDs for every additional use. Do not
+resend the same input with a different task. Check the full call trace.
+
+[P1 owner decision] Use three final island statuses, Member, Standalone
+and Unrelated, with no separate Unresolved. Use Unrelated if no link
+is established and the view does not establish a standalone item. Preserve
+the difference between an unrelated subject and insufficient evidence
+in the explanation. Owner approved Review Required as a separate flag for
+material ambiguity, with a focused question and issued IDs for block 9.
+Missing comparisons remain coverage errors. Owner approved a justified Role exception for the
+first experiment. Retain original metadata. Allow an exception only if
+needed and reconcile any affected comparisons omitted because
+of the original Role. In a24b279f, sheet-7-view-4 had a detail modifier,
+a supplemental projection and zero technical Q. This does not establish
+a classification error. Proposed input map and decision criteria in
+`benchmarks/detection/membership-8/input-8.1/membership-design.md`.
+
+Link plans, notes, renders and photos to one or several items during the
+first assembly. Preserve the 7.8 multi-item rule. A shared source cannot
+join otherwise independent items. Include OCR notes without a Discovery
+island and reuse confirmed scope. The 8.4.27
+Floor 06 comparison found zero positive render decisions globally and
+four valid attachments with focused inputs. Preserve that control before
+retiring a separate pass. Recheck these assignments on 15.0 staging.
+
+[verified] All 201 primary island crops use the outer bbox once. Both
+inventory sections repeat the 201 IDs and Types. Ownership repeats all
+ISLAND OCR sections, every island row and 61 images. In the three runs
+strong_dimension_pair_review and group_review reuse 18 and 34 images.
+All 12 strong-pair questions also appear as group signals.
+
+[P1 owner approved, 7 to 8] Prepare 7.5 once before Membership and reuse
+the result on unchanged evidence. Preserve chains and evidence envelopes.
+On these inputs early scores and features matched all 226 local pairs.
+Keep 7.8 selection and transmit one 7.10 queue. Test score visibility
+separately with identical Q/X evidence. Check false joins, missed links,
+assignment of shared sources and complete coverage. A score and the
+matches used to compute it cannot count as independent evidence.
+
+[8.1, P1 approved for integration] The accepted English prompt is in the
+private study membership-8/input-8.1/membership-prompt-8.1.md.
+It covers 8.3 through 8.7 within one primary call using the agreed input.
+Retire the separate Ownership call by including shared source links and
+ambiguous annotations in that pass. No second image delivery.
+Use the agreed 8.8 output for 8.2. Test the integrated block before
+connecting 9 and 10. Validate provisional groups and form the final
+Object Registry only after verification. See the private 8.1 design
+and reuse-audit.json for details.
+
+[8.1, P1 integrated in Detection 15.0, staging acceptance pending]
+Stage I input mapping accepted in the private Membership design above.
+Move local scoring earlier without changing the 7.5
+formula. Pass 7.7 comparison results to both consumers for identical
+inputs. Retain matched features alongside scores for selected cross-sheet
+pairs at the 7.8/7.9 handoff and attach grounds to Q/X in 7.10. Preserve
+pair selection and IDs. No separate redesign of blocks 1 through 6.
+
+[8.3–8.7, P1 owner decision] One accepted same-item link to any member
+joins a view to the whole item. A–B and B–C need no direct A–C proof.
+Compare A–C if issued. Missing support differs from evidence of conflict.
+Shared support cannot merge owners. Preserve this under ID permutations.
+
+[8.3–8.7, P1 Stage II owner direction] Design without a second numeric
+merge score after Membership. Keep 7.7, Python reference and coverage
+checks and a single verification stage. Use the existing merge behavior
+as the offline control. Do not propagate borrowed support recursively.
+
+[P1, active, owner reopened 7.5 under Membership] Evaluate the score
+and use of 7.3 document frequency. Keep the accepted runtime as control.
+On 21 frozen inputs, current vs unit multiplier vs direct rarity won
+358/358/320 of 584 provisional comparisons. Only 27 distinct positive
+reference pairs. No proof of item accuracy. See the private Membership
+design, size-evidence/report.md. Isolate display of the scalar in the
+first comparison with identical candidates and measured evidence.
+
+[7.5 under 8.3–8.7, P1 owner-requested offline comparison completed]
+The 21-input A/B/C comparison and 29 synthetic checks are in the private
+Membership design under size-evidence/abc/report.md. Of 560 provisionally
+labeled queued pairs, A connected 104 positives and 13 negatives, B 115
+and 35, C 141 and 70. Automatic reinforcement missed its false-join goal.
+Uniqueness alone versus B gave −2 positives and +3 negatives. Group
+support alone gave +29 and +33. No new Membership answer was evaluated.
+
+[7.5 under 8.3–8.7, P1 second offline experiment completed]
+The private size-evidence/abc/within-sheet/report.md records 21 inputs
+and 22 synthetic cases. Direct compatible / incompatible counts on the
+original controls were A 92/13 and B 103/35. One wholly local round
+changed them to 103/20 and 114/35. Of B's 37 ungraded additions, 20 were
+direct and 17 followed from connectivity. Provisional drawing review
+found 14 compatible, 18 support, four suspect repeats of one wall pair
+and one uncertain. No live model quality claim.
+
+[P1 active, owner priority] Verify each criterion on direct links before
+optimizing evidence strength, grouping and island statuses. Separate
+identity, support, contradiction and absent evidence in the audit.
+Check missed as well as accepted direct relations.
+
+[P1 completed offline comparison, Documentary Relations experiment 1]
+The private membership-8/input-8.1/documentary-relations/report.md records
+21 inputs from four documents. On 202 queued reference observations A and
+B each had 40 correct, 0 false and 162 missed. Full printed marks in B
+removed two synthetic collisions. C added direct callout-to-caption
+matching and reached 117/0/85. Reusing the issued 7.8 plan as a source
+anchor in a separate check reached 118/0/84 and all three Apartment 07
+references in 7/7 sets. C found all 17 synthetic links but confused a
+finish letter with an elevation call in one of 33 cases. No live change.
+
+[P1 completed offline, Documentary Relations experiment 2]
+Owner selected C with the 7.8 plan anchor. The private
+membership-8/input-8.1/documentary-relations/second/report.md records the
+21-set replay and 71 synthetic cases. On the original inputs, 151 of 202
+queued references were recovered versus 118. A second archived OCR of
+the same HSL 07 PDF, with reused vector callouts, brought this to 165.
+Two old HSL 07 controls on sheet 10 have no direct call. Preserve the
+frozen denominator for comparisons and use 14 direct HSL 07 references
+for the corrected view. No observed wrong final claims. Scoped lookup
+found 55/56 Floor 06 and 14/14 Apartment 02 unissued references.
+Keep the failed proximity-only variant out of integration.
+
+[P1 completed, owner accepted Documentary Relations for integration]
+See membership-8/input-8.1/documentary-relations/final/report.md. On
+the 21 fixed inputs both vectors and a pixel-only fallback with OCR
+recovered identical 179/202 issued and 69/70 scoped references. OCR
+and boxes alone found 48/202. No false final claims observed. Synthetic
+cases passed 79/79 with vectors and 78/79 with bitmaps. A single richer
+HSL 07 OCR archive produced 14/14 with both methods, yielding 193/200
+on the corrected key. The remaining seven issued and one outside miss
+repeat Floor 06 sheet 8 with no number after the elevation heading.
+All nine unmapped Apartment sheet 12 calls lack source islands.
+
+[P1 pending integration of the accepted design] Use C with the 7.8 plan,
+scoped marks, verified caption owners and pointer references. Prefer
+existing vectors with page pixels as fallback. Keep direct evidence
+separate from identity. Check source coverage in one live run,
+missing source regions and the cost of reusing raster crops on scans.
+Retest the isolated repeated-symbol miss. Test support-only delivery for
+the 55 Floor 06 observations and explicit cross-sheet nominations for
+Apartment 02 before any queue change. No deployment or runtime edits.
+[P1 completed, owner closed Dimensional Compatibility for integration]
+Experiment 1 complete offline. Retest before integration. Across 21 saved
+inputs and 582 provisional measurement controls, A/B/C had 340/139/47,
+329/67/58 and 375/67/12 correct/false/missed with vector support.
+Without vectors C had 351/73/36. All 46 recovered controls with vectors
+came from Floor 06 sheet 7. Both chains worked for all six issued
+top/bottom pairs. Two runs excluded the top view upstream. Check these
+separately. TV Unit lost the wrong 350 mm match in 5/5 but also lost
+200 and 360 in bda63860. C passed 31/35 synthetic cases with vectors,
+30/35 without. No scoring, grouping, runtime or deployment changes.
+Owner selected C. Experiment 2 complete offline. C2 restores all 11
+lost controls in both paths. The frozen key gives 380/0/7 with vectors
+and 356/0/31 without. Seven references on Floor 06 sheet 14 pair 910 mm
+on adjacent modules. With those corrected the counts become 380/0/0
+and 356/0/24. HSL 07 sheet 8 now uses the right 1280 mm interval with
+vectors and abstains without them. TV Unit and sheet 7 checks retained.
+Synthetic C2 passes 47/50 and 46/50. No runtime or deployment changes.
+Owner selected C2. The independent offline trial exposed a cross-sheet gap.
+Adda_2 yielded A 6/6, C 3/6 and C2 0/6 issued positive measurements
+on two cross-sheet pairs in both modes. A also treated LED 3000 as length.
+Two other pairs with three positives were outside the rebuilt queue.
+All 24 masked misses on Floor 06 reproduced. Hand-marked raster spans
+restored 17 diagnostically. The seven 3060 prefix checks need a chain
+path without native anchors. The automated results remain unchanged.
+Owner-approved cross-sheet trial completed offline on 22 inputs.
+Scale recovered three Adda heights. Turning the axis and validating
+the shared ruler restored the other three. Both modes recovered 6/6.
+Checking for a repeated sequence withheld 12 misleading matches on
+three HSL 07 pairs, leaving 0/255 incompatible X pairs with support.
+Masking those other witnesses brought all three pairs back. Synthetic
+94/100 and 92/100, one false pair in both modes. All Q stayed intact.
+Owner accepted the cross-sheet logic for later integration. Offline
+raster experiment completed on 22 inputs. Local line limits recovered
+7 positions, inner boundaries 10 and prefix chains 7. All 24 recoveries
+matched native occurrence and source IDs. Reviewed controls now give
+386/0/0 in both modes. The HSL 07 4740 chain is support only because
+one source was used earlier. All 68 new pixel cases passed. The previous
+100 retained one false pair in both modes. All 361 X pairs unchanged.
+Owner closed the criterion after the raster experiment.
+[P1 pending integration] Retain C2, cross-sheet scale and turns,
+shared-line checks, document repetition and raster recovery. Preserve
+the queue, approximate readings, source positions, units, 2% tolerance
+and weights. Reused evidence contributes once. Keep one-axis support
+distinct from identity. No runtime or deployment changes.
+[P2 pending verification] Follow up on an independent scan, the extra
+masked HSL 07 1280 interval, missing nominations, the 458 reading and LED
+annotations. Keep the 36/28 sheet 13 alternatives for the item review.
+See membership-8/input-8.1/dimensional-compatibility/raster-check/report.md.
+
+[P1 completed, owner closed Geometric & Visual Compatibility for integration]
+Use corrected inner and outer spans, room context, furniture dividers
+inside the actual product rail and short connected returns. Treat them as
+support only unless identity is independently established. Preserve all
+issued pairs and the raster fallback. The third study restored all six
+lost Floor 06 sheet 15 comparisons and supported Apartment 03 on all seven
+inventories. No labeled false pairs, seven additional contextual matches
+and four new synthetic false hits on identical visible twins. Integration
+and fresh acceptance pending. Retest fitted partial returns and short axes
+on sheet 13. Avoid double counting TV Unit dimensional evidence.
+See membership-8/input-8.1/geometric-visual/third/report.md.
+[P1, Structural Continuity, accepted for integration] One archived group
+observation became two structural hints without a pair-specific join.
+Split follow-up cannot express the required witness. Group review uses
+different checks. No demonstrated false merge from these examples.
+Experiment 1 on 22 inventories and 30 synthetic cases partially met the
+goal. Additional compatible / incompatible pairs beyond the first three
+criteria were A 24 / 28, B 3 / 0 and C 23 / 0. A is the current validator
+on common inputs. Only three archival model responses were available.
+C was selected by the owner. Experiment 2 recovered Apartment 02 in
+both modes and Floor 06 sheet 14 with paths. C2 added 25 compatible
+pairs with paths and 24 without, no labeled incompatible pairs and
+two ungraded HSL 07 pairs. It preserved the 14 correct and 28 rejected
+alternatives and recovered three shelf pairs from pixels. All 69 synthetic
+checks passed in both modes after revising support and arrow checks and
+testing both rail ends. C2 supplies the fourth observation in the
+accepted assembly design. Runtime integration and acceptance pending.
+Retest sheet 14 raster and ambiguous repeated dividers on independent drawings.
+See membership-8/input-8.1/structural-continuity/second/report.md.
+
+[P1, Membership 8.3–8.7 design completed, integration pending] The owner
+accepted assembly with all four criteria after the final offline replay.
+Replayed 1,410 pairs on 22 inventories.
+Any signal as identity connected 64 incompatible pairs. Scoped groups,
+one parallel expansion and attaching sources whose targets already form
+one group covered 178/243 compatible pairs, zero known incompatible and
+152 ungraded. The owner approved the second offline comparison. Recovered
+35/37 multi-target associations and 24/28 dimension-only comparisons.
+Total 237/243 compatible with paths, 0/323 labeled incompatible, 236
+ungraded including 92 additions. Preserved all 178 earlier positives.
+Held out eight suspect wall pairings. 26/28 synthetic controls passed.
+The owner approved the final offline replay. All four Floor 06 sheet 7
+misses recovered with localized inset and opposed end evidence. Native
+241/243 compatible, 0/323 incompatible, 243 connected ungraded. The
+two shared layouts remain sources. Without paths and projection triples
+201/243, 0/323, with the TV Unit trio still missing. Both prior synthetic
+false merges now require review, as do two positive twins. All 25 extra
+checks passed, including five early copy links prevented before grouping.
+Identical outer dimensions alone cannot decide identity. Agent suggests
+checking five HSL 07 cases in the primary
+Membership pass. Six review questions affect 10 previously automatic
+ungraded connections. Retain the audit of the earlier 33 technical
+observations and the 17 induced sheet 7 pairs before acceptance.
+See membership-8/input-8.1/joint-membership/second/report.md and
+membership-8/input-8.1/joint-membership/final/report.md.
+The 16 synthetic status cases passed. Of 74 historic standalone labels on
+two Floor 06 runs, 58 have a compatible peer in the provisional key.
+Keep standalone assessment and ownership in the same pass. Preserve
+three final statuses, Review Required for material ambiguity, coverage
+checks and transitivity of proven identity links. Retest on independent
+drawings before runtime acceptance.
+See membership-8/input-8.1/joint-membership/report.md.
+Legacy batch expansion admitted a view on dimension score 40 alone in a
+synthetic anchored case. The drawing review covered TV Unit f9692fb4
+views 3/4/9 and Floor 06 a24b279f sheet 3. Retest model use of shared
+sources, note scope, conflicts and justified
+solo views. See Stage II in the existing private Membership design.
+The 8.1 prompt was accepted for integration. These findings describe the
+pre-integration studies.
+
+[8.8, P1 approved for integration] The owner accepted the decisions in
+membership-8/input-8.1/membership-design.md under 8.8.
+One decision per Q/X with evidence, scoped attachments and annotations,
+one accounting per island and focused Review Required questions.
+Derive provisional items in Python from the decisions to
+avoid duplicate group lists. Preserve solo and shared-only items.
+Keep coverage errors distinct from negative results.
+
+[8.2, P1 active, first live comparison failed acceptance] See
+membership-8/schema-8.2/report.md. Anthropic rejected the initial compact
+grammar. The owner approved one additional TV Unit request for the
+revised grouped form. Six completed calls, 285/285 pair IDs per form,
+zero complete Membership decisions on three inventories per form.
+Ordinary covered 52/55 positives and joined 18/52 negatives through two
+sheet 13 merges. It returned no Floor 06 statuses or criterion evidence.
+Grouped covered 3/55 with zero false joins, marking all 279 Floor 06
+pairs insufficient. Both joined the TV trio and mishandled its render.
+No completion reached 6,144 tokens. All six answers were archived locally.
+Agent recommends retaining individual verdicts as the control, requiring
+scoped evidence for positive and conflicting decisions, and testing full
+island and annotation accounting and contradictions. No new calls approved.
+Owner requests per-run token reporting. Keep provider usage separate
+from local estimates. Floor 06 B had 2,556 OCR headers for 330 scopes.
+The 15.0 replay uses the existing 6.3 grouping. B kept all 9,790 source
+records and 330 headers, with exact aliases recorded in Python.
+For the integrated block compare the primary call against both former calls
+(13.687 s and 12.099 s total per run). Report verification time and
+end-to-end Detection separately.
+
+[8.1–8.8, P1 active, owner authorized 15.0 on isolated staging]
+One response now includes 8.6 shared source ownership, scoped annotations,
+individual Q/X decisions, evidence and island accounting. The production
+route remains unchanged. Offline replay checked delivery on both Floor 06
+inputs and TV Unit. Scripted validation covered all 22 saved queues.
+See DETECTION_BENCHMARK.md for per-run figures. Retest the new schema with
+the staging model. Check positive and conflicting links, source ownership,
+renders, solo items, gaps and actual usage per run. Keep 14.13 as the
+accepted comparison until live results and owner acceptance.
+
+[P1 pending, 8 to 9] Distinguish a repeated question from a new conflict.
+Check the endpoints, evidence, task and earlier answer before requesting
+review. Preserve coverage, group consistency and attachment checks.
+Measure model quality separately before removing any review route.
+
+[verified] Rebuilt technical and ownership prompts for 85b9b603, a24b279f
+and f9692fb4. Their text lengths and image counts match the staging records.
+The technical calls contain 133 Q and 59 X. The technical instructions call
+X hints and allow links outside the list. Ownership requests on both Floor
+06 inputs require X decisions after dropping all X rows. The later graph
+contains local Q only. Of 93 Q excluded from technical grouping, 79 involve
+a technical view and an attachment, 14 involve two attachment-only images.
+Account for both scopes and see the existing RegistryReplayError follow-up.
+Reconcile original item labels and normalized candidate marks. The Apartment
+archive contains 07- on both sheets and mark=7 in X12 and X13 at zero score.
+Private review in `benchmarks/detection/membership-8/input-8.1/index.html`.
+
+[P1 agent proposal, deferred] Replay the saved TV Unit model answers
+under ID permutations and compare evidence scope. Keep synthetic
+contradictions and queue checks separate from actual model performance.
 
 **P1, deferred to Document Identity, authorship and file provenance.**
 Owner asks the existing model to distinguish a credited individual

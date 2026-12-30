@@ -1,0 +1,203 @@
+"""Membership 8.1. Build a single input from the 6.x inventory and 7.10 worklist."""
+
+from collections import defaultdict
+from functools import lru_cache
+import json
+from pathlib import Path
+
+from agents.membership_context import format_document_context
+from agents.membership_inventory import inventory_line
+from agents.membership_ocr import format_island_ocr
+
+ROOT = Path(__file__).parent
+
+
+@lru_cache(maxsize=1)
+def contract():
+    return (
+        (ROOT / "prompts/membership.md").read_text(encoding="utf-8"),
+        json.loads((ROOT / "schemas/membership.json").read_text(encoding="utf-8")),
+    )
+
+
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def worklist(queue):
+    pairs = {queue.pairs[pair]["token"]: pair for pair in queue.local}
+    pairs.update((token, (row["a"], row["b"])) for token, row in queue.cross.items())
+    if len(pairs) != len(queue.pairs) or set(pairs.values()) != set(queue.pairs):
+        raise ValueError("Membership queue must preserve every issued pair exactly once")
+    return pairs
+
+
+def fingerprint_lines(inventory, weights, unit, rows, ledger):
+    """Keep the SF ledger and original coordinates in Python. Expose citable occurrence IDs."""
+    by_id = {r["fact_id"]: r for r in rows}
+    yield "DIMENSIONAL FINGERPRINT. Document unit " + unit + ". [mm,document count,weight]"
+    yield compact([[x["mm"], x["count"], round(x["weight"], 6)] for x in weights["values"]])
+    yield (
+        "By island [outline px,horizontal span px,measurements]. Each measurement is "
+        "[occurrence ID,mm,optional axis and limits in page PDF points]. "
+        "Compare ratios and corresponding axes after rotation or scale changes. Use the occurrence or island ID as source. "
+        "Printed readings are in ISLAND OCR. Position and source mappings stay with Python."
+    )
+    for view in inventory:
+        values = []
+        for item in view["occurrences"]:
+            if item.get("value_mm") is None:
+                continue
+            value = [item["occurrence_id"], item["value_mm"]]
+            axes = {
+                by_id[f]["dimension_axis"]
+                for f in item["source_fact_ids"]
+                if f in by_id and by_id[f].get("dimension_axis")
+            }
+            spans = set()
+            for ref in item["source_fact_ids"]:
+                span = ledger.get(ref, {}).get("span")
+                if span:
+                    axis = span["axis"]
+                    lo, hi = sorted((span["start"][axis], span["end"][axis]))
+                    spans.add(("xy"[axis], round(lo, 1), round(hi, 1)))
+            if len(spans) == 1:
+                value.extend(next(iter(spans)))
+            elif not spans and len(axes) == 1:
+                value.append(next(iter(axes)))
+            values.append(value)
+        yield (
+            view["group_id"]
+            + " "
+            + compact([view.get("pixel_outline_px"), view.get("pixel_horizontal_span_px"), values])
+        )
+
+
+def pair_lines(queue, scores, pairs):
+    yield (
+        "CANDIDATE PAIR QUEUE. Each row is [pair ID,A,B,7.5 score,matched "
+        "[A mm,B mm,repeat count],other evidence]. Compare every row including zero and null scores. "
+        "Q is local and X is cross-sheet. For directed support A supports B means B is the owner."
+    )
+    for token, pair in pairs.items():
+        row = queue.pairs[pair]
+        scored = scores.get(pair, {})
+        if token.startswith("Q") and not scored:
+            raise ValueError("Missing local pair measurements for " + token)
+        values = [[v["left_mm"], v["right_mm"], v["matched_occurrences"]] for v in scored.get("features", ())]
+        if scored and scored["group_id_a"] != pair[0]:
+            values = [[b, a, n] for a, b, n in values]
+        extra = {key: row[key] for key in ("author_mark", "plan", "elevation", "witness_ids") if key in row}
+        if token.startswith("X"):
+            extra["reasons"] = row["reasons"]
+        if chain := scored.get("dimension_chain_match"):
+            extra["chain"] = {
+                k: chain[k] for k in ("axis", "chain_view", "total_view", "total_mm", "values_mm") if k in chain
+            }
+        for key in ("pixel_outline", "pixel_horizontal_span"):
+            if key in scored:
+                extra[key] = scored[key]["match"]
+        yield compact([token, *pair, scored.get("dimension_similarity_score", row.get("score")), values, extra])
+
+
+def prepare(
+    *,
+    catalog,
+    frames,
+    overview_maps,
+    rows,
+    notes,
+    shown,
+    context,
+    marks,
+    adjacent,
+    inventory,
+    ledger,
+    graph,
+    projections,
+    queue,
+    remote,
+    references,
+):
+    """Render each evidence section once. Never parse the rendered text back into the catalog."""
+    pairs = worklist(queue)
+    scores = {
+        tuple(sorted((s["group_id_a"], s["group_id_b"]))): s for s in graph["dimension_similarity_candidates"]
+    }
+    scores.update(remote)
+    lines = ["ISLAND INVENTORY. Bounds in overview pixels if present, otherwise page pixels."]
+    for view in catalog.values():
+        page = view["page_number"]
+        size = frames[page]["fusion_dimensions"]
+        dims = size["width"], size["height"]
+        box = [view["bbox"][k] for k in ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")]
+        if page in overview_maps:
+            box, dims = overview_maps[page].box(box), overview_maps[page].target
+        lines.append(inventory_line(view, box, dims))
+    ocr = format_island_ocr(rows, notes, shown)
+    if len(shown) != len(rows):
+        raise ValueError("Incomplete or duplicate Membership OCR ledger")
+    positions = defaultdict(set)
+    for row in rows:
+        pos = row["ocr_position"]
+        positions[row["page_number"], pos["scope"], row["ocr_kind"]].add(pos["index"])
+    lines.append(ocr)
+    lines.append(format_document_context(context))
+    if marks:
+        lines.append(
+            "Candidate item numbers by sheet. Verify exact print in the crop "
+            + compact({p: [m["mark"] for m in group] for p, group in marks.items()})
+        )
+    if adjacent:
+        lines.append("Adjacent captions, verify scope " + compact({k: v["text"] for k, v in adjacent.items()}))
+    lines.extend(
+        fingerprint_lines(
+            inventory,
+            graph["document_dimension_weights"],
+            graph["effective_document_dimension_unit"],
+            rows,
+            ledger,
+        )
+    )
+    if projections:
+        lines.append("Projection observations. Evidence-only views cannot establish an item.")
+        for hint in projections:
+            body = {
+                k: v for k, v in hint.items() if k in ("page", "grade", "views", "dimensions", "evidence_only")
+            }
+            if hint.get("calls"):
+                body["calls"] = {uid: call[0] for uid, call in hint["calls"].items()}
+            lines.append(compact(body))
+    if references:
+        lines.append("Context or support only, no new pair decisions " + compact(references))
+    lines.extend(pair_lines(queue, scores, pairs))
+    text = "\n".join(lines)
+    return (
+        text,
+        pairs,
+        dict(
+            islands=len(catalog),
+            ocr_records=len(shown),
+            ocr_scopes=len(positions),
+            ocr_positions=sum(map(len, positions.values())),
+            ocr_chars=len(ocr),
+            annotations=len(notes),
+            q=len(queue.local),
+            x=len(queue.cross),
+            context_chars=len(text),
+        ),
+    )
+
+
+def check_delivery(content, crops, overviews, catalog):
+    issued = [c["group_id"] for c in crops]
+    pages = [p["page_number"] for p in overviews]
+    if (
+        len(issued) != len(catalog)
+        or set(issued) != set(catalog)
+        or len(set(pages)) != len(pages)
+        or len(content) != 2 * (len(issued) + len(pages)) + 1
+        or any(x["type"] != "image" for x in content[1::2])
+        or len({x["text"] for x in content[:-1:2]}) != len(issued) + len(pages)
+    ):
+        raise ValueError("Missing or repeated Membership image")

@@ -78,7 +78,7 @@ def _rank(scores, reasons, pages):
 
 
 def cross_sheet_pairs(
-    inventory, groups, *, weights, ledger, readings, item_marks, projection_marks
+    inventory, groups, *, weights, ledger, readings, item_marks, projection_marks, matched=None
 ):
     """Run the accepted U selector and independent authored nominations."""
     from agents.candidate_captions import marked_views, projection_links
@@ -128,6 +128,8 @@ def cross_sheet_pairs(
     result = []
     for edge in reasons.keys() - (dropped - authored.keys()):
         a, b = edge
+        if matched is not None and edge in scores:
+            matched[edge] = scores[edge]
         row = dict(
             a=a,
             b=b,

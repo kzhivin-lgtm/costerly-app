@@ -36,6 +36,18 @@ def sheet(*cards, p=1, excluded=()):
     return dict(p=p, islands=list(cards), excluded=list(excluded))
 
 
+def solo_membership(group_id):
+    return dict(
+        pair_decisions=dict(decisions=[], observations=[]),
+        source_ownership=dict(source_links=[], unassigned_notes=[]),
+        island_statuses=dict(member=[], unrelated=[], role_exceptions=[], standalone=[
+            dict(group_id=group_id, item_basis="Complete dimensioned elevation.",
+                 alternatives_excluded="No other views on this drawing.")
+        ]),
+        review_required=[],
+    )
+
+
 def mock_response(value, model, reason="end_turn"):
     # Fixtures use the local representation with Python's page and zone IDs.
     # Convert only the provider side to the actual keyed wire format.

@@ -1,0 +1,245 @@
+"""Single-pass Membership controls. No live provider, reference answers or private drawings."""
+
+from functools import partial
+import re
+
+from agents import anthropic_adapter as adapter
+from agents.detection_ordinary_membership import run_ordinary_membership
+from agents.detection_page_fusion import rectangle
+from agents.island_inventory import issue_ids, registry_projection
+from agents.membership_decisions import resolve
+from agents.membership_input import contract
+from island_fixture import card, image, mock_response, run, sheet
+
+
+def answer(members, decisions=(), solo=(), unrelated=(), links=()):
+    return dict(
+        pair_decisions=dict(decisions=list(decisions), observations=[]),
+        source_ownership=dict(source_links=list(links), unassigned_notes=[]),
+        island_statuses=dict(
+            member=list(members),
+            standalone=[
+                dict(
+                    group_id=k,
+                    item_basis="A complete elevation.",
+                    alternatives_excluded="Distinct printed item.",
+                )
+                for k in solo
+            ],
+            unrelated=[dict(group_id=k, reason="Outside the item.") for k in unrelated],
+            role_exceptions=[],
+        ),
+        review_required=[],
+    )
+
+
+def decision(token, a, b, outcome="same_item"):
+    return dict(
+        pair_id=token,
+        verdict=outcome,
+        source_ids=[a, b],
+        criterion="Documentary Relations",
+        basis="direct" if outcome == "same_item" else "none",
+        observation="Both views bear the same item-specific label and opposed callouts.",
+    )
+
+
+def resolve_fixture(data, pairs, kinds, notes=()):
+    catalog = {
+        k: dict(page_number=i + 1, role="Product View", representation_kind=t)
+        for i, (k, t) in enumerate(kinds.items())
+    }
+    return resolve(data, pairs=pairs, catalog=catalog, notes=notes, inventory=[], marks={})
+
+
+def test_explicit_pair_scope_and_no_transitive_negative_or_missing_answers():
+    names = dict.fromkeys("abcd", "front_elevation")
+    pairs = dict(Q001=("a", "b"), X1=("b", "c"), X2=("a", "c"))
+    d = answer("abc", [decision(t, *p) for t, p in pairs.items()], unrelated="d")
+    d["pair_decisions"]["decisions"][2]["verdict"] = "insufficient_evidence"
+    x = resolve_fixture(d, pairs, names)
+    assert len(x.edges) == 2 and x.included == set("abc") and x.coverage["complete"]
+    assert x.cross["X2"]["response_status"] == "answered"
+    d["pair_decisions"]["decisions"][2]["verdict"] = "incompatible"
+    x = resolve_fixture(d, pairs, names)
+    assert not x.edges and not x.coverage["complete"]
+    d["pair_decisions"]["decisions"].pop()
+    d["pair_decisions"]["decisions"].append(decision("Q001", "a", "b"))
+    x = resolve_fixture(d, pairs, names)
+    assert not x.coverage["complete"] and x.coverage["answered_pairs"] == 1
+    assert x.cross["X2"]["response_status"] == "missing"
+
+
+def test_ownership_is_not_an_identity_bridge():
+    pairs = dict(Q001=("a", "r"), Q002=("r", "b"))
+    r = resolve_fixture(
+        answer(
+            "r",
+            [decision("Q001", "a", "r", "b_supports_a"), decision("Q002", "r", "b", "a_supports_b")],
+            solo="ab",
+        ),
+        pairs,
+        dict(a="front_elevation", b="plan_view", r="render"),
+    )
+    assert r.coverage["complete"] and r.included == {"a", "b"}
+    assert not r.edges and not r.render_decisions and {x["anchor"] for x in r.links} == {"a", "b"}
+
+
+def test_missing_pair_never_becomes_solo_and_sections_cannot_start_products():
+    names = dict(a="front_elevation", b="section")
+    r = resolve_fixture(answer([], solo="ab"), {"Q001": ("a", "b")}, names)
+    assert not r.included and not r.coverage["complete"]
+    assert {"invalid_standalone", "missing_pair"} <= {x["reason"] for x in r.coverage["errors"]}
+
+
+def test_unissued_ids_and_unsupported_measurement_do_not_join():
+    names = dict.fromkeys("abc", "front_elevation")
+    q = dict(Q001=("a", "b"), Q002=("b", "c"))
+    rows = [decision(t, *p) for t, p in q.items()]
+    rows[0]["source_ids"] = ["Q002"]
+    rows[1]["criterion"] = "Dimensional Compatibility"
+    r = resolve_fixture(answer("abc", rows), q, names)
+    assert not r.edges and not r.coverage["complete"]
+
+
+def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch):
+    drawings = [
+        sheet(card(b=(5, 1, 120, 88)), card(b=(145, 1, 260, 88)), card("text_notes", (1, 94, 390, 180)))
+    ]
+    _, _, report = run(monkeypatch, [dict(sheets=[sheet(card())])])
+    issued = issue_ids(drawings)
+    projection, coverage = registry_projection(drawings, {1: {"size": (400, 300), "cr": {}}}, issued)
+    report.update(islands=issued, sheets=drawings)
+    first, second, note = list(issued)
+    facts = [
+        dict(page_number=1, source="native_pdf_text", text=t, bbox=rectangle(box))
+        for t, box in [
+            ("Lower edge", (10, 7, 90, 17)),
+            ("Top", (145, 4, 175, 19)),
+            ("Upper edge", (15, 24, 91, 35)),
+            ("Grain", (21, 103, 156, 126)),
+        ]
+    ]
+    package = dict(evidence=dict(text_blocks=facts))
+    sent = []
+
+    def stream(client, **request):
+        sent.append(request["membership_stage"])
+        text = request["messages"][0]["content"][-1]["text"]
+        assert text.count("ISLAND OCR (") == text.count("DOCUMENT CONTEXT (") == 1
+        labels = re.findall(r"^P\d+\|[^|]+\|(?:dimensions|labels_marks|materials_technical|text) ", text, re.M)
+        assert len(labels) == len(set(labels))
+        assert "Page,kind,islands,notes" not in text and "SF000" not in text
+        assert text.count('"Q001"') == 1 and text.count('"Grain"') == 1
+        assert request["system"][0]["text"] == contract()[0]
+        assert "pair_decisions" in request["output_config"]["format"]["schema"]["properties"]
+        return mock_response(
+            answer(
+                [first, second, note],
+                [decision("Q001", first, second)],
+                links=[dict(source=note, anchor=first, mark="", witness="Grain note points at the edge.")],
+            ),
+            request["model"],
+        )
+
+    monkeypatch.setattr(adapter, "create_claude_message_streamed", stream)
+    registry = partial(
+        adapter.run_anthropic_detection_visual_registry_agent,
+        file_name="fixture.png",
+        company_id="test",
+        file_bytes=image(),
+        page_images=[image()],
+        regions=[],
+        ocr_package=package,
+        joint_membership=True,
+        verified_inventory={"result": (projection, coverage, report)},
+    )
+    _, output, usage = run_ordinary_membership(
+        registry, file_bytes=b"", ocr_package=package, stage_callback=None
+    )
+    raw = usage["raw_usage"]
+    assert sent == ["primary"] and not raw["shared_source_review"]
+    assert raw["membership_coverage"]["complete"], raw["membership_coverage"]
+    assert raw["membership_contract"] == "joint_membership"
+    assert raw["membership_input"]["ocr_records"] == len(facts)
+    assert raw["drawing_text"]["annotation_bindings"][0]["object_ids"] == ["object-001"]
+    assert [set(obj["visual_group_ids"]) for obj in output["objects"]] == [{first, second}]
+
+
+def test_group_support_cannot_chain_or_bridge_independent_groups():
+    pairs = dict(Q001=("a", "b"), Q002=("b", "c"), Q003=("c", "d"), Q004=("e", "f"))
+    rows = [decision(t, *p) for t, p in pairs.items()]
+    rows[1]["basis"] = rows[2]["basis"] = "group"
+    names = dict.fromkeys("abcdef", "front_elevation")
+    x = resolve_fixture(answer(names, rows), pairs, names)
+    assert x.included == set("abcef")
+    pairs["X1"] = ("c", "e")
+    rows.append(dict(decision("X1", "c", "e"), basis="group"))
+    for order in (rows, rows[::-1]):
+        x = resolve_fixture(answer(names, order), pairs, names)
+        assert x.included == set("abef")
+        assert any(e["reason"] == "competing_owners" for e in x.coverage["errors"])
+
+
+def test_lookalike_views_and_review_status():
+    names = {k: dict(page_number=1, role="Product View", representation_kind="front_elevation") for k in "ab"}
+    pairs = dict(Q001=("a", "b"))
+    payload = answer("ab", [dict(decision("Q001", "a", "b"), criterion="Geometric & Visual Compatibility")])
+    inventory = [dict(group_id=k, occurrences=[dict(value_mm="520", occurrence_id=k + "-D001")]) for k in names]
+    a = resolve(payload, pairs=pairs, catalog=names, notes=[], inventory=inventory, marks={})
+    assert not a.edges and a.coverage["errors"][0]["reason"] == "indistinguishable_profiles"
+    payload = answer([], [decision("Q001", "a", "b", "insufficient_evidence")])
+    payload["review_required"] = [
+        dict(
+            affected_ids=["a", "b", "Q001"],
+            pending_ids=["a", "b"],
+            source_ids=["a", "b"],
+            alternatives="Two copies or two views",
+            question="Do these callouts identify the same physical item?",
+        )
+    ]
+    b = resolve(payload, pairs=pairs, catalog=names, notes=[], inventory=inventory, marks={})
+    assert not b.included and not b.coverage["errors"]
+    assert b.coverage["pending_ids"] == ["a", "b"]
+
+
+def test_shared_plan_handoff_keeps_both_items_and_own_ids():
+    from agents.detection_shared_sources import freeze_source_links, publish_zones
+
+    catalog = {
+        k: dict(
+            group_id=k,
+            page_number=1,
+            role="Product View" if k != "p" else "Document Context",
+            bbox=rectangle((0, 0, 100, 100)),
+            representation_kind="front_elevation" if k != "p" else "floor_plan",
+        )
+        for k in "abp"
+    }
+    payload = answer(
+        "p", solo="ab", links=[dict(source="p", anchor=k, mark="", witness="Callout " + k) for k in "ab"]
+    )
+    result = resolve(payload, pairs={}, catalog=catalog, notes=[], inventory=[], marks={})
+    assert result.coverage["complete"] and result.included == set("ab") and not result.edges
+    frozen = freeze_source_links(catalog, result.links, {}, dict(a="a", b="b"))
+    registry = {
+        "objects": [dict(object_id=k, visual_group_ids=[k], estimation_evidence_pages=[1]) for k in "ab"]
+    }
+    publish_zones(frozen, registry, {})
+    assert [x["visual_group_ids"] for x in registry["objects"]] == [["a"], ["b"]]
+    assert {(z["object_id"], z["source_id"]) for z in frozen["zones"]} == {("a", "p"), ("b", "p")}
+
+
+def test_pending_annotation_is_not_autoassigned_to_sole_item():
+    from agents.detection_view_text import bind_sheet_annotations
+
+    note = dict(annotation_id="ocr-note-1", administrative=False, page_number=1, source_facts=[])
+    result = resolve_fixture(answer([], solo=["a"]), {}, dict(a="plan_view"), [note])
+    assert not result.coverage["complete"]
+    bound = bind_sheet_annotations(
+        [note],
+        result.annotations,
+        dict(objects=[dict(object_id="obj", visual_group_ids=["a"])]),
+        [dict(group_id="a", page_number=1)],
+    )
+    assert not bound[0]["object_ids"] and bound[0]["reason"] == "pending_membership_scope"
