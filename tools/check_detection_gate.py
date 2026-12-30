@@ -57,7 +57,7 @@ def component(spec):
 
 INVENTORY = {
     f"{s}.{n}" for s, count in ((1, 5), (2, 9), (3, 9), (4, 6), (5, 4), (6, 5), (7, 3)) for n in range(1, count + 1)
-} | {"6.7", "7.5", "7.6"}  # 6.6 declined. 7.4 is included in 7.3.
+} | {"6.7", "7.5", "7.6", "7.7", "7.8", "7.10"}  # 6.6 declined, 7.4 in 7.3, 7.9 in 7.8.
 LINKS = {
     "agents/detection_agent.py#run_detection_agent": {
         "prepare_primary",
@@ -83,6 +83,10 @@ LINKS = {
         "prepare_dimensions",
         "comparison_sets",
         "cross_sheet_pairs",
+        "finalize_detection_same_page_membership_queue",
+        "measure_view_outlines",
+        "CandidatePairQueue",
+        "cross_lines",
         "compile_detection_v5_dimension_graph",
         "weights",
         "apply_stamp_corrections",
@@ -104,7 +108,7 @@ LINKS = {
     },
     "agents/dimension_fingerprint.py#prepare_dimensions": {
         "select_labels", "stamp_corrections", "bind_labels", "resolve_unit", "read_positions", "document_weights",
-        "projection_markers"
+        "projection_markers", "resolve_overlap"
     },
     "agents/detection_dimension_chains.py#_page_spans": {"enclosures", "auxiliary_geometry", "_native_dimension_spans"},
     "agents/detection_projections.py#comparison_sets": {
@@ -113,7 +117,13 @@ LINKS = {
     "agents/detection_projections.py#_compare": {"alignment", "registered", "layout", "callouts", "supported_triangle"},
     "agents/dimension_fingerprint.py#document_weights": {"compatible_anchors", "read_positions", "box_link", "from_positions"},
     "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph": {"points", "precision"},
-    "agents/detection_cross_sheet.py#cross_sheet_pairs": {"pair", "compile_detection_v5_dimension_graph"},
+    "agents/detection_cross_sheet.py#cross_sheet_pairs": {
+        "nominations", "projection_links", "marked_views", "_rank", "compile_detection_v5_dimension_graph",
+    },
+    "agents/candidate_geometry.py#nominations": {"View", "_distinct", "_evidence"},
+    "agents/candidate_captions.py#projection_links": {"paired_marks", "layout", "matches"},
+    "agents/candidate_queue.py#CandidatePairQueue": {"is_membership_view", "requires_technical_attachment", "cross"},
+    "agents/dimension_selection.py#resolve_overlap": {"_guarded_axes", "document_fields", "compatible_anchors"},
     "agents/dimension_fingerprint.py#read_positions": {"millimetres", "resolve", "suspects", "dimension_token"},
     "agents/dimension_selection.py#select_labels": {"levels", "service", "compatible_anchors", "package_builder"},
     "agents/dimension_normalization.py#select": {"calibrated", "document", "traced_to_lengths"},
@@ -324,7 +334,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "14.12"
+        current.get("detection") != "14.13"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

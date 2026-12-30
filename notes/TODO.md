@@ -2986,8 +2986,10 @@ stage began. No File Review, full registry or document_ocr receipt.
   [P1 pending, Classification and spatial links] The shelf section
   became photograph during Classification. Its 30 mm label already
   lacked a 6.3 link in bda63860 and f709ab2e. Both issues repeated on
-  14.11 in 2d14c39e. The front remained correct. Check the two causes
-  separately on frozen data. Preserve the neighbouring view and
+  14.11 in 2d14c39e. In 14.12 run 2c4d54a9 the shelf was a section,
+  yet the 30 mm reading still lacked an island link. All 13 Types
+  matched, including the front. Keep the spatial case open and monitor
+  the shelf on repeat runs. Preserve the neighbouring view and
   positive photo controls. See the 14.10 benchmark and the earlier
   classification-14.9/staging-comparison.md in the owner workspace.
   [P1 proposed, Verification] Re-evaluate unused retry cores when
@@ -3417,8 +3419,15 @@ transmission of OCR and BBox
 coordinates to the model. Retain every source coordinate in Python.
 Test both complete and flawed inventories.
 
-**P1, active. Block 7. Dimensional Fingerprint & Similarity.**
-[7.2 Dimension Normalization, P1 active, owner-reported staging failure]
+**P1, completed by owner. Block 7. Dimensional Fingerprint & Similarity.**
+[30 December 2026] The owner accepted 7.10 B and closed block 7. See the
+[done log](DONE_LOG.md) and [14.13 integration evidence](DETECTION_BENCHMARK.md).
+P1 active release follow-up. Verify the exact Detection 14.13 candidate and
+isolated staging routes, then evaluate fresh island boundaries, Floor 06
+sheet 7 and Apartment item 07 separately from queue conservation.
+Do not infer Membership grouping quality from replay. Block 8 remains deferred.
+
+[7.2 Dimension Normalization, P1 completed, verified on QA and replay]
 On QA cd80afad, Floor 06 2ee2465f stopped with KeyError for
 sheet-14-view-5 at dimension_normalization.py line 185. A view can
 have a local scale but no selected lengths. The document unit vote
@@ -3428,13 +3437,16 @@ view, keep all OCR and return an empty fingerprint for that view.
 Use one unit for the whole document even with 97/3 or 80/20 splits.
 No independent sheet or view defaults. A literal labelled measurement
 keeps its physical meaning and original source.
-[verified] Defect in both 14.10 and 14.11. Local candidate integrated.
-Passed 42 candidate block checks and 1,056 offline tests. The 335
+[verified] Defect in both 14.10 and 14.11. Deployed to isolated
+staging in 14.12 at 236d7888. Passed all 44 block checks and 1,083
+offline tests in the combined release. The 335
 previous stress cases are unchanged. All 8,834 known links matched
-on eight inputs. Included in the authorized staging candidate 14.12.
-Pending fresh File Review. See the benchmark for the prior limitations.
-Check a scale-only view deterministically even if the next live run
-does not produce one. The original failing view boundary is unknown.
+on eight inputs.
+Both fresh 14.12 runs reached File Review with the expected units.
+The fresh Floor 06 view had dimensions. Clearing only its selected
+lengths in the unit vote while retaining the printed 1:25 scale caused
+the original KeyError on 14.11 and preserved cm on 14.12. The original
+failed run's exact island boundary remains unknown.
 
 [Owner decision] 7.3 Dimensional Fingerprint includes the former 7.4
 Dimension Weight & Rarity. Retain numbering. The owner closed 7.5
@@ -3460,14 +3472,12 @@ index in benchmarks/detection/checkpoint-14.9/frozen-index.json. Treat
 Owner confirmed one reusable Dimensional Fingerprint per island before
 Membership, spatial compatibility across projections and separation of
 evidence from the right to start a product. Preserve precision, independent
-matching positions, short-view coverage and chains. Compare all islands on the same
-sheet using applicable evidence. Rank across sheets with distance as a
-soft signal. Keep explicit distant links and shared plan references.
+matching positions, short-view coverage and chains. The 7.8 and 7.9
+decision below covers local coverage, distance and shared references.
 In the offline 6.7 probe, both sheets 1 and 22 reached the same request.
 Matching dimensions (2415, 897, 607) alone yielded no cross-sheet pair.
 A shared unique item mark yielded one. The current size search restricts
-distance to one or two sheets and caps nominations at six. In block 7,
-test distant dimension matches independently of captions. This measures
+distance to one or two sheets and caps nominations at six. This measures
 candidate nomination only, not the model's grouping decision.
 Use the existing RegistryReplayError follow-up before assessing final
 grouping. It does not block measuring nomination on frozen inputs.
@@ -3832,27 +3842,44 @@ Owner workspace benchmarks/detection/dimensional-fingerprint-7.3/
 contains baseline73.py, fingerprint73.py, experiment73.py, verify73.py,
 chain_audit73.py, experiment-7.3.html and the serialized fingerprints.
 
-[6.3, 7.1 and 7.6, P1 pending fresh QA, 30 December 2026]
+[6.3, 7.1 and 7.6, P1 active, 30 December 2026]
 [Owner decision] Deploy to isolated staging after a successful final
 competition trial. Include the 7.2 file unit fix. Keep 7.5 unchanged.
-[verified] Integrated in 14.12. The 6.1 inventory remains unchanged.
+[verified] Deployed to isolated staging in 14.12 at 236d7888. The 6.1
+inventory remains unchanged. See the [release checks](RELEASE_HISTORY.md).
 In each vector mode 51 losses fell to one and 36 useful losses to zero.
 All 873 control readings and the three recovered relationships survived.
 Of 39 section combinations, 22 remain tentative supporting evidence.
 None can start or merge an item. See the Detection benchmark.
-[Pending] Verify fresh Floor 06 and TV Unit results with the same criteria.
+[verified] Fresh 61063d9c and 2c4d54a9 retained 183/183 document controls
+and recovered two strong comparisons and a TV Unit candidate. See the
+14.12 [benchmark](DETECTION_BENCHMARK.md). Both versions assign 12 end
+positions to the front when its box contains the separate detail on
+sheet 7. Changing only the front boundary recovered the comparison.
+[P1 integrated in 14.13 and verified offline, 30 December 2026]
+Use the guarded 6.3 and 7.1 variant from the [overlap trial](DETECTION_BENCHMARK.md).
+Preserve the original 6.3 links, BBoxes, Type, Role and detail. Do not
+grant supplemental views product eligibility. Retest the integrated
+path on the ten frozen inputs and synthetic controls before release.
+[verified offline] On ten inputs,
+requiring separated cores, evidence along both axes and compatible
+dimension lines when available restored only the sheet 7 comparison.
+The end kept detail and evidence_only. All 58 prior comparisons and
+1,056 controls survived per mode. Reject nearest-core-only attribution.
+See the 14.12 overlap experiment in the benchmark. Retest overlaps on
+independent drawings before treating the rule as universal. Recheck
+the tentative sheet 3 pair of plans and elevation separately.
 Retest independent drawings, including stamp fields, embedded numbers and
 four marker exclusions without a matching numeric caption. When vectors
 were withheld, 20 labels returned to document frequency per Floor 06.
 Keep the older partial TV front ambiguous where three readings overlap.
 Track the impact of the eleven scores crossing 25 at the pair stage.
 
-[7.8–7.10, P1, deferred until pair selection] Compare candidate pairs
-against labelled links. Of 6/5 displaced X rows, 4/0 lost
-rank, 1/5 fell below 25 and 1/0 did not reach scoring. Test separate
-section nomination budgets while preserving justified product pairs.
-On TV, 10 of 12 extra Q rows lack dimension support. These changes
-alone establish neither a regression nor an improvement.
+[7.8–7.10, previous observations for the active candidate work below]
+Of 6/5 displaced X rows, 4/0 lost rank, 1/5 fell below 25 and 1/0
+did not reach scoring. On TV, 10 of 12 extra Q rows lack dimension
+support. These changes alone establish neither a regression nor an
+improvement.
 
 [7.3 and 7.4, P1, experiment 1 completed, owner accepted the merger]
 Use one existing DimensionInventory. Extend it with normalized physical
@@ -3879,15 +3906,124 @@ Preserve all 42 feature IDs, including the separate 3.6 and 3.9 passes. 6.6 stay
 - P2. Retest a different document that used to receive the Discovery unit question. Check batch boundaries and the document convention. Two false symbol controls from 7.1 remain counted. Review singleton links and short-view support only at the pair stage.
 - P2, agent finding, deferred. Separate non-gating tests in test_agent_timing (two mocked timers, one header assertion) and test_detection_v121 (isolated uncertain view in staging mode) also fail on 165cf7d7. Revisit with their owning workstreams. Keep gate selections and runtime behavior unchanged.
 
-[P1, owner-deferred until the relevant projection, outline and pair work]
-- 7.7 through 7.10. Reuse measured outlines and a common page, value
-  and view index. Keep local projection uniqueness separate from document
-  rarity. Preserve multiple reasons for one pair, recheck changed frames.
-- 7.8 and 7.9. Only score nominated pairs inside cross-sheet nomination.
-  Keep all same-page evaluations in their own graph. At the calibrated
-  scale 152 of 308 evaluations were redundant, preserving 156 scores
-  and 90 selections. In the earlier A-only ablation 76 were selected.
-  Do not confuse weight changes with elimination of redundant work.
+[7.8 and 7.9 Candidate Pairs, P1 accepted, integrated in 14.13]
+Owner decision, 30 December. Combine 7.8 and 7.9. Compare every unordered
+pair of islands on the same sheet in 7.8. Avoid exhaustive enumeration
+across the entire document. Reuse preprocessing
+to give Membership a conservative set of justified candidates with
+limited overhead. Preserve the difference between comparing views,
+attaching evidence and allowing item creation.
+Support multiple items on one sheet and one item across sheets. Title
+blocks, captions and item numbers may be absent, duplicated or wrong.
+Distance should influence priority without excluding distant matches.
+Shared plans and multi-item renders can support multiple items across
+the document without linking the items to one another. The single-item
+sheet estimate was an informal hypothesis only. Existing benchmarks
+exclude item ownership.
+
+Selection design under evaluation. Index the existing 6.1–6.5 IDs, locations,
+island and page context, localized labels, callouts, dimension chains
+and normalized 7.3 positions with document weights. Nominate via a union
+of independent evidence including 7.6 projections. For frequent values
+intersect postings with other evidence before expanding pairs. Allow
+local alternatives for sparse views using alignment and drawing layout.
+Prefer reliable distant evidence over proximity alone. Reuse 7.7
+measurements while testing uniqueness against all applicable peers.
+Keep Type advisory and preserve the right to use an island as evidence
+without granting it item creation rights. Keep separate section and
+shared-source candidates from displacing supported technical pairs.
+Score shortlisted pairs with 7.5. Keep stable Q and X identities with
+multiple reasons per pair. Do not add votes for reused source evidence.
+Owner decision, deferred to the Membership stage. Membership consumes
+the candidates from block 7. The later graph currently recreates local
+pairs even with a restricted input. Audit that path, the Q prompt and
+recovery checks at the handoff. Reuse the pairs and scores produced
+upstream. Keep an exhaustive local graph as an offline comparison control.
+In 61063d9c the 71 X nominations cause 64 unused local evaluations.
+The earlier calibrated trial removed 152 of 308 evaluations, preserving
+156 scores and 90 selections. The earlier A-only trial selected 76.
+[verified] First offline experiment on ten saved runs and 32 synthetic
+scenes. B preserved all 536 technical Q/X candidates, order, reasons and
+scores and avoided 338 redundant scores. C and D each missed 11 direct
+local links and added 38 negative nominations on provisional labels.
+Owner accepted B as the basis. See [benchmark](DETECTION_BENCHMARK.md).
+[verified] Second offline experiment. Protected every original Q and X.
+The strict H extension recovered 12 more synthetic X links but its 14
+new real nominations were four different-item pairs across repeated runs.
+One pair includes a real design reference, which is not common ownership.
+The extensions are experimental. Membership and Registry remain deferred.
+Owner clarification, 30 December. B is a structural and cost control.
+Candidate selection may be redesigned independently. Prior Membership
+grouping and the old pair list are not target labels.
+[verified] The third offline trial recovered 82 of 86 single-match
+observations in U with 18 of 2,022 negative controls nominated. All
+86 came from only nine view combinations. U reduced X nominations
+from 186 to 157 and labeled negatives from 133 to 106 on ten snapshots.
+Owner accepted U as the basis and requested an external holdout on
+HSL Floor 07 and Apartment. [verified] U captured Apartment 02 (4/5)
+and missed 07 (9/10) on the reference and all six archived inventories.
+The same OCR underlies these replays. U returned 9 vs 18 B negatives on
+the Apartment reference and 56 vs 45 on HSL 07. This prompted the
+item and projection retest below. See
+[benchmark](DETECTION_BENCHMARK.md). No handoff or runtime changes.
+Owner approved the printed item and projection experiment. [verified]
+U plus corroborated printed_item_marks restored both 07 plan-to-elevation
+links on the reference and all six saved inventories. Retained 02,
+local comparisons and all U candidates. No additional negative or
+unrated X on any of the 18 real inputs. HSL 07 still has 56 negatives.
+Only the Apartment supplied a real positive split for this new route.
+Projection-only added 8 labeled negatives and 9 unknowns on ten older
+inputs. A copied number and matching projection labels for two different
+items generated two extra negative X in the synthetic collision test.
+Owner decision, 30 December 2026. Close 7.8 and 7.9 together. For the
+next deployment integrate the B local traversal, U cross-sheet selection
+and the optional joint item-number and projection route (NP). Carry
+all U candidates. Never expand every view combination from an item
+number or infer ownership. Retain 7.9 as a historical reference.
+The 14.13 integration matched the accepted nominations on 18 inputs.
+See [benchmark](DETECTION_BENCHMARK.md) and the private owner workspace
+`benchmarks/detection/candidate-pairs-7.8/marks/`.
+Do not treat existing Q/X as ground truth or reduced pair count as success.
+[verified] Across the ten snapshots there are 2,081 possible same-page
+island combinations and 593 current Q pairs. The difference includes
+context and supporting evidence. A two-view probe on 236d7888 with
+2415, 897 and 607 mm scored 47.223 on pages 1 and 2 or 1 and 3. Pages
+1 and 4 or 1 and 22 had no X nomination without the shared caption mark.
+The same explicit mark restored a mark-only candidate at either distance.
+
+[7.10 Candidate Pair Queue, P1 completed, accepted by owner 30 December 2026]
+Owner approved the first comparison after accepting 7.8 and 7.9.
+Use the selected pairs once. Assign
+deterministic Q and X IDs, consolidate multiple reasons for each unordered
+pair and keep their source references. Keep supporting evidence and
+render routing separate. Do not rerank or discard by score in the queue.
+The 14.12 X line had endpoints, fingerprint score and author_mark.
+14.13 adds explicit reasons including the joint number and projection.
+[verified] Both offline formatters retained the same 576 Q and 300 X
+in the technical request across 18 inputs. No duplicates or omissions.
+243 render pairs followed their separate route. B made all 429 X
+nomination reasons explicit and preserved both zero-score Apartment 07
+links in seven inventories. Five permutations per input, 88 synthetic
+scenes and alternate dispatch passed. See [benchmark](DETECTION_BENCHMARK.md).
+Owner accepted B. The integration carries third-view IDs from 7.8,
+item and plan references and the original 7.5 score. It preserves
+the Q grammar and local OCR source map. Membership regrouping and its
+later local graph expansion remain deferred to the next block.
+Reuse compatible 7.7 measurements and indexes. Keep local projection
+uniqueness separate from document rarity. Preserve all reasons per
+pair and recheck changed frames.
+
+[P2 agent finding, proposed for 6.7 input preparation, pending prioritization]
+Profile the unchanged document lexicon lookup separately from queue work.
+On six local Floor 06 replays relevant_context took 5.21 to 5.41 s per
+input (approximately). Confirm a live cost before changing it. Preserve
+matching terms and prompt content. No runtime change in the 7.10 trial.
+
+[7.7 Visual Similarity, P1 completed, owner accepted 30 December 2026]
+Keep current A unchanged. No expansion or deletion. The off trial
+preserved frozen decisions but lost fallback evidence in 5 of 44
+single-position cases and two positive synthetic links. See
+DETECTION_BENCHMARK.md and private visual-similarity-7.7/off/report.md.
 
 [Deferred by owner beyond block 7, no implementation in scope] Retain
 the full cross-block findings in architecture.md in the parent folder.
@@ -3897,9 +4033,13 @@ the full cross-block findings in architecture.md in the parent folder.
 - P1, 8 through 10. Profile repeated Registry work alongside the existing
   replay issue. Reuse invariant facts, images and candidates only with
   matching inputs. Keep separate decisions and validation.
-- P1, 7.3, 10 and 11. Reconcile COCR references with the canonical
-  fingerprint before retiring the coordinate builder. Preserve aliases
-  and conflicts in Cycle Facts, Calculation and saved estimates.
+- P1, 7.3, 10 and 11. [Owner deferred, 30 December] At the Fingerprint
+  handoff to Evidence Package, carry the primary and additional dimension
+  records with source IDs, page coordinates and ownership. Reuse 7.3
+  without reselecting dimensions, assigning them again or rebuilding
+  frequencies in 11. Reconcile COCR references before retiring the
+  coordinate builder. Preserve aliases and conflicts in Cycle Facts,
+  Calculation and saved estimates. Keep this separate from the BBox trial.
 - P2, 6.2, 11, 12 and 14. Reuse compatible crops, OCR lookups, source codes
   and immutable evidence. Preserve manual edits and provenance.
 - P1, 3, 6.2–6.3 and 13.1–13.2. See the existing deferred full title-block
@@ -5898,6 +6038,8 @@ Preserve the assertion. No change to auth or the gate is approved.
 **pending, P2, предложение агента, не утверждённое изменение UI.** В Labor7.2.6 первая CI Navigation упала в checkLateProjectNaming на немедленном inputValue после Last Estimate: пусто вместо Object1. Сохранённые screenshot/state уже показывают правильное имя; clean local полный gate и один неизменённый CI retry прошли. [likely] Assertion/render race, product root cause ещё не доказана. Outcome предложения: синхронизировать проверку с существующим завершением перехода, сохранив строгую проверку имени, фокуса, цены и one terminal read; без произвольных sleep, ослабления deadlines или mask real UI latency. Повторять текущий релиз ради этого не требуется. Исходная ошибка и hash artifact сохранены в [протоколе7.2.6](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md).
 
 ### Разобрать отдельную legacy Workers Builds интеграцию
+
+[verified] Detection 14.12. Legacy Workers failed on 236d7888 in 163201062461 and 163205382092. Pages QA and Railway QA succeeded. Investigation remains deferred.
 
 [verified] Detection 14.11. Legacy Workers failure on cd80afad in 162884493375, 162888130138. Pages QA and Railway QA succeeded. The existing investigation remains deferred.
 

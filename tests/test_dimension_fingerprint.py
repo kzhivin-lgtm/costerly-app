@@ -444,7 +444,14 @@ def test_rare_small_length_outranks_a_large_common_one_in_both_consumers(monkeyp
     (row,) = audit["dimension_similarity_candidates"]
     points = {int(f["left_mm"]): f["points"] for f in row["features"]}
     assert round(points[18], 2) == 18.31 and round(points[6300], 2) == 4.01
-    assert cross.cross_sheet_pairs(inventory, groups, weights=weights) == ([], 1)
+    # The 7.5 score stays below 25. A distinct two-position 7.8 nomination
+    # now survives that threshold, using exactly the existing weights.
+    assert row["dimension_similarity_score"] < 25
+    pairs, scored = cross.cross_sheet_pairs(
+        inventory, groups, weights=weights, ledger={}, readings=[], item_marks={}, projection_marks={}
+    )
+    assert scored == 1
+    assert pairs == [dict(a="a", b="b", score=row["dimension_similarity_score"], reasons=["signature"])]
 
 
 @pytest.mark.parametrize("other, expected", [(980, True), (979, False), (1000, True)])

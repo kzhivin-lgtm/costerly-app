@@ -42,6 +42,11 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         "dimension_selection.py",
         "projection_markers.py",
         "projection_geometry.py",
+        "candidate_queue.py",
+        "candidate_captions.py",
+        "candidate_geometry.py",
+        "detection_cross_sheet.py",
+        "detection_pixel_outlines.py",
         "detection_projections.py",
     ):
 
@@ -53,7 +58,8 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
     assert list(gate.missing_links(lambda spec: gate.component(spec).replace("project_sheet", "unwired")))
     for name in ("select_working_evidence", "_drawing_core", "refine", "trace_edges", "layout_gaps", "improved_sheet", "prepare_dimensions", "resolve_unit", "bind_labels",
                  "document_weights", "refresh_stamp_pages", "_primary_page_inventory", "parse_bytes",
-                 "comparison_sets", "_resolve_competitors", "projection_markers", "enclosures"):
+                 "comparison_sets", "_resolve_competitors", "projection_markers", "enclosures",
+                 "resolve_overlap", "nominations", "projection_links", "CandidatePairQueue", "cross_lines"):
         assert list(gate.missing_links(lambda spec, name=name: gate.component(spec).replace(name, "unwired")))
     edited = deepcopy(baseline)
     del edited["blocks"]["2.3"]
@@ -96,6 +102,7 @@ def test_detection_13_offline():
             "tests/test_dimension_fingerprint.py",
             "tests/test_detection1411.py",
             "tests/test_detection1412.py",
+            "tests/test_detection1413.py",
             "tests/test_detection_v5_graph.py",
             "tests/test_detection_104_membership_contract.py",
             "tests/test_detection_dimension_chains.py",
@@ -155,7 +162,7 @@ def test_detection_13_offline():
             "tests/test_detection_11_7.py",
             "tests/test_detection_11_9.py",
         ],
-        env={**os.environ, "COSTERLY_DETECTION_VERSION": "14.12"},
+        env={**os.environ, "COSTERLY_DETECTION_VERSION": "14.13"},
         check=True,
         cwd=Path(__file__).resolve().parents[1],
         timeout=120,

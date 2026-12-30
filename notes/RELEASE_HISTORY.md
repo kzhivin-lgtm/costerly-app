@@ -5,14 +5,25 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
-## Detection 14.12 · 30 December 2026 · isolated staging candidate
+## Detection 14.13 · 30 December 2026 · isolated staging candidate
+
+[Feature catalog](detection_13_features.md) · [Handoff](detection_14_dimensions.md) · [Offline results](DETECTION_BENCHMARK.md)
+
+- Change only numeric selection for corroborated overlapping boxes. Preserve the original OCR, island roles, 7.5 scoring and 7.7 visual comparison.
+- Combine 7.8 and 7.9. Check every local pair and shortlist cross-sheet candidates using existing dimensions, vectors, captions and optional joint item and projection marks.
+- Use 7.10 B to carry stable Q and X IDs, reasons and supporting references once. Remove the superseded cross-sheet filter, second caption pass and duplicate queue construction. Preserve separate render handling.
+- Extend Detection Gate to 47 active subblocks. Labor remains 14.3. Scope ends at the Membership input.
+
+## Detection 14.12 · 30 December 2026 · isolated staging
 
 [Feature catalog](detection_13_features.md) · [Dimension contract](detection_14_dimensions.md) · [Offline results](DETECTION_BENCHMARK.md)
 
 - Keep the original inventory and product eligibility. Reuse spatial OCR links and independent document positions in 6.3 and 7.1. Exclude graphical projection markers from dimension voting.
 - Use one file default in 7.2 and retain scale-only views without a page lookup on an empty set.
 - Preserve 7.5 weights and thresholds. Compare all three orientations in 7.6. Resolve competition using independent evidence, withhold ties and keep supporting sources outside automatic grouping.
-- Register 7.5 and 7.6 in the 44-subblock Detection Gate. Labor remains 14.3. Authorized for isolated staging after the offline tests. No production release.
+- Register 7.5 and 7.6 in the 44-subblock Detection Gate. Labor remains 14.3. No production release.
+- [236d7888](https://github.com/kzhivin-lgtm/costerly-app/commit/236d788825420296d99d76590f0c974fed3a0ae4) passed the [candidate Detection Gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52731204261) and [candidate UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52731204276). The [staging Detection Gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52732504419) passed. The [staging UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52732504407) reused successful browser and unit results for that exact commit. GitHub did not enforce required checks on the staging branch.
+- Verified Cloudflare Pages QA check 163206434779 and Railway QA deployment 8956352542. The staging shell, iframe route, healthy Core and build `labor-v14.3-detection-v14.12-b20261230102804-qa` served the same revision. Core returned 502 once during cutover. Two subsequent health and routing probes passed. The separate legacy Workers build failed. Fresh Floor 06 and TV Unit acceptance is pending.
 
 ## Detection 14.11 · 29 December 2026 · isolated staging
 

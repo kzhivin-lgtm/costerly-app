@@ -306,3 +306,118 @@ def select_labels(groups, facts, parsed, anchors, markers, package_builder):
             if r["fact_id"] in parsed and r["fact_id"] not in blocked
         ]
     return packs, pv, clean, blocked
+
+
+def document_fields(rows):
+    if any(VIEW_CAPTION.search(r["text"]) for r in rows):
+        return False
+    fields = {t.casefold() for r in rows for t in FIELD.findall(r["text"])}
+    if len(fields) < 2:
+        return False
+    text = " ".join(r["text"] for r in rows)
+    return sum(c.isalpha() for c in text) > sum(c.isdigit() for c in text)
+
+
+def _guarded_axes(row, source, other, anchor, sizes, pages):
+    """One outlying label is insufficient. Reject mixed or nested drawing cores."""
+
+    def separate(a, b):
+        return any(a[i + 2] < b[i] or b[i + 2] < a[i] for i in (0, 1))
+
+    box = valid(row.get("bbox"))
+    a, b = valid(source.get("core_bbox")), valid(other.get("core_bbox"))
+    outer = valid(other.get("bbox"))
+    if not all((a, b, outer, box)) or not inside(center(box), outer):
+        return None
+    if not separate(a, b) or not separate(a, outer):
+        return None
+
+    def distance(pt, rect):
+        return sum(max(0, rect[i] - pt[i], pt[i] - rect[i + 2]) ** 2 for i in (0, 1))
+
+    def closer(pt):
+        return distance(pt, b) < distance(pt, a)
+
+    mid = center(box)
+    axes = [i for i in (0, 1) if b[i] <= mid[i] <= b[i + 2]]
+    if (
+        len(axes) != 1
+        or not closer(mid)
+        or not all(closer((x, y)) for x in box[::2] for y in box[1::2])
+    ):
+        return None
+    if anchor:
+        p = row["page_number"]
+        seg = anchor[1]
+        page = pages[p]
+        w, h = sizes[p]
+        if seg.axis != axes[0] or not all(
+            closer((x * w / page.width, y * h / page.height))
+            for x, y in (seg.start, seg.end)
+        ):
+            return None
+    return axes[0]
+
+
+def resolve_overlap(
+    packs, groups, primary, facts, parsed, anchors, clean, sizes, pages
+):
+    """Narrow only the numeric working copy. Keep 6.3 links and eligibility intact."""
+    by_id = {g["group_id"]: g for g in groups}
+    proposals = defaultdict(dict)
+    for pack in packs:
+        src = pack["visual_group_id"]
+        if src not in primary:
+            continue
+        for row in pack["source_facts"]:
+            ids = row["island_ids"]
+            if row.get("ocr_kind") != "dimensions" or len(ids) != 2 or src not in ids:
+                continue
+            dst = ids[0] if ids[1] == src else ids[1]
+            other = by_id.get(dst)
+            if (
+                not other
+                or dst in primary
+                or other["representation_kind"]
+                in {
+                    "title_block",
+                    "specification_table",
+                    "legend",
+                    "text_notes",
+                    "cover",
+                    "sheet_index",
+                    "heading",
+                    "material_sample",
+                    "photograph",
+                    "render",
+                }
+            ):
+                continue
+            sid = row["fact_id"]
+            axis = _guarded_axes(row, by_id[src], other, anchors.get(sid), sizes, pages)
+            if axis is not None:
+                proposals[src, dst][sid] = (axis, row)
+    moved = {}
+    additions = defaultdict(list)
+    for (_, dst), items in proposals.items():
+        if {axis for axis, _ in items.values()} != {0, 1} or len(
+            {parsed[sid][0] for sid in items}
+        ) < 2:
+            continue
+        if document_fields([r for r in facts if dst in r["island_ids"]]):
+            continue
+        for sid, (_, row) in items.items():
+            moved[sid] = dst
+            additions[dst].append(row)
+    if not moved:
+        return facts, clean
+    for pack in packs:
+        pack["source_facts"] = [
+            r for r in pack["source_facts"] if r["fact_id"] not in moved
+        ]
+        pack["source_facts"].extend(additions.get(pack["visual_group_id"], ()))
+    scoped = [
+        dict(r, island_ids=[moved[r["fact_id"]]]) if r["fact_id"] in moved else r
+        for r in facts
+    ]
+    return scoped, compatible_anchors(packs, anchors, parsed)

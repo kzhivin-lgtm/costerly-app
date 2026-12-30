@@ -2145,15 +2145,15 @@ def compile_detection_v5_dimension_graph(
     fingerprints: list[dict[str, Any]], *, visual_groups: list[dict[str, Any]], weights,
     group_bboxes: dict[str, dict[str, float]] | None = None,
     allowed_pairs: set[tuple[str, str]] | None = None,
+    cross_sheet_only: bool = False,
     dimension_chain_matches: dict[tuple[str, str], list[DimensionChainMatch]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Score Dimension Equality through Q, or build Q for proto-regions.
+    """Score Q and X. A cross-sheet nomination pass scores only its explicit shortlist.
 
-    ``allowed_pairs`` is the pre-Registry Candidate Pair Queue translated onto
-    final Islands.  When supplied, this function must never discover a new
-    pair.  Without it, it performs the bounded proto-region discovery that
-    creates Q.
+    The final graph still verifies all local pairs after Registry remapping.
     """
+    if cross_sheet_only and allowed_pairs is None:
+        raise ValueError("Cross-sheet scoring requires an explicit shortlist")
     from agents.detection_pixel_outlines import (
         comparable_horizontal_spans,
         comparable_outlines,
@@ -2460,7 +2460,8 @@ def compile_detection_v5_dimension_graph(
     # Fusion Candidate Regions only prioritize cross-page work. They may miss a
     # real Island, so they must never prevent any final same-page pair from
     # receiving its deterministic Dimension comparison.
-    for page_number in sorted({page(group_id) for group_id in group_ids}):
+    local_pages = set() if cross_sheet_only else {page(group_id) for group_id in group_ids}
+    for page_number in sorted(local_pages):
         page_group_ids = sorted(
             group_id for group_id in group_ids if page(group_id) == page_number
         )
@@ -2479,6 +2480,8 @@ def compile_detection_v5_dimension_graph(
         for left_id, right_id in sorted(allowed_pairs):
             if left_id not in group_ids or right_id not in group_ids or left_id == right_id:
                 continue
+            if cross_sheet_only and page(left_id) == page(right_id):
+                raise ValueError("Local pair in cross-sheet shortlist")
             pair = tuple(sorted((left_id, right_id)))
             if pair in evaluated_pairs:
                 continue
@@ -2518,6 +2521,7 @@ def compile_detection_v5_dimension_graph(
     ]
     return edges, {
         "compiler_version": (
+            "v14_13_explicit_cross_sheet" if cross_sheet_only else
             "v5_10_6_final_same_page_all_pairs_q_cross_page_threshold_25"
             if allowed_pairs is not None
             else "v5_10_4_same_page_all_pairs_threshold_25"

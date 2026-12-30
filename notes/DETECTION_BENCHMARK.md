@@ -1,5 +1,359 @@
 # Detection Agent benchmark
 
+## Detection 14.13 · block 7 integration · 30 December 2026
+
+[verified offline] Keep the accepted 7.1 overlap change, combined 7.8 and
+7.9 selector and 7.10 B queue. Compared with the approved trials, both
+hash seeds reproduced all 18 input handoffs including scores, X grounds,
+references, witnesses and all non-pair request fields. 576 local and
+300 cross-sheet technical pairs, 243 separate render pairs. The request
+size calculation reproduced 182,188,230 bytes using the image treatment
+described below. No new model request or fresh grouping evaluation.
+
+The ten direct replays retained 1,056 controls per mode with and without
+vectors. The eight archived inputs reproduced the dimension and projection
+fixtures from stored OCR and original PDFs. All 88 synthetic scenes matched
+the admitted candidates. Reversed duplicates preserved 55 Q and 30 X,
+including 11 zero and three absent scores. Ten of the 30 synthetic X
+candidates connect different labelled owners. Deliberately ambiguous
+inputs test candidate retention and do not establish grouping accuracy.
+Local Detection Gate verified 47 subblocks and passed 1,095 offline tests.
+
+## 7.10 Candidate Pair Queue, experiment one, 30 December 2026
+
+[verified] Using the same owner-approved 7.8 candidates, both A (current
+format) and B (one keyed queue) preserved all 876 technical rows and
+the same IDs and scores with zero additions, omissions or duplicates.
+576 Q and 300 X reached the primary technical payload. 243 additional
+Q rows involving renders were excluded by the existing separate route
+and confirmed against the alternate combined payload. No candidate
+selection, pair scoring or Membership inference in the measured queue.
+
+| Metric, 18 inputs | A | B |
+| --- | ---: | ---: |
+| X with explicit nomination reasons | 0 | 300 |
+| Explicit X reasons | 0 | 429 |
+| X with an explicit item and projection | 0 | 14 |
+| Serialized candidate lines, bytes | 41,584 | 49,473 |
+| Full local primary requests, bytes | 182,180,341 | 182,188,230 |
+| Mean of per-input median queue times, ms | 0.002 | 0.103 |
+| Mean of per-input median request preparation, ms | 30.48 | 30.63 |
+
+The two zero-score Apartment 07 links survived A as bare endpoint
+and score lines. B also gave the plan, elevation label and item mark on
+all seven inventories. B kept source IDs locally and used the existing
+7.6 and 7.7 context. For 78 X rows the experiment captured supporting
+view IDs at the 7.8 decision site. The earlier return value had no ID.
+84 X rows had multiple reasons. No change outside pair lines.
+
+Ten saved inputs used their recorded encoded image sizes. Seven Apartment
+inventories shared OCR, and HSL Floor 07 used its archived OCR. These
+eight technical-only reconstructions used newly rendered local crops.
+All 18 alternate combined requests were forced controls. Five shuffled
+and reversed duplicate passes per input retained the same queue IDs.
+All 88 prior synthetic inputs retained their 85 nominated pairs,
+including 11 zero and 3 null X scores. Conflicting scores and marks,
+missing or invalid endpoints and scope errors were rejected.
+
+Twenty batches of 30 queue builds and ten interleaved primary request
+builds per mode and input. Upstream selection, image processing and
+the identical Hebrew lexicon result were outside the timed portion.
+The lexicon alone took about 5.2 to 5.4 seconds on Floor 06 locally.
+No provider call, application edit or deployment. Private evidence in
+`benchmarks/detection/candidate-pair-queue-7.10/`, including report.md,
+measurements.json and checks.json. Candidate transport only, no evidence
+about model grouping quality.
+
+## 7.8 and 7.9 Candidate Pairs, item and projection retest, 30 December 2026
+
+[Owner decision, 30 December 2026] Closed 7.8 including former 7.9.
+For the next deployment use B for the full within-sheet traversal with
+separate evidence roles and U plus the joint number and projection
+route (NP) for cross-sheet nominations. Preserve the zero-score authored
+links. Do not add either single-signal expansion. This is offline
+acceptance. Runtime integration, gate and deployment are pending.
+
+[verified] The combined addition to U met the offline coverage criterion
+for both real splits. Item 07 is represented by exactly two new X, the
+plan on sheet 9 to elevations A and B on sheet 10. Both score 0 in 7.5.
+The evidence is the repeated printed item field and localized references
+to two distinct captions. No confirmed vector arrows on this file.
+The reference and all six saved inventories agreed. These share the
+same archived OCR packet and are not independent documents.
+
+| U plus optional route | Apartment reference X | 07 direct | Negative X on HSL 07 | Prior ten X negative / unknown |
+| --- | ---: | ---: | ---: | ---: |
+| U | 11 | 0 | 56 | 106 / 51 |
+| Numbers only, diagnostic expansion | 17 | 4 | 56 | 106 / 51 |
+| Projections only, nearby sheets | 13 | 2 | 56 | 114 / 60 |
+| Number and localized projections | 13 | 2 | 56 | 106 / 51 |
+
+All four variants have 9 negative X on the Apartment reference. Combined
+admission limits the new search to a single item mark on each of two
+sheets. It uses existing 7.1 graphic markers or corroborated letter
+references and 7.6 captions. The U route remains available on all files.
+No negative or unrated X was added to U on the 18 inputs. The isolated
+pair stage on the reference took 8.9 vs 13.3 ms with precomputed item
+and marker indexes. No end-to-end timing claim.
+
+All 63 previous synthetic scenes retained U decisions. Of 25 additional
+scenes, five supported positives produced nine correct X, twelve negative
+controls produced no new X and seven weak positive scenes remained missed.
+One intentionally conflicting ownership case reused both number and
+projection layout, yielding two false candidates. Reversing input order,
+rotating coordinates and renaming IDs retained both real 07 links.
+No Membership run, production code change or release. Evidence in
+`benchmarks/detection/candidate-pairs-7.8/marks/`, including plan.md,
+report.md, results.json, signals.json, tests.json and the experiment code.
+
+## 7.8 and 7.9 Candidate Pairs, external holdout, 30 December 2026
+
+[verified] U missed the closure criterion. Only one of two independently
+identified products had a direct cross-sheet nomination. This result
+led to the item and projection retest and subsequent decision above.
+
+| Input | Views | Same-page pairs B and U | Correct direct X B and U | Negative X B / U | Stage ms B / U |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Apartment reference, 13 sheets | 28 | 27 | 2 of 8 | 18 / 9 | 11.7 / 9.0 |
+| HSL Floor 07, 11 sheets | 33 | 51 | No positive splits | 45 / 56 | 164.3 / 180.1 |
+
+Both methods nominated the repeated plan and the two elevations for
+item 02 on sheets 4 and 5. Both missed item 07 on sheets 9 and 10.
+The same two links survived in all six archived 12.5 inventories
+(8 or 9 U negatives each). These share one OCR packet. On the reference,
+the plan has no stable matches with either elevation on sheet 10.
+Elevation C shares only 50 mm and lacks corroboration. None of the
+four pairs reached 7.5 scoring. Existing printed_item_marks returns
+exactly the two repeated item codes, but U only uses localized marked
+captions for its text path. On HSL 07 the working sheets have distinct
+items. U added 26 negative X, all with multiple stable matches, and
+dropped 15. No final grouping was evaluated.
+
+Frozen third-trial U and control B, 236d7888 plus the offline overlap
+selection. SHA-matched archived OCR and native PDFs, technical boxes
+only, neutral Type. Rebuilt dimensions, vectors and comparisons. All
+eight inputs preserved their local pairs. Reversing inputs retained X
+and scores. Timings are medians of ten warmed interleaved local runs
+per file and method, excluding OCR and upstream preparation. No fresh
+Discovery, runtime edit, model request or deployment. Reference,
+source provenance, scripts, pair listings and diagnostic results in
+`benchmarks/detection/candidate-pairs-7.8/final/`. See report.md,
+reference.md, results.json and audit.json.
+
+## 7.8 and 7.9 Candidate Pairs, third experiment, 30 December 2026
+
+[verified] U recovered 82 of 86 single-match observations across eight
+of nine distinct cases in the controlled sheet moves. The owner permits
+independent nomination. B and historical Membership are not labels.
+All ten inputs retained 2,081 local comparisons, 350 technical Q rows and
+their scores. Frozen upstream inputs on 236d7888, no runtime changes.
+
+| X method | Single recovery | Direct of 316 | Negative controls of 2,022 | X rows | Labeled negative X | X ms | Pair stage ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| B reference | 0 | 168 | 0 | 186 | 133 | 38.4 | 56.0 |
+| T strict support | 76 | 273 | 0 | 157 | 106 | 28.5 | 46.1 |
+| U two measured axes in both views | 82 | 279 | 18 | 157 | 106 | 28.5 | 46.1 |
+| V unilateral printed sum allowed | 86 | 283 | 58 | 165 | 114 | 28.6 | 46.1 |
+
+T requires consistent independent evidence from a measured chain or
+a third view. U also accepts a common overall span when both views have
+measured extents on both axes. V's extra four recoveries came from a
+250 + 450 sum within a single view. It added eight real negatives.
+For multiple matches, rebuild nominations from joint occurrences, then
+prefer the adjacent sheet before 7.5 score when only numeric combinations
+compete. That change recovered four direct links previously displaced.
+U kept all 168 B positives, recovered 29 of 34 two-match misses and
+did not recover any of the 28 zero-match misses. Only 8 of 86 remained
+with vectors withheld. Moving to occupied sheets retained 82 of 86.
+
+The same 86 development examples were reused. Six Floor 06 and four TV
+Unit runs contain no labeled naturally cross-sheet positives. U removed
+42 labeled negatives, added 15 and left 51 X rows unrated. The 2,022
+controlled negatives include 62 rejected at position disambiguation.
+On the original 51 synthetic scenes U retained 5 of 25 X positives
+and reduced negatives from 13 to 2. In 12 added ambiguity tests U
+selected 6 of 8 positive and 6 of 8 negative pairs. Identical geometry
+can represent different items. Timings average ten warmed per-input
+medians of ten interleaved trials. No claim about end-to-end performance
+or Membership grouping. Owner evidence in
+`benchmarks/detection/candidate-pairs-7.8/third/` includes report.md,
+near3.json, checks3.json, moved3.json and synthetic3.json.
+
+## 7.8 and 7.9 Candidate Pairs, second experiment, 30 December 2026
+
+[verified] Owner approved B as the basis. Protected B's 350 technical Q
+and 186 X rows, reasons, scores and order in ten offline runs on 236d7888.
+All 2,081 within-page island combinations were checked. The new
+long-distance extensions did not meet the criterion of recovering
+links without increasing false nominations. No runtime integration.
+
+B and H measured together in ten alternating repetitions per input after
+warmup. Mean of input medians for X was 38.59 and 41.20 ms, respectively.
+The full pair stage took 56.36 and 58.95 ms. Six Floor 06 runs accounted
+for all X rows. Four TV Unit runs had one page. In 51 synthetic scenes
+with 25 positive and 117 negative X pairs, B missed 20 and selected 13
+negatives. H missed 8 and selected 14 negatives.
+
+H required two isolated matches, a fully matched shorter fingerprint
+with an isolated match or a distinctive two-span vector run. Independent
+axes alone admitted six new known negatives in F and were dropped in H.
+The frozen key marked 133 X rows negative for both B and H. A separate
+post-selection review of H's 14 previously unlabeled additions found four
+different-item pairs, yielding 147 negative rows and 53 unrated in H.
+Sheets 4 and 9 share a frame design reference across distinct items.
+No new evidence of common ownership in the two actual PDFs.
+
+Move one endpoint of each of the 158 provisional positives onto a blank
+sheet at a time. Across both directions, B and H each recovered 168 of
+316 direct links at distance one. At distance 21, B recovered zero and
+H recovered 38. These perturbations are dependent synthetic tests.
+Real X recall remains unknown. Owner workspace evidence under
+`benchmarks/detection/candidate-pairs-7.8/second/` includes report.md,
+summary.json, paired.json, synthetic-cross.json and transfer-with-H.json.
+
+## 7.8 and 7.9 Candidate Pairs, first experiment, 30 December 2026
+
+[verified] B passed the structural equivalence check. It saved 338 of
+1,270 scoring calls and 22.3% of local selection and scoring time. C and
+D lost direct local candidates. No product integration or deployment.
+The owner assigned all same-sheet comparisons to 7.8 and deferred
+changes to Membership until its own stage.
+
+Offline on 236d7888 with the agreed overlap treatment, six Floor 06 and
+four TV Unit snapshots. In B through D, every one of 2,081 local island
+combinations received a role and spatial check, including 983 with
+supporting evidence and 748 with document context. Retained separate
+evidence and object-creation rights. Of 593 original local Q rows, the
+existing technical request routes 243 image-related pairs separately.
+Q and X below count technical rows in that primary request.
+
+| Variant | Q | X | Missed of 158 | Negative | Unrated | Input bytes, 10 runs | ms/run | Synthetic misses / negatives |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A current | 350 | 186 | 0 | 179 | 199 | 102859267 | 71.8 | 9 / 18 |
+| B unified traversal | 350 | 186 | 0 | 179 | 199 | 102859267 | 55.8 | 9 / 18 |
+| C selective Q and document-wide X | 289 | 348 | 11 | 217 | 273 | 102866588 | 113.4 | 4 / 7 |
+| D C plus sparse-view recovery | 291 | 348 | 11 | 217 | 275 | 102866672 | 113.4 | 0 / 11 |
+
+Provisional drawing-based labels frozen separately from selection.
+All 158 positives represent 35 distinct same-sheet combinations. Each
+omitted direct pair still had a two-edge path via a common elevation.
+No verified cross-sheet positive in these two PDFs. The synthetic test
+has 27 positives and 47 negatives in 32 scenes, including 28 negatives
+from one repeated-signature case. No inference of Membership accuracy.
+
+B preserved A's IDs, order, scores and reasons. Reversed input order
+preserved candidate lists. The change from 133 to 181 negative X rows
+in C and D outweighed the reduction from 46 to 36 negative Q rows.
+Of 348 X rows, 287 spanned more than two sheets. Distance as a final
+tie-breaker left high scoring repeated dimensions ahead of nearby views.
+
+Mean of ten per-input medians, eight timed repetitions after warmup.
+Count one local scoring pass per variant, including the downstream pass
+for A. The runtime graph is unchanged. Input bytes reconstruct the 6.7
+text and schema with archived encoded image lengths. No provider calls,
+live model results, cost or end-to-end latency measurements. Owner
+workspace artifacts in `benchmarks/detection/candidate-pairs-7.8/`
+include report.md, evaluation-key.json, results.json and replay scripts.
+
+## 7.7 Visual Similarity, disable experiment, 30 December 2026
+
+[Owner decision, 30 December 2026] Close 7.7 with the current raster
+path A unchanged. Retain the fallback. Neither expansion was adopted.
+
+[verified] The owner's condition for lossless removal was not met.
+On the ten original inputs all 593 same-page scores and 59 comparisons
+agreed with and without 7.7. None of the 13 matches triggered a measured
+merge in the stored audits. On top of the ten replays, remove 10%, 25% or
+50% of physical dimension positions before selection using three fixed
+permutations per input. Suppress all readings of a selected position and
+recompute selection, frequency, chains and projection support, holding
+the images, labels, queue and document unit fixed. Across all 100 paired
+comparisons the 5,930 scores, 429 projection outputs, focused selections
+and 2,408 deterministic same-page relation outputs with archived semantic
+facts were unchanged. The primary Membership prompt loses the pixel cues.
+Fresh decisions from that altered prompt were not tested.
+
+The masks exposed 13 useful and 53 incorrect additional observations
+below 25 without a strong or candidate triple. The useful observations
+repeat three sheet 7 pairs. Removing one printed position at a time
+across their endpoints exposed six fallback cues in five of 44 scenarios.
+A lost 375 cm reading reduced 49.513 to zero. A lost 385 cm reading
+reduced 40.759 to 22.093 and removed the candidate. All three useful
+width matches had competing partners, so none alone could corroborate a
+merge. In isolated two-view controls with no printed lengths and one
+validated matching_topology fact, the measured outline or width enabled
+both correct merges. Disabling 7.7 dropped both. All six negative controls
+abstained in both modes. Eighteen related application tests passed.
+No application changes, new model calls or deployment.
+See private visual-similarity-7.7/off/report.md.
+
+## 7.7 Visual Similarity, first offline comparison, 30 December 2026
+
+[verified] No new confirmed axis support beyond 7.5 and 7.6 on this sample.
+Replayed 236d7888 with the approved offline overlap policy, six Floor 06
+and four TV Unit snapshots, 593 unchanged same-page comparisons. No
+Membership calls, queue or score changes. Count one hit per pair per run.
+A is the current projection-filtered raster path. B tests both axes on
+eligible views without a Type requirement, correcting for known scales.
+C fills missing axes from stored native PDF line segments. The decision
+criterion was independent geometric evidence below the 7.5 threshold
+of 25 and outside strong or candidate 7.6 triples.
+
+| Variant | Measurable | Hits | Useful | Incorrect | Inconclusive | Mean ms per run |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 23 | 13 | 3 | 10 | 0 | 464 |
+| B | 68 | 42 | 12 | 16 | 14 | 1009 |
+| C | 211 | 68 | 13 | 29 | 26 | 1010 |
+
+The positional reference was established first, then emitted axes were
+checked against the drawing. Count a useful confirmation only for a
+corresponding, verified physical span. Distinct printed spans inside
+the tolerance, an incorrect endpoint or competing construction options
+count as incorrect geometric evidence. Repeated room heights, repeated
+profiles and unverified edges are inconclusive. This is a manual audit
+of visual support. No object grouping errors or recall can be inferred.
+All useful pairs already scored at least 40.759. Of the 3, 10 and 12
+observations outside both earlier signals, none were verified. A single
+Floor 06 sheet accounts for all of them. The apparent top and bottom
+match in A compares 385 cm with 375 cm. C added one useful confirmation,
+13 incorrect and 12 inconclusive observations over B, including seven
+with a misplaced endpoint and five across alternative variants on sheet
+13. TV Unit produced zero hits. Missing vectors reproduced B exactly.
+
+On 13 positive and 11 negative synthetic scenes A, B and C found 5, 9
+and 11 positives and emitted 3, 4 and 5 spurious matches respectively.
+Scale correction covered the explicit synthetic scale mismatch. No real
+pair with two distinct known scales had measurable spans. Local wall
+time averages the per-run medians across all six orders after warmup.
+It excludes reconstruction, OCR, earlier stages and model calls. All
+602 crop frames were recreated from matching PDFs. JPEG lengths varied
+on 270 crops, but all 46 saved outline or span measurements in the seven
+snapshots with inventories agreed. Private evidence and the review key
+are in benchmarks/detection/visual-similarity-7.7/. No application edits
+or deployment. See the owner decision in the disable experiment above.
+
+## 6.3 and 7.1, overlapping dimension sources on 14.12, 30 December 2026
+
+[Owner decision, 30 December 2026] Select the guarded variant for the
+next staging integration. Private reference benchmarks/detection/overlap-6.3-7.1/trial.py,
+mode guard, SHA-256 0fbce973cc66437e80e9e0bd3adb7b0135bc4fc8e376251bf4a7ae473495dd87.
+This is the experimental reference. The deployed 14.12 code is unchanged.
+
+[verified] Offline only, based on 236d7888. Used the eight frozen inputs and two fresh 14.12 snapshots, six Floor 06 and four TV Unit runs. Preserved source OCR scopes, IDs, Type, Role, modifiers, outer and core boxes. Changed numerical attribution on a separate 7.1 input only. The additional view must be the sole closer alternative, outside the primary core, with two-axis evidence. Reject conflicting vector spans when available. Leave ambiguous readings alone.
+
+Nearest core alone changed the previous ambiguous TV Unit review into a different candidate and dropped ten source observations in a no-vector Floor 06 case. The stricter geometry reproduced the useful recovery without those side effects. In each vector mode, all 1,056 controls, physical source clusters, frequencies, units and all 58 previous projection grades survived. One evidence-only candidate was added in 61063d9c, sheet 7. Its 23 end sources correspond to 12 positions with geometry or 13 without it, unchanged within each mode. No new strong grade or automatic merge. All 430 prior Type test outcomes were preserved. A further 16 page variants retained the new comparison.
+
+The 264 directed overlap tests vary direction, input order and vector availability. All three policies recovered the 80 positives. Among 184 negatives, nearest core produced 40 spurious candidates, stricter geometry eight, and geometry including the vector conflict check zero. Those eight are variants of one conflicting dimension line. All 108 pre-existing synthetic checks passed with the last variant. Controls come from two documents, with incomplete object ground truth. No fresh recognition, application changes or deployment. Private results in benchmarks/detection/overlap-6.3-7.1/.
+
+## Detection 14.12, fresh Floor 06 and TV Unit, 30 December 2026
+
+[verified] Partial pass. Both 61063d9c and 2c4d54a9 reached File Review on staging at 236d7888. Replayed 14.11 (cd80afad) and 14.12 on the same fresh evidence, boxes, types and local PDFs. The latter reproduced each primary dimension source, occurrence and position key, the ledger fields, unit profile and all live projection grades. Snapshots and audit are in the private owner folder benchmarks/detection/checkpoint-14.12/. Two documents, one fresh run each. No inference about Membership quality or full-cycle latency.
+
+- **6.3 and 7.1, retest overlaps.** All 93 and 13 island IDs and crops survived. 162/162 and 21/21 printed controls retained their physical values. The island-linked controls remained 162 and 20. TV Unit still has no island link for 30 mm even with the shelf correctly classified. Both approximate 350 mm readings retained their qualifier and matched. The 20 removed Floor 06 positions were graphical references. All other 1,904 technical source links and all 16 TV Unit links were identical between versions. Floor 06 document positions fell from 1,188 to 1,168.
+- **7.2, keep.** Floor 06 used cm and TV Unit mm. Sheet 14 view 5 had 33 observations live. Replaying its 1:25 annotation with just the selected length list cleared reproduced the old KeyError and kept cm in the new resolver.
+- **7.6, keep with one follow-up.** Zero comparisons with 14.11 on either input. Floor 06 now has strong comparisons on sheets 6 and 11, one tentative two-plan combination on 3, review-only on 4 and 9 and four supporting section combinations on 10, 12, 14 and 15. None of the sections can authorize a merge. The TV Unit side, front and top form one candidate. Replacing each Type and then all three with unknown retained the grades of the three useful triples as evidence only in 12/12 interventions. The sheet 3 candidate disappeared in all four interventions. It does not establish three orthogonal views.
+- **Sheet 7, missed.** A front outer box contains the adjacent end classified with detail. Both versions assign all 23 OCR sources for the 12 end positions to the front. Changing only the Type to side_elevation did not help. Moving the front left edge from 1704 to 2446 using the preceding run as a diagnostic control restored those 23 sources to supporting evidence and returned a candidate without removing detail. Removing only the modifier also recovered a primary candidate, but changed eligibility. Neither intervention was deployed.
+
 ## Detection 14.12, final offline 6.3 and 7.1 trial, 30 December 2026
 
 [verified] Tested at the 7.6 comparison boundary on eight frozen inputs from two PDFs. Recomputed Role, OCR scope and assignment for each of 215 distinct Type perturbations with native geometry and again without it. After the first trial the same view on sheet 11 still lost three comparisons. Checking alternatives with one common competing view recovered the three with vectors. Requiring a unique glyph for weak disambiguation initially increased no-vector losses to ten. Repeated numbers can represent the same printed label. Distinct caption identities may now break a tie between otherwise compatible tentative layouts without binding a specific repeated glyph or granting strong support. Equal alternatives are withheld.

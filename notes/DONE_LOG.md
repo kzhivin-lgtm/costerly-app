@@ -11,6 +11,10 @@
 старой задачи не считается выполнением. Старые номера работ сохранены, новая
 нумерация для миграции не вводится.
 
+## Detection 14.13 · 30 December 2026 · block 7
+
+The owner closed 7.10 and block 7. The integrated selector and queue matched all 18 frozen handoffs and 88 synthetic scenarios. Includes 7.4 in 7.3 and 7.9 in 7.8. Preserve 7.5 and 7.7. The [benchmark](DETECTION_BENCHMARK.md) covers candidate transport. Fresh Membership results remain untested.
+
 ## Detection 14.12 · 30 December 2026 · comparison trial
 
 [verified] The final offline 6.3 and 7.1 experiment meets the comparison criterion. The integrated 7.6 comparator retained the 36 useful perturbed comparisons missing at baseline. All 873 size controls passed with and without vectors. Supplemental sources do not start or merge an item. The full staging cycle remains a separate acceptance step. See the [benchmark](DETECTION_BENCHMARK.md).

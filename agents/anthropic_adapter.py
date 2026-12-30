@@ -4,6 +4,7 @@ from observability import model_calls
 from agents import compact_json, document_scale
 from agents.membership_inventory import ROLES, inventory_line, is_membership_view, validate_inventory
 from agents.membership_images import build_island_images
+from agents.candidate_queue import CandidatePairQueue, finalize_detection_same_page_membership_queue
 from agents.membership_context import build_document_context, format_document_context
 import base64
 import copy
@@ -3049,50 +3050,6 @@ def build_detection_candidate_region_audit(
     return audit
 
 
-def finalize_detection_same_page_membership_queue(
-    *,
-    visual_groups: list[dict[str, Any]],
-) -> tuple[list[tuple[str, str]], dict[str, Any]]:
-    """Compare all retained same-page views in Membership, after verification."""
-    page_by_group_id: dict[str, int] = {}
-    for group in visual_groups:
-        if not isinstance(group, dict) or not is_membership_view(group):
-            continue
-        group_id = str(group.get("group_id") or "")
-        try:
-            page_number = int(group.get("page_number"))
-        except (TypeError, ValueError):
-            continue
-        if group_id:
-            page_by_group_id[group_id] = page_number
-
-    pairs = [
-        (left, right)
-        for page_number in sorted(set(page_by_group_id.values()))
-        for left, right in combinations(sorted(
-            group_id for group_id, group_page in page_by_group_id.items()
-            if group_page == page_number
-        ), 2)
-    ]
-    counts_by_page = {
-        str(page_number): sum(
-            1 for group_page in page_by_group_id.values()
-            if group_page == page_number
-        )
-        for page_number in sorted(set(page_by_group_id.values()))
-    }
-    return pairs, {
-        "basis": "post_discovery_retained_object_evidence",
-        "object_evidence_count": len(page_by_group_id),
-        "counts_by_page": counts_by_page,
-        "required_same_page_pair_count": len(pairs),
-        "required_same_page_pairs": [
-            {"group_id_a": left, "group_id_b": right}
-            for left, right in pairs
-        ],
-    }
-
-
 _DIMENSION_HALO_TEXT_RE = re.compile(
     r"^\s*(?:[A-Za-z]+\s*=\s*)?(?:[≈~∼]\s*)?(?P<value>\d+(?:[.,]\d+)?)\s*(?:mm|cm|m)?\s*$",
     re.IGNORECASE,
@@ -4353,11 +4310,9 @@ def run_anthropic_detection_visual_registry_agent(
         is_context_plan,
         LINK_INSTRUCTION,
     )
-    from agents.detection_cross_sheet import cross_sheet_pairs, add_authored_pairs
+    from agents.detection_cross_sheet import cross_sheet_pairs
 
     zone_sources = source_catalog(review_groups)
-    cross, fully_scored = ({}, 0)
-    multiple_pages = len({row["page_number"] for row in object_views}) > 1
     technical = [row for row in review_groups if is_membership_view(row)
                  and not requires_technical_attachment(row.get("representation_kind"))]
     technical_ids = [row["group_id"] for row in technical]
@@ -4369,10 +4324,17 @@ def run_anthropic_detection_visual_registry_agent(
     )
     # Context can explain a projection without granting any additional ownership.
     projection_sets = [h for h in comparisons if not h.get("evidence_only") and h["grade"] != "review"]
-    if multiple_pages:
-        pairs, fully_scored = cross_sheet_pairs(inventory, technical, weights=dimensions.weights)
-        pairs = add_authored_pairs(pairs, page_readings, technical, {})
-        cross = {f"X{i}": row for i, row in enumerate(pairs, 1)}
+    pairs, fully_scored = cross_sheet_pairs(
+        inventory, technical, weights=dimensions.weights, ledger=dimensions.ledger,
+        readings=page_readings, item_marks=item_marks, projection_marks=dimensions.projection_marks,
+    )
+    candidate_queue = CandidatePairQueue(review_groups, required_same_page_pairs, pairs, comparisons)
+    required_same_page_pairs = candidate_queue.local
+    cross = candidate_queue.cross
+    review_same_page_queue_audit["projection_indices"] = {
+        record["token"]: record["projection_indices"]
+        for record in candidate_queue.pairs.values() if record.get("projection_indices")
+    }
     shown_fact_ids: set[str] = set()
     review_handoff = format_detection_v5_review_handoff(
         visual_groups=review_groups,
@@ -4442,12 +4404,7 @@ def run_anthropic_detection_visual_registry_agent(
                 size = (size["width"], size["height"])
             review_handoff += "\n" + inventory_line(row, bounds, size)
     if cross:
-        review_handoff += "\nREQUIRED CROSS-SHEET PAIRS:\n" + "\n".join(
-            (
-                f"{token} {row['a']} {row['b']} fingerprint={row['score']} mark={row.get('author_mark', '')}"
-                for token, row in cross.items()
-            )
-        )
+        review_handoff += "\nREQUIRED CROSS-SHEET PAIRS:\n" + "\n".join(candidate_queue.cross_lines())
     review_prompt_with_membership_contract = review_prompt + (
         "\n" + LINK_INSTRUCTION if zone_sources else ""
     )

@@ -14,6 +14,7 @@ from agents.dimension_normalization import resolve as resolve_unit
 from agents.dimension_selection import (
     compatible_anchors,
     select_labels,
+    resolve_overlap,
     stamp_corrections,
 )
 from agents.island_inventory import intersection
@@ -620,6 +621,9 @@ def prepare_dimensions(
     active = [g for g in groups if g["group_id"] not in corrections]
     packs, pv, clean, blocked = select_labels(
         active, facts, parsed, anchors, markers, package_builder
+    )
+    facts, clean = resolve_overlap(
+        packs, active, pv, facts, parsed, anchors, clean, sizes, pages
     )
     reference_marks = projection_markers(facts, pages, sizes, anchors)
     for sid in reference_marks:

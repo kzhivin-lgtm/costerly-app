@@ -1,16 +1,15 @@
 """Bind drawing captions and projection evidence before freezing Membership IDs."""
 
+import re
 from collections import Counter, defaultdict
 from itertools import combinations
-import re
 
-from agents.detection_shared_sources import rectangle
 from agents import projection_geometry
 from agents.detection_page_fusion import center, inside, valid
-from agents.island_checks import FIELD
-from agents.island_classification import VIEW_CAPTION
-from agents.schemas.detection_visual_map_schema import normalize_detection_view_kind
+from agents.detection_shared_sources import rectangle
 from agents.detection_view_coverage import area, overlap
+from agents.dimension_selection import document_fields
+from agents.schemas.detection_visual_map_schema import normalize_detection_view_kind
 
 TOP = re.compile(r"(?<!\w)(?:מבט\s+על|top\s+view|plan\s+view|вид\s+сверху)(?!\w)", re.I)
 SECTION = re.compile(r"(?:section|חתך|разрез)?\s*([^\W_])\s*[-–—]\s*\1", re.I)
@@ -270,7 +269,7 @@ def _nested_context(groups, rows, ledger):
             continue
         ident = g["group_id"]
         facts = linked[ident]
-        if not _document_fields(facts) or any(
+        if not document_fields(facts) or any(
             ledger.get(r["fact_id"], {}).get("span") for r in facts
         ):
             continue
@@ -296,7 +295,7 @@ def text_sources(other, rows, ledger):
             ledger.get(s, {}).get("span") or byid[s].get("dimension_chain") for s in ids
         ):
             continue
-        if _document_fields(facts):
+        if document_fields(facts):
             rejected[i] = "document_fields"
             continue
         prose = []
@@ -403,16 +402,6 @@ def _resolve_competitors(hints, idx, rows):
     return [
         h for h in hints if all((g, tuple(h["views"])) in winners for g in h["views"])
     ]
-
-
-def _document_fields(rows):
-    if any(VIEW_CAPTION.search(r["text"]) for r in rows):
-        return False
-    fields = {t.casefold() for r in rows for t in FIELD.findall(r["text"])}
-    if len(fields) < 2:
-        return False
-    text = " ".join(r["text"] for r in rows)
-    return sum(c.isalpha() for c in text) > sum(c.isdigit() for c in text)
 
 
 def _triangles(spans, *, allow_competitor):
