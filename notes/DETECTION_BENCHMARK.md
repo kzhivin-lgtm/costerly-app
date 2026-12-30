@@ -1,5 +1,98 @@
 # Detection Agent benchmark
 
+## Detection 14.13 · TV Unit on isolated staging · 30 December 2026
+
+[verified] Keep block 7. The two one-page inputs have 13/13 matched
+regions, the same SHA, one side/front/top candidate and no cross-sheet
+search. On either fixed inventory, 14.12 and 14.13 agreed on all dimension
+values, sources, frequency, candidates and pair IDs. Both approximate
+350 mm labels carried full weight. No queue loss, duplicates or extra pairs.
+
+| Measure | 14.12 2c4d54a9 | 14.13 f9692fb4 |
+| --- | ---: | ---: |
+| Read / document frequency controls | 21 / 21 | 21 / 21 |
+| Direct island links | 20 | 21 |
+| Primary fingerprint positions | 16 | 17 |
+| Technical Q / separate render Q / X | 3 / 3 / 0 | 3 / 3 / 0 |
+| OCR / Detection / cycle, s | 12.55 / 30.43 / 45.00 | 7.31 / 17.34 / 27.49 |
+| Verification calls | 2 | 0 |
+| Membership review interval, s | 12.91 | 7.78 |
+
+The section retained 30 mm. Moving just the right outer edge from 1584
+back to 1500 on the new input removed only SF00177. The fresh change
+is upstream. On the same fresh input, the local median for candidate
+selection and queue construction was 0.047 versus 0.072 ms. The 14.13
+audit covers all 78 combinations including 42 supporting and 33 context
+comparisons. This file cannot verify intersheet recall or prove acceleration.
+See `benchmarks/detection/checkpoint-14.13/tv-comparison.json` in the owner workspace.
+
+### Membership entry diagnostic, separate from acceptance
+
+[verified] Both TV Unit responses proposed one group with the same three
+technical views. The primary components were three singletons on 14.12
+and one group on 14.13. Technical pair scores were identical. Both
+responses cited all three views for unique_geometry. matching_topology
+cited front and top in the former, side and front in the latter.
+
+In `agents/detection_membership_v11.py`, `cited_pairs` sorts cited IDs
+and joins the first to each remaining view. This determines which edge
+can receive both evidence types. The initial ID mapping reproduced the
+accepted facts, merge audit and components of both saved TV responses.
+Permuting the three IDs only during localization and mapping back before
+scoring produced one component in four of six permutations and three
+components in two of six, for each response. This is a deterministic
+diagnostic of the current grouping path. It does not establish how
+often the issue occurs or which repair is best.
+
+Floor 06 also illustrates why coverage alone is insufficient. The primary
+technical decisions on sheet 7 declared the available technical views
+standalone in both runs. The first input carried a three-view comparison.
+The second included a supporting end in projection evidence, with only
+the eligible plan and front forming a technical pair. Preserve this
+distinction in the next evaluation. No block 8 runtime changes.
+
+## Detection 14.13 · Floor 06 on isolated staging · 30 December 2026
+
+[verified] Keep the overlap correction and the queue. File SHA matched
+across 15 pages. Both new QA runs at 809014ae reached File Review.
+Replayed both revisions on each of the three inventories and matched the
+live dimension sources, projection evidence, Q endpoints and X records.
+Private fixtures and audit in `benchmarks/detection/checkpoint-14.13/`.
+
+| QA run | 14.12 61063d9c | 14.13 85b9b603 | 14.13 a24b279f |
+| --- | ---: | ---: | ---: |
+| Sheet 7 plan, front, end | absent | candidate | candidate, end is evidence only |
+| Read / document frequency controls | 162 / 162 | 162 / 162 | 162 / 162 |
+| Controls inside 6.3 island links | 162 | 161 | 161 |
+| Main fingerprint controls | 157 | 153 | 154 |
+| Primary fingerprint positions | 1,069 | 1,006 | 1,055 |
+| Technical Q / X | 64 / 36 | 65 / 31 | 65 / 28 |
+| Separate render Q | 46 | 28 | 62 |
+| OCR / Detection / cycle, s | 84.1 / 190.8 / 338.5 | 34.6 / 249.0 / 343.4 | 35.9 / 228.5 / 294.6 |
+
+The first new input supported sheet 7 on both revisions. On the second
+and on the original 14.12 input, only 14.13 recovered it. 12 positions
+and 23 OCR sources move from the front to the supplemental end. The three
+controls 41, 31 and 55 cm remain available there. No change in value or
+unit. Three technical Q references in the first run, one in the second.
+The latter result is a comparison with supporting evidence, not a merge.
+
+On the first input changing only the sheet 9 Type and Role back to the
+earlier values restored three primary controls. Restoring only the left
+edge on sheet 11 recovered 10 cm. On the repeat a different reading,
+62 cm, lay outside the sheet 11 island. The dimension envelope retained
+it. Retest upstream scope separately.
+
+No Q loss or duplicate pairs. X reasons present on all 59 new rows.
+With each fresh inventory fixed, 14.12 to 14.13 scored 66 to 37 and
+70 to 36 cross-sheet pairs, retained 33 to 31 and 34 to 28, and yielded
+24 to 20 and 18 to 14 provisional negatives. Remaining X are unrated.
+The local median for candidate selection and assembly fell from 59 to
+33 ms and 69 to 32 ms. The live stage ledger has no isolated queue
+timer. Verification rose from 11.9 to 30.6 and 40.0 seconds. The interval
+starting at same-sheet render matching rose from 18.5 to 35.9 and 35.9.
+End-to-end acceleration and grouping accuracy remain unproven.
+
 ## Detection 14.13 · block 7 integration · 30 December 2026
 
 [verified offline] Keep the accepted 7.1 overlap change, combined 7.8 and
@@ -18,6 +111,15 @@ including 11 zero and three absent scores. Ten of the 30 synthetic X
 candidates connect different labelled owners. Deliberately ambiguous
 inputs test candidate retention and do not establish grouping accuracy.
 Local Detection Gate verified 47 subblocks and passed 1,095 offline tests.
+
+[verified] Release 809014ae reproduced the queue in 90 shuffled trials
+with 5,595 reversed duplicates. The alternate combined dispatch preserved
+819 local and 300 cross-sheet rows, 429 X reasons and 14 zero scores.
+264 overlap scenarios reproduced 80 positive and 184 negative outcomes.
+Verified live QA routes and reran the saved handoffs offline under the
+matching QA launcher profile. Fresh model recognition still needs a run.
+See [release history](RELEASE_HISTORY.md) and the private release receipts
+under `benchmarks/detection/candidate-pair-queue-7.10/release/`.
 
 ## 7.10 Candidate Pair Queue, experiment one, 30 December 2026
 

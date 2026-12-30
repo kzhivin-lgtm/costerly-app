@@ -2988,7 +2988,10 @@ stage began. No File Review, full registry or document_ocr receipt.
   lacked a 6.3 link in bda63860 and f709ab2e. Both issues repeated on
   14.11 in 2d14c39e. In 14.12 run 2c4d54a9 the shelf was a section,
   yet the 30 mm reading still lacked an island link. All 13 Types
-  matched, including the front. Keep the spatial case open and monitor
+  matched, including the front. [verified] In 14.13 f9692fb4 the shelf
+  remained a section. Its wider outer box restored 30 mm. Moving the
+  right edge back removed that single link on the same input.
+  Keep the spatial case open and monitor
   the shelf on repeat runs. Preserve the neighbouring view and
   positive photo controls. See the 14.10 benchmark and the earlier
   classification-14.9/staging-comparison.md in the owner workspace.
@@ -3422,10 +3425,22 @@ Test both complete and flawed inventories.
 **P1, completed by owner. Block 7. Dimensional Fingerprint & Similarity.**
 [30 December 2026] The owner accepted 7.10 B and closed block 7. See the
 [done log](DONE_LOG.md) and [14.13 integration evidence](DETECTION_BENCHMARK.md).
-P1 active release follow-up. Verify the exact Detection 14.13 candidate and
-isolated staging routes, then evaluate fresh island boundaries, Floor 06
-sheet 7 and Apartment item 07 separately from queue conservation.
-Do not infer Membership grouping quality from replay. Block 8 remains deferred.
+P1 completed release. Detection 14.13 at 809014ae passed the candidate
+and staging gates. Verified the QA shell, route and Core on that SHA.
+See [release record](RELEASE_HISTORY.md). Private receipts in
+`benchmarks/detection/candidate-pair-queue-7.10/release/`.
+P1 verified Floor 06 on QA. Both 85b9b603 and a24b279f recovered the
+sheet 7 candidate. Only 14.13 recovered it on the second frozen input.
+All 162 controls retained document frequency. See the [paired audit](DETECTION_BENCHMARK.md).
+P2 agent follow-up for island verification and classification. Recheck
+sheet 11 boundaries (10 and 62 cm) and sheet 9 plan scope. The first
+input lost four main fingerprint controls on both revisions. Retest
+on independent drawings before changing upstream rules.
+P1 completed TV Unit QA. f9692fb4 retained 21/21 dimensions, three
+technical pairs and three render pairs. The owner accepted the
+[14.13 baseline](DETECTION_V14_13_STAGING_CHECKPOINT_2026_12_30.md).
+P1 pending fresh Apartment item 07 plan to elevations A and B. Keep
+the two zero-score candidates and grade grouping separately.
 
 [7.2 Dimension Normalization, P1 completed, verified on QA and replay]
 On QA cd80afad, Floor 06 2ee2465f stopped with KeyError for
@@ -4025,7 +4040,7 @@ preserved frozen decisions but lost fallback evidence in 5 of 44
 single-position cases and two positive synthetic links. See
 DETECTION_BENCHMARK.md and private visual-similarity-7.7/off/report.md.
 
-[Deferred by owner beyond block 7, no implementation in scope] Retain
+[Owner deferred beyond block 7. The 8.1 diagnosis is now active.] Retain
 the full cross-block findings in architecture.md in the parent folder.
 - P1, 6.1, 6.7 and 8.1–8.2. Use existing structured views instead of
   reading the prepared request text back into the render selector.
@@ -4111,6 +4126,24 @@ wants to reuse the document structure and item-specific evidence already
 established in Detection. Preserve page and island references. Check which
 observations can be reused before repeating model work. Depends on the
 Membership output contract.
+
+**P1, active. Block 8. Membership.**
+Owner authorized the transition on 30 December after the TV Unit check.
+Start with 8.1 and 8.2 together for diagnosis. Preserve IDs, coordinates,
+Type, Role and detail_parent, including unknown types and verified parent
+references. Use the existing 7.10 queue. Separate technical grouping,
+supporting links, shared ownership, annotation assignment and validation.
+An island may supply evidence without creating an item.
+
+[verified] The [entry diagnostic](DETECTION_BENCHMARK.md) reproduces a
+grouping change when only ID order changes during localization. Agent
+proposal for the first comparison. Keep the two TV Unit responses fixed
+and preserve group evidence without deriving arbitrary pair links from
+the first ID. Measure components after mapping back across permutations,
+check false joins on independent objects, Floor 06 sheet 7, shared
+sources, missing views, rendered attachments and input size. Preserve
+explicit pair endpoints and witnesses. No change to deployed logic
+approved. Revisit the structured handoff finding under block 7.
 
 **P1, deferred to Document Identity, authorship and file provenance.**
 Owner asks the existing model to distinguish a credited individual
@@ -6038,6 +6071,8 @@ Preserve the assertion. No change to auth or the gate is approved.
 **pending, P2, предложение агента, не утверждённое изменение UI.** В Labor7.2.6 первая CI Navigation упала в checkLateProjectNaming на немедленном inputValue после Last Estimate: пусто вместо Object1. Сохранённые screenshot/state уже показывают правильное имя; clean local полный gate и один неизменённый CI retry прошли. [likely] Assertion/render race, product root cause ещё не доказана. Outcome предложения: синхронизировать проверку с существующим завершением перехода, сохранив строгую проверку имени, фокуса, цены и one terminal read; без произвольных sleep, ослабления deadlines или mask real UI latency. Повторять текущий релиз ради этого не требуется. Исходная ошибка и hash artifact сохранены в [протоколе7.2.6](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md).
 
 ### Разобрать отдельную legacy Workers Builds интеграцию
+
+[verified] Detection 14.13 at 809014ae. Legacy Workers checks 163291188018 and 163296282066 failed. Pages QA and Railway QA succeeded. Investigation remains deferred.
 
 [verified] Detection 14.12. Legacy Workers failed on 236d7888 in 163201062461 and 163205382092. Pages QA and Railway QA succeeded. Investigation remains deferred.
 

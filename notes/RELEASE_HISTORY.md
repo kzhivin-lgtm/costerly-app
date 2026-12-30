@@ -5,7 +5,7 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
-## Detection 14.13 · 30 December 2026 · isolated staging candidate
+## Detection 14.13 · 30 December 2026 · isolated staging
 
 [Feature catalog](detection_13_features.md) · [Handoff](detection_14_dimensions.md) · [Offline results](DETECTION_BENCHMARK.md)
 
@@ -13,6 +13,10 @@
 - Combine 7.8 and 7.9. Check every local pair and shortlist cross-sheet candidates using existing dimensions, vectors, captions and optional joint item and projection marks.
 - Use 7.10 B to carry stable Q and X IDs, reasons and supporting references once. Remove the superseded cross-sheet filter, second caption pass and duplicate queue construction. Preserve separate render handling.
 - Extend Detection Gate to 47 active subblocks. Labor remains 14.3. Scope ends at the Membership input.
+- [809014ae](https://github.com/kzhivin-lgtm/costerly-app/commit/809014ae79beea282cc3b969e9807e4a457c2b2e) passed the [candidate Detection Gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52757788676) and [candidate UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52757788788) including all three browser groups. The [staging Detection Gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52759455815) passed. The [staging UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52759455866) reused the same SHA. GitHub did not enforce required checks on staging.
+- Cloudflare Pages QA check 163297137269 and Railway QA deployment 8959729210 succeeded. At 13:27:50 UTC the wrapper and healthy Core served that SHA with build `labor-v14.3-detection-v14.13-b20261230130532-qa`. The separate Workers candidate check failed. Production main remained fb86692b. Live Detection acceptance is pending.
+
+- [Floor 06 and TV Unit QA comparison](DETECTION_BENCHMARK.md). Sheet 7 was recovered on both Floor 06 inputs. TV Unit retained 21/21 controls and the same three technical pairs. [Accepted staging checkpoint](DETECTION_V14_13_STAGING_CHECKPOINT_2026_12_30.md) through 7.10. No redeployment. Fresh Apartment and Membership acceptance remain separate.
 
 ## Detection 14.12 · 30 December 2026 · isolated staging
 
