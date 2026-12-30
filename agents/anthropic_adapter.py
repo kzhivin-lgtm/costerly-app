@@ -890,12 +890,7 @@ def discovery_input_facts(ocr_package, source_facts):
 def extract_detection_document_dimension_unit_profile(
     ocr_package: dict[str, Any] | None, *, source_facts,
 ) -> dict[str, Any]:
-    """Read one document-level unit only from explicit OCR dimension markers.
-
-    Bare dimensions inherit the profile only when every explicit marker found
-    in the document agrees. This is deterministic OCR parsing, not a model
-    guess, and intentionally does not convert any value.
-    """
+    """Collect explicit OCR unit hints. 7.2 resolves the single file unit."""
     matches: dict[str, set[int]] = {}
     vocabulary = (ocr_package or {}).get("length_aliases") or document_scale.BASE
     for fact in source_facts:
@@ -4300,8 +4295,10 @@ def run_anthropic_detection_visual_registry_agent(
     item_marks = printed_item_marks(page_readings)
     prepare_island_ocr(page_readings, review_groups, evidence, item_marks)
     if "dimensions" not in cache:
-        headers = (str(page.get(field) or "") for page in ocr_package.get("pages", ())
-                   for field in ("header", "footer", "markdown"))
+        headers = (
+            "\n".join(str(page.get(field) or "") for field in ("header", "footer", "markdown"))
+            for page in ocr_package.get("pages", ())
+        )
         cache["dimensions"] = prepare_dimensions(
             review_groups, page_readings, report["islands"], evidence, document_dimension_unit_profile,
             vocabulary, headers, _source_dimensions_by_page(ocr_package), read_dimension_spans,
@@ -4360,21 +4357,22 @@ def run_anthropic_detection_visual_registry_agent(
 
     zone_sources = source_catalog(review_groups)
     cross, fully_scored = ({}, 0)
-    projection_sets = []
     multiple_pages = len({row["page_number"] for row in object_views}) > 1
     technical = [row for row in review_groups if is_membership_view(row)
                  and not requires_technical_attachment(row.get("representation_kind"))]
     technical_ids = [row["group_id"] for row in technical]
-    if multiple_pages or len(object_views) >= 3:
-        # Retain sections in the source inventory. The existing queue only accepts Product View IDs.
-        inventory = [row for row in dimensions.views if row["group_id"] in technical_ids]
-        from agents.detection_projections import comparison_sets
+    from agents.detection_projections import comparison_sets
 
-        projection_sets = comparison_sets(inventory, technical, page_readings)
-        if multiple_pages:
-            pairs, fully_scored = cross_sheet_pairs(inventory, technical, weights=dimensions.weights)
-            pairs = add_authored_pairs(pairs, page_readings, technical, {})
-            cross = {f"X{i}": row for i, row in enumerate(pairs, 1)}
+    inventory = [row for row in dimensions.views if row["group_id"] in technical_ids]
+    comparisons = comparison_sets(
+        inventory, review_groups, page_readings, dimensions=dimensions, item_marks=item_marks,
+    )
+    # Context can explain a projection without granting any additional ownership.
+    projection_sets = [h for h in comparisons if not h.get("evidence_only") and h["grade"] != "review"]
+    if multiple_pages:
+        pairs, fully_scored = cross_sheet_pairs(inventory, technical, weights=dimensions.weights)
+        pairs = add_authored_pairs(pairs, page_readings, technical, {})
+        cross = {f"X{i}": row for i, row in enumerate(pairs, 1)}
     shown_fact_ids: set[str] = set()
     review_handoff = format_detection_v5_review_handoff(
         visual_groups=review_groups,
@@ -4409,13 +4407,18 @@ def run_anthropic_detection_visual_registry_agent(
         for gid, cap in sorted(adjacent.items()):
             review_handoff += f"\n{gid} {json.dumps(cap['text'])}"
             shown_fact_ids.add(cap["fact_id"])
-    projection_sets = [hint for hint in projection_sets if len(item_marks.get(hint["page"], [])) <= 1]
     if projection_sets:
         review_handoff += "\nComplementary projections to compare together (mm, candidates only):"
         for hint in projection_sets:
             # The caption and plan callout fact IDs remain in the local proof graph.
             labels = {uid: call[0] for uid, call in hint["calls"].items()}
             review_handoff += "\n" + json.dumps({**hint, "calls": labels}, separators=(",", ":"))
+    support = [h for h in comparisons if h.get("evidence_only") and h["grade"] != "review"]
+    if support:
+        review_handoff += "\nSupplemental drawing comparisons (mm). Check these against the drawings. IDs in evidence_only are supporting sources only and cannot create or merge objects."
+        for hint in support:
+            summary = {key: hint[key] for key in ("page", "views", "dimensions", "evidence_only")}
+            review_handoff += "\n" + json.dumps(summary, separators=(",", ":"))
     if item_marks:
         review_handoff += "\nAUTHOR ITEM-NUMBER FIELDS (candidate values, verify against page and crops):\n"
         for page, marks in sorted(item_marks.items()):
@@ -5556,6 +5559,7 @@ def run_anthropic_detection_visual_registry_agent(
     if zone_contract:
         diagnostics["source_zones"] = zone_contract
     diagnostics["projection_comparisons"] = projection_sets
+    diagnostics["projection_evidence"] = comparisons
     diagnostics["document_context"] = {k: v for k, v in document_context.items() if k != "metadata"}
     diagnostics["drawing_text"] = {
         "exterior_captions": bound_captions,

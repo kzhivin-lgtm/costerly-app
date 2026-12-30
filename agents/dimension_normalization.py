@@ -173,6 +173,17 @@ def geometric_votes(rows, annotations, anchors, tolerance):
     return evidence, views
 
 
+def leading_unit(counts, conflicts=0, *, corroborated_conflict=False):
+    """Require a twofold lead. At the boundary keep a corroborated split open."""
+    if not counts:
+        return NO
+    leader, count = counts.most_common(1)[0]
+    opposition = sum(counts.values()) - count + conflicts
+    if corroborated_conflict and count == 2 * opposition:
+        return NO
+    return leader if count >= 2 * opposition else NO
+
+
 def document(maxima, views, pages):
     """Within a sheet use median plausibility, and at most one vector unit.
     Keep the prior twofold lead, with explicit conflict handling. All size
@@ -180,70 +191,63 @@ def document(maxima, views, pages):
     grouped = defaultdict(dict)
     for gid, m in maxima.items():
         grouped[pages[gid]][gid] = m
-    supported = defaultdict(set)
+    supported = defaultdict(Counter)
     for gid, item in views.items():
         supported[pages[gid]].update(item["verified"])
     ballots = {}
     votes = Counter()
-    conflicts = []
-    both = set()
+    conflicts = 0
+    corroborated = set()
     for p in sorted(set(grouped) | set(supported)):
         guess, scores = plausibility(grouped[p])
-        vect = supported[p]
-        if len(vect) > 1:
-            conflicts.append(p)
-            vote = NO
-        elif vect:
-            vote = next(iter(vect))
-            if guess == vote:
-                both.add(vote)
-        else:
-            vote = guess
+        vect = leading_unit(supported[p])
+        vote = vect if supported[p] else guess
+        if supported[p] and vect == NO:
+            conflicts += 1
+        if vect != NO and vect == guess:
+            corroborated.add(vect)
         if vote != NO:
             votes[vote] += 1
         ballots[p] = {
             "sizes": guess,
             "scores": scores,
-            "geometry": sorted(vect),
+            "geometry": [vect] if vect != NO else sorted(supported[p]),
             "vote": vote,
         }
-    if len(both) > 1:
-        # Two units each independently corroborated by BOTH the stated
-        # local scale and a decisive shape score are a genuine conflict.
+    unit = leading_unit(votes, conflicts, corroborated_conflict=len(corroborated) > 1)
+    if unit == NO:
+        why = "insufficient_lead" if votes else "no_consensus"
+    elif (
+        votes[unit] == 1
+        and len(set(pages.values())) > 1
+        and not any(d["geometry"] == [unit] for d in ballots.values())
+    ):
         unit = NO
-        why = "corroborated_conflict"
-    elif votes:
-        leader, number = votes.most_common(1)[0]
-        opposition = sum(votes.values()) - number + len(conflicts)
-        # One decisive size-only sheet in a multipage file needs another
-        # independent sheet. A corroborated local scale can stand on its own.
-        backed = any(d["geometry"] == [leader] for d in ballots.values())
-        sufficient = backed or number >= 2 or len(set(pages.values())) == 1
-        unit = leader if sufficient and number >= 2 * opposition else NO
-        why = (
-            "document_support"
-            if unit != NO
-            else ("insufficient_lead" if sufficient else "only_one_size_vote")
-        )
+        why = "only_one_size_vote"
     else:
-        unit = NO
-        why = "no_consensus"
+        why = "document_support"
     return {"unit": unit, "why": why, "ballots": ballots}
 
 
-def unit_set(texts, vocabulary):
+def declared_unit(texts, vocabulary):
     """Explicit general declarations. A length with a suffix is not one.
     Use the shared vocabulary for the declared unit."""
-    result = set()
+    votes = Counter()
+    conflicts = 0
     declaration = re.compile(
         r"(?im)^\s*(?:all\s+dimensions(?:\s+are)?\s+in|(?:все\s+)?размеры(?:\s+указаны)?\s+в|כל\s+המידות\s*ב)\s*[:=]?\s*([^\W\d_]+)\s*[.;]?\s*$"
     )
     for text in texts:
+        units = set()
         for m in declaration.finditer(ds.dimension_digits(text).casefold()):
             key = m[1].casefold()
             if key in vocabulary:
-                result.add(vocabulary[key])
-    return result
+                units.add(vocabulary[key])
+        if len(units) == 1:
+            votes.update(units)
+        elif units:
+            conflicts += 1
+    return leading_unit(votes, conflicts) if votes or conflicts else None
 
 
 def traced_to_lengths(q):
@@ -329,14 +333,9 @@ def calibrated(q):
 
 
 def select(q, headers, vocabulary):
-    declaration = unit_set(headers, vocabulary)
-    if declaration:
-        unit = next(iter(declaration)) if len(declaration) == 1 else NO
+    unit = declared_unit(headers, vocabulary)
+    if unit is not None:
         return {"unit": unit, "path": "general_declaration"}
-    if q["initial"]["status"] != "no_explicit_document_unit" and not traced_to_lengths(
-        q
-    ):
-        return {"unit": q["initial"]["unit"], "path": "prior_profile"}
     views = vector_data(q)
     corrected, disputed = calibrated(q)
     for g in disputed:
@@ -347,22 +346,26 @@ def select(q, headers, vocabulary):
     unit = x["unit"]
     path = x["why"]
     sizes = Counter(z["sizes"] for z in x["ballots"].values() if z["sizes"] != NO)
+    # A common print transformation affects every sheet. Require independent
+    # size evidence to supersede an explicit profile with inferred units.
+    if (
+        q["initial"]["status"] != "no_explicit_document_unit"
+        and sizes[unit] < 2
+        and not traced_to_lengths(q)
+    ):
+        return {"unit": q["initial"]["unit"], "path": "prior_profile"}
     geo = Counter(
         z["geometry"][0] for z in x["ballots"].values() if len(z["geometry"]) == 1
     )
-    # A shared printing error can repeat on any number of pages. Several
-    # dimensions on the same sheet still amount to at most one size vote.
-    direct = Counter(z["unit"] for z in corrected.values())
-    if len(direct) > 1 or (direct and unit != NO and unit not in direct):
-        unit = NO
-        path = "conflicting_physical_references"
-    elif unit != NO and direct[unit]:
+    # Calibrated spans already contributed to the sheet ballots above.
+    if unit != NO and any(z["unit"] == unit for z in corrected.values()):
         path = "anchored_by_labelled_spans"
     elif (
         unit != NO
         and geo[unit]
         and not sizes[unit]
         and max(sizes.values(), default=0) >= 2
+        and 2 * sum(sizes.values()) > geo[unit]
     ):
         unit = NO
         path = "shared_scale_disagreement"
@@ -386,6 +389,9 @@ def resolve(profile, groups, facts, labels, parsed, anchors, headers, vocabulary
     ]
     for t in labels:
         support[t["fact_id"]] = parse(t["text"], vocabulary)
+    # A scale annotation alone has no selected length to vote on.
+    # Keep the view in the fingerprint, outside the unit vote.
+    groups = {gid: ids for gid, ids in groups.items() if ids}
     maxima, rows, disputed = inventory(groups, facts, labels, support)
     pages = {f["fact_id"]: f["page_number"] for f in facts}
     args = {
@@ -397,7 +403,7 @@ def resolve(profile, groups, facts, labels, parsed, anchors, headers, vocabulary
         "rows": rows,
         "scales": local_scales(groups, facts),
         "anchors": anchors,
-        "pages": {k: pages[ids[0]] for k, ids in groups.items() if ids},
+        "pages": {k: pages[ids[0]] for k, ids in groups.items()},
     }
     decision = select(args, headers, vocabulary)
     if decision["path"] == "prior_profile":

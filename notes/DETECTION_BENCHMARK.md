@@ -1,5 +1,169 @@
 # Detection Agent benchmark
 
+## Detection 14.12, final offline 6.3 and 7.1 trial, 30 December 2026
+
+[verified] Tested at the 7.6 comparison boundary on eight frozen inputs from two PDFs. Recomputed Role, OCR scope and assignment for each of 215 distinct Type perturbations with native geometry and again without it. After the first trial the same view on sheet 11 still lost three comparisons. Checking alternatives with one common competing view recovered the three with vectors. Requiring a unique glyph for weak disambiguation initially increased no-vector losses to ten. Repeated numbers can represent the same printed label. Distinct caption identities may now break a tie between otherwise compatible tentative layouts without binding a specific repeated glyph or granting strong support. Equal alternatives are withheld.
+
+In both modes the original 51 lost comparisons fell to one, down from four after the first trial. All 36 previously lost useful cases were preserved. A partial TV Unit front still loses a review-only combination when all three views become unknown. Keep the three overlapping readings in the document. All 17 original grades and the three previously recovered relationships were retained on the unperturbed inputs, along with 873 printed controls per mode. With vectors, 20 marker readings per Floor 06 were excluded using the existing path stream. Without vectors no strong grades were issued.
+
+Of the 39 prior combinations involving a section, 22 remain tentative support only. The other 17 are withheld. No section was promoted to a strong result or passed to the merge resolver. Inspecting the eight affected sheets shows 16 retained plan, face and end or cut combinations, plus six related views including a parallel cut or another plan. Treat these as evidence for visual comparison only. This is a provisional reading of the drawings, not ground truth for object ownership. No false strong comparison was observed on labelled controls.
+
+The integrated application reproduced the offline expected grades across 430 interventions and 108 generated cases. Of 44 new competition tests, 32 abstained and 12 selected the intended triple. These include changed order, false same-size matches, missing locations, competing proof and equal candidates. See the private owner workspace benchmarks/detection/type-independence-6.3-7.1/final/. No new recognition or paid calls. Fresh performance and end-to-end grouping remain open.
+
+## 6.3 and 7.1, sensitivity to island Type, 30 December 2026
+
+[verified] First owner-approved offline trial on five Floor 06 and three TV Unit snapshots. The comparison used Detection 14.11 at cd80afad with the local document-unit change, the experimental marker exclusions and the selected 7.6 comparator below. All original OCR scope fields tested were reproduced before the known stamp correction. No new recognition, model use, runtime edits or deployment.
+
+Pooling every island lost six of the 17 prior triples, including five useful ones. It also dropped 23 source associations and changed document votes from 5,903 to 6,990. Reject this variant. Instead keep 6.1 unchanged, reuse unique 6.3 island_ids and existing 7.1 section and document-context positions. Preserve primary comparisons and test supplementary sources separately with the same comparator. Exclude supplemental metadata and numbers embedded in prose from projection comparison only. Preserve the original Type, derived Role, eligibility and document votes.
+
+The guarded trial preserved all 17 prior grades and recovered three additional reviewed triples on sheets 6, 7 and 11. Two were strong and one tentative with vectors. All three were tentative without them. Six context plans stayed on review. Of 27 previous and 12 further section combinations, 28 were tentative and 11 on review. None was strong. Their object membership is unlabelled. In each mode 873/873 controls passed without duplicate positions. No false strong result was found on labelled cases.
+
+Recomputed Role and OCR scope on each affected page, with document unit, source coordinates and readings fixed. Of 215 distinct interventions per mode, target losses fell from 51 to four, including 36 to three on useful triples. All 34 single Role changes preserved the target. Four losses occurred on 17 all-unknown triples. Withholding one competing section on sheet 11 recovered three observations of the same triple. The fourth was an old partial TV front with three shared readings. Six other perturbations introduced a review-only alternative. A synthetic unknown stamp produced a false tentative result in both modes before the guard. After this in-sample refinement all 40 positive and 24 negative synthetic checks passed.
+
+Four warm repeats per input measured median incremental local cost of 56.6 ms for Floor 06 and 0.6 ms for TV Unit, excluding recognition, extraction, 7.5 scoring and downstream work. Retest competing sections before integration. Private report, assertions and traces in benchmarks/detection/type-independence-6.3-7.1/. No decision on item grouping.
+
+## 7.6 final offline resilience trial, 30 December 2026
+
+[Owner decision, 30 December 2026] Select the final 7.6 comparator for
+the next deployment. The frozen reference is the private owner workspace
+benchmarks/detection/projection-compatibility-7.6/final/neutral.py,
+function robust, SHA-256 d7fd1f63da63521f1c69602da25243c16c2126ca2a5ad3b95114f3580c3b06b2.
+Expected decisions are in robust.json. Check all three orientations.
+Use Type only to order the hypotheses after admission. Require unique
+graphical references and compatible dimensions for strong support.
+Preserve tentative results with independent two-direction evidence and
+keep unresolved cases separate. This decision selects comparison behavior
+only. The supplementary-source diagnostic and upstream eligibility changes
+remain separate proposals. Runtime integration and staging are pending.
+
+[verified] Reproduced trial 2 against eight saved inputs from two PDFs. The 17 dimensional triples comprise 10 reviewed compatible sets, two more compatible sets previously rejected on sheet 6 for three front_elevation labels, four context observations and one partial TV Unit front. The symmetric candidate considers all three orientations and uses Type for ordering only within eligibility. Requiring support in both directions removed two extra weak context hints admitted by a single registration. This refinement is in-sample. Final results were seven strong, five tentative, four context and one partial on review. With vector paths, spans and chain data withheld from 7.1 the same 12 useful triples stayed tentative. All 873 original control observations survived. Twenty marker votes returned per Floor 06 input. These were stored OCR replays, not fresh scans.
+
+Of 215 distinct Type perturbations repeated under three evidence conditions, none changed the new decision at fixed Role. island_inventory.role derives Role from Type and modifiers. With actual Role recomputation, 164 same-role perturbations produced zero decision changes instead of 94. The remaining 51 excluded at least one view, including 36 perturbations of useful triples. Overall 139 changes fell to 51. Four strong context errors fell to zero. A nested metadata crop caused an extra competing triple without vectors. Routing that crop to context only preserved the sheet 9 review. The script never changed the actual stamp Type or Role.
+
+An independent add-one diagnostic inspected 98 potential supplementary sources using existing document context positions. Recovered three more reviewed relationships on sheets 6, 7 and 11, six context plans and 27 unverified section combinations. No change to actual item eligibility. In 58 prior controls the three false candidates and ten sparse positives went to review. Of 48 localized synthetic cases 16 stayed strong and 32 tentative. Eighteen further boundary tests covered axes, eligibility and labels. Six output files reproduced with a different hash seed. See the private projection-compatibility-7.6/final folder. No model calls, runtime changes, deployment or end-to-end grouping claims.
+
+## 7.6 Projection Compatibility, second isolated trial, 30 December 2026
+
+[verified] Same eight frozen inputs, two source PDFs and baseline B from trial 1. The private projection-compatibility-7.6/trial-2 directory holds the scripts, evidence and owner report. No live integration, OCR, calls to providers or deployment. This offline probe reads the original vector paths separately, so runtime overhead in the application remains unknown.
+
+7.1 alone. Shape and caption evidence excluded 16 numbers, plus four further markers matching an observed triangle style. All 20 source locations were visually checked. Each Floor 06 run lost 12 false 10 mm, six 20 mm and two 30 mm votes, 1,188 to 1,168. Across five Floor 06 and three TV Unit inputs 75 of these 100 readings were in island fingerprints and 25 were only in document frequency. Island occurrences went from 5,058 to 4,983. All other voted positions preserved the same source sets and values. All 873 printed control observations matched, including 162 distinct Floor 06 and 21 TV Unit controls. TV Unit retained all dimensions. Replaying the unchanged 7.5 formula changed 634 of 1,051 scores. Eleven crossed 25 downwards, all cross-sheet. No queue quality claim.
+
+7.6 alone. The 15 candidates and five incorrect references were unchanged by 7.1. With geometry, 14/14 checked references matched instead of 9/14, with identical results after reversing OCR order. The two substitutions occurred on sheets 9 and 11. Under either inventory the same seven triples still had two references. Comparing successive dimensional spans on both face elevations sent four room observations and two useful cases to review. After inspecting the misses, spatial registration recovered sheet 6 using common endpoints and sheet 7 using label and core alignment. This refinement is in-sample. Final counts were five strong (6 and 11), six tentative (7 and TV Unit, including one partial front), four context/review (4 and 9). No automatic merge or Membership acceptance.
+
+All 33 previous synthetic inputs and 25 additional probes were evaluated. One false strong result fell to zero across three unrelated controls, two remained candidates and one went to review. An unlabelled false triple is identical in observable data to a valid example. All 18 clean negatives stayed out. Of ten valid inputs, four with text-only references lost strong status, three to candidate and one to review. Synthetic vector shapes cover triangles and circles. Do not infer generalization or an end-to-end error rate.
+
+## 7.6 Projection Compatibility, isolated normalization trial, 30 December 2026
+
+[verified] Against cd80afad, B changed only the plan test in comparison_sets to use normalize_detection_view_kind. Same eligible views, inventory, item mark filter and readings in both variants. Three earlier checkpoint inputs (including TV Unit 14.8), two 14.10 inputs and three 14.11 inputs. The first five used the approved frozen 7.4 calibration inventories. All eight fixture checks passed. The 17 noncompeting options were identical. A emitted zero hints, B emitted 15. Two remaining sheet 6 triples were labelled front_elevation three times.
+
+[Manual assessment] Six source locations in two PDFs. Floor 06 sheets 6 (two observations), 7 (three) and 11 (three) and TV Unit 14.10 and 14.11 (two) make 10 coherent sets of views. Sheets 4 and 9 (two each) are wall layouts with context plans classified as top_view. The older TV Unit input has the lower shelf alone as the front island. These four context hints and one partial hint do not establish product identity. On TV Unit, approximately 350 mm measures a vertical gap in front and depth on the side. Neither number should be discarded.
+
+[verified] Seven hints passed supported_triangle. Both caption references matched the manual marker locations only on sheet 6 (two observations). On sheets 9 and 11, five references to 2 used a dimension (SF00787 or SF01095) instead of the intended arrow (SF02233 or SF02524). Reversing the readings changed these five choices. All six distinct marker numbers also entered the source inventory as 10 or 20 mm. The sheet 6 OCR center of 2 lies outside its printed symbol. The original PDFs and native paths confirmed the locations independently. The saved axis-aligned segments omit the diagonal edges. Of 15 hints, seven had a bilateral dimension span on all three pairs, five had spans on two, three on none. Availability alone is insufficient.
+
+Thirty-three synthetic observations. Ten positive and 18 negative controls behaved as expected. B admitted all three deliberately unrelated triples, one as supported. Two permutations of one additional case selected different proof IDs. No false merge rate can be inferred. Retest before integration. The private projection-compatibility-7.6 folder contains the isolated trial, synthetic controls, evidence audit, original-page comparison report and digests. No runtime edits, new OCR, model calls or deployment.
+
+## 7.6 Projection Compatibility, current behavior, 30 December 2026
+
+[verified] Traced the unchanged comparison_sets on the five frozen 7.4 calibration inputs and three completed 14.11 inputs, with the adapter's eligibility filter. All 17 same-sheet triples with distinct pairwise dimensional evidence survived the competition check. Fifteen had exactly one top_view, two had three front_elevation views and none had plan_view. The literal plan_view check rejected all 17. All three saved 14.11 projection_comparisons lists were also empty. These are repeated observations of two PDFs, not labelled links.
+
+Each TV Unit run produced a triple with shared 1,000, 2,000 and 4,000 mm on front/top, 360 mm on side/top and 200 and 350 mm on side/front. The existing normalize_detection_view_kind maps top_view to plan_view and keeps architectural_plan and floor_plan separate. No alternative scoring, grouping or hint generation was run.
+
+## 7.5 Geometric Similarity, first offline experiment, 30 December 2026
+
+[verified] Replayed the 14.11 scorer on 848 stored calibration comparisons and 203 from completed QA runs. All eight inputs, 1,051 scores, direct features, bonuses and six accepted chain contributions matched. The direct variant added the lesser 7.3 rarity once per distinct matched value pair and one raw weight per independent printed chain total. Same eligible pairs, same 2% gate and position matching. No amplitude, precision multiplier, multiplicity factor, short-view bonus or cap. The old numerical cutoffs were not transferred to the new scale.
+
+Both variants supported the same 729 comparisons. Among 210 anchors with at least two positive peers the top set stayed identical for 150, narrowed for 32, expanded for three and changed completely for 25. Top ties fell from 51 to 20, but ties across all 5,601 peer comparisons increased from 490 to 621. Of these, 27 newly tied comparisons placed an exact match level with a near match for the same dimension. None affected first place. Counting every independent repeated position instead of each distinct matched value pair gave 17 disjoint top sets in a sensitivity check.
+
+On TV Unit f709ab2e, one shared 200 mm and a two-value match both scored 50, ahead of the front to top match with three distinct values at 48.697. Raw weights ordered these at 0.593, 1.383 and 2.056. On 61 provisional layout checks on Floor 06 sheets 7 and 13 both variants produced 29 aligned positions ahead, 28 ties and four behind, with no change on any check. These are repeated observations on two PDFs and do not establish pair identity. Twenty synthetic probes verified the mechanisms including loss of precision and count discrimination. A repeat with a different hash seed reproduced all result files byte for byte.
+
+[Owner decision] Close 7.5 unchanged. Keep A and discard the proposal for another precision and repetition experiment. No new pair queue, model call or deployment. Owner workspace files are in benchmarks/detection/geometric-similarity-7.5 with report.md, results.json, synthetic.json, audit.json and a self-contained frozen comparison slice.
+
+## Single document unit candidate and 7.5 baseline, 30 December 2026
+
+[Owner decision] Use a single document-wide unit in the next deployment. Preserve the measured physical value of explicitly labelled dimensions. Keep server concurrency and routing unchanged. Defer Registry assembly work until Membership.
+
+[verified] Local candidate against cd80afad. In the first trial six new tests reproduced failures on 97/3 and 80/20 splits, a competing initial hint and repeated declarations. A broader trial showed that relying on a geometric majority alone could turn cm into mm on a PDF uniformly reduced tenfold. Two explicitly conflicting controls also lost their previous unresolved status. The retained candidate requires independent size support to override the explicit profile and keeps the exact twofold boundary open when both sides have corroborating evidence. It solves the new majority controls and the scale-only failure. The original failing classification itself remains unavailable.
+
+All 335 prior synthetic outcomes reproduced on both the deployed source and the candidate. Against their stress references, 257 were correct, 61 unresolved and 17 wrong. Twelve errors are from three series with systematically wrong geometry or scale captions. All 18 original intact controls passed. For single-sheet corruption 52/54 were correct with two abstentions. Keep the systemic error limitation separate from the newly fixed empty-view crash. All eight saved inputs retained 8,834 source associations, including 848 previously calibrated comparison results on the first five fixtures. Candidate Detection Gate confirmed 42 blocks relative to cd80afad, both manifest checks passed and 1,056 offline tests passed. No release, live rerun or new version is claimed.
+
+[7.5 baseline, verified] Inspected 848 saved 7.4 calibrated comparisons and 203 additional QA comparisons from the three completed 14.11 files. Reconstructed all direct match values and counts. Of 1,051 observations, 453 reached 25. On 87 the short fingerprint bonus crossed 25, including 59 with exactly one direct match and no chain. TV Unit f709ab2e matched a section to both side and front elevation on 200 mm alone, moving 13.1 to 50 in each case. This is a score diagnostic, not a false merge count. Of 3,806 direct matches, 1,978 had two observed axes and 560 of these differed. Compare alternatives under controlled rotations and projection changes. Do not penalize a change of axis by default. The owner workspace contains checkpoint-14.11/next-7.5.md, normalization-checks.json and geometric-similarity-baseline.json. No similarity code changed.
+
+
+## Detection 14.11, Floor 06 failure and Render / RapidOCR investigation, 30 December 2026
+
+[verified] Two of three Floor 06 attempts on QA cd80afad completed File Review. The third attempt, 2ee2465f, verified the file digest and build, completed all 15 OCR pages, checked all three zones and returned 95/95 classification rows. At 08:35:33 UTC the membership_pipeline and detection events reported the same KeyError at [document](https://github.com/kzhivin-lgtm/costerly-app/blob/cd80afad86f248c2d7093493f3311191e011f950/agents/dimension_normalization.py#L185). Include the completed OCR stage only. Do not count a third success, zero cycle time or a third set of quality results.
+
+### Incident in 7.2
+
+[verified] Local scale annotations can exist on views with no selected lengths. The page map omitted empty groups while geometric voting retained their empty votes. Both 165cf7d7 and cd80afad fail on a view with only a scale. The normalization source is identical. A controlled modification to the successful e07b4f59 added a fifth view on sheet 14 and reassigned a printed 1:25 annotation to it. This reproduced the same exception, key and line. The exact failing classification and boundary remain unknown. The controlled case is not the original failed input.
+
+[verified locally] The isolated candidate restricts unit voting to groups with selected lengths before building either list. Keep empty views and their original evidence in the output. The controlled case retained the previous 55 views, all 1,925 ledger entries, cm and the weight receipt. The added view has zero occurrences. All 23 targeted tests and 10 scenarios passed. Five baseline replays matched 5,385 links and 848 calibrated scores. Three live input replays matched another 3,449 links and weight receipts. No integration, release gate or live acceptance for this candidate. Recheck the controlled case, then test the complete flow to File Review.
+
+### Primary OCR timings in seconds
+
+| Run | Render | Wait for coordinate OCR | Wait for Google | OCR | Cycle |
+|---|---:|---:|---:|---:|---:|
+| 14.10 a1d50e5b | 9.55 | 2.16 | 8.45 | 31.40 | 254.29 |
+| 14.11 406ac91a | 55.52 | 25.56 | 0.00 | 86.41 | 383.37 |
+| 14.11 e07b4f59 | 19.39 | 9.80 | 0.04 | 36.45 | 201.52 |
+| 14.11 2ee2465f | 8.23 | 2.56 | 12.23 | 31.73 | failed in 7.2 |
+
+[verified] Ten completed cycles plus one completed OCR stage from 14.7 through 14.11, same SHA-256, 15 sheets, 200 dpi and 19,875,039 output PNG bytes per run. Median Render 17.95 s, coordinate collection 7.97 s and OCR 38.34 s. Read processing_seconds from server.ocr_delivery for the incomplete cycle. The other ten use the same field via rfq_processing_cycle. All 165 pages had warm cached engines, one completed attempt and no observed cgroup quota throttling. No double counting of overlapping worker times.
+
+The first 14.11 OCR took 55.01 s longer than 14.10. Render added 45.97 s, coordinate collection added 23.40 s, other waits and fusion offset 14.36 s. The render interval includes 8.11 s before the first measured task, 45.42 s of worker span and 1.99 s after the last task. Detection of text regions on sheets 1 and 2 occupied 32.00 and 29.61 s. Recognition took 0.11 and 0.40 s. The largest detector time was on one of the first two pages in 10/11 runs. Two separate raster workers spent 12.89 and 12.97 s on sheets 13 and 14 vs 0.25 and 0.30 s on the next run. Native PDF CPU also rose. The detector and Render covary across this small sample, Pearson r 0.92 and 0.73 with the slowest run excluded. [unknown] Shared CPU contention and VM effects remain unproven. Sampled Railway QA minutes during the two completed runs peaked at 2.87 of 8 vCPU and 2.54 of 8 GB. Short peaks can be missed.
+
+[verified locally] Twenty fresh processes with the same PDF, images and all 1,638 RapidOCR readings per trial. Median elapsed seconds for render, coordinate OCR and native inspection together were 13.68 for 2 x 2 (n=5), 17.63 for 2 x 1, 19.51 for 1 x 2, 13.18 with ONNX Runtime spinning off, 15.55 deferring RapidOCR and 14.78 deferring native inspection (n=3 each). No cloud calls. Four separate fixed PNG passes reversing pages 1/2 with 13/14 retained all output digests and did not reproduce the severe tail. Direct pixmap thumbnail generation saved only 0.143 s in summed local medians before transport. Keep the existing pipeline. Compare isolated and overlapping workloads on the same QA placement before changing defaults.
+
+Owner workspace artifacts in benchmarks/detection/checkpoint-14.11 are render-rapidocr.html, render-rapidocr.json and 7.2-scale-only.patch. No customer text or document bytes included in the new timing files. See [Linux cgroup accounting](https://docs.kernel.org/admin-guide/cgroup-v2.html), [Railway metrics](https://docs.railway.com/observability/metrics) and [ONNX Runtime threading](https://onnxruntime.ai/docs/performance/tune-performance/threading.html).
+
+## Detection 14.11, repeat of Floor 06 and assessment of five simplifications, 30 December 2026
+
+[verified] Keep the implementations on the measured inputs. Retest upstream Type variation and full-cycle latency. The owner subsequently closed the combined 7.3 and 7.4 scope. Same QA revision cd80afad, matching PDF hash and completed cycle including File Review. The two 14.11 runs differ by 181.85 s.
+
+| Floor 06 | 14.10 a1d50e5b | 14.11 406ac91a | 14.11 e07b4f59 |
+|---|---:|---:|---:|
+| Issued / reference matches out of 85 | 95 / 83 | 88 / 81 | 93 / 83 |
+| Type on 81 common locations | 73 | 70 | 71 |
+| Role on 75 unambiguous common locations | 73 | 74 | 72 |
+| Read and linked controls | 162 | 162 | 162 |
+| Technical fingerprint controls | 148 | 129 | 157 |
+| Source links | 1,744 | 1,509 | 1,924 |
+| Server cycle, s | 254.292 | 383.366 | 201.516 |
+| OCR, s | 31.398 | 86.410 | 36.449 |
+| Detection, s | 187.625 | 231.793 | 137.400 |
+
+[verified] All 28 added controls between the two 14.11 runs came from six upstream changes of Type and Role. Nineteen are on views outside the provisional Type reference, 16 on pp3/8 and three on p9. The remaining nine are on accepted top views on pp10/11/15. All attached Product View controls survived in both runs. The p4 plan and p7 bottom have wrong Types in both fresh runs despite matching in 14.10.
+
+1. Merged fingerprint and rarity. Both 14.11 runs confirmed 1,188 document positions and all 162 controls. Both code versions reproduced exactly the same current 3,449 source links on these two inputs and TV Unit 2d14c39e. Local warm prepare_dimensions on e07b4f59 took 413 vs 425 ms including 13 ms for the new count, median of five per version after warm-up with cached geometry. Pair quality remains open.
+2. OCR reuse. Offline replay on those three inputs matched 19,758 rows across versions, including ID, text, kind and links. Earlier controlled local work saved about 0.15 s per Floor 06 input.
+3. Sheet-local refresh. The nested correction did not fire here. Keep the triggered 6b9a0e02 offline result (1,002 vs 9,790 rows).
+4. Unit question. Neither version would ask on these inputs. Under the same archived inputs the reconstructed Discovery batches, prompt, schema, images and rows matched across versions for all 19 initial and retry requests combined. This does not imply identical live requests across different runs.
+5. Shared vector reader. Three paired fresh local processes per version with two concurrent render workers, in AB/BA/AB order. Median render 4.25 vs 4.23 s, native 6.28 vs 6.75 s, later geometry 4.60 vs 1.14 s. Combined wall time 10.92 vs 7.89 s. Local images, public arrays, marks and geometry matched across versions. No external OCR or models in this test.
+
+[verified] The first slowdown vs 14.10 split into OCR +55.0 s, Detection +44.2 s, other cycle time +29.9 s. Local page inspection varied 10.8 / 56.8 / 9.9 s. Summed Discovery call durations were 28.7 / 26.5 / 26.8 s. Render took 9.6 / 55.5 / 19.4 s with 15 pages and the same total bytes. Native join time was 4.36 / 0.003 / 0.25 s. No recorded cgroup throttling in render or RapidOCR snapshots. The cause of the fluctuation is unknown. The second run had zero additional group or pair review calls vs three in both prior runs, with one recompilation vs three. Registry assembly interval 43.78 / 31.37 / 0.37 s. These timings overlap. Do not attribute the 52.8 s gain to these code changes alone. See benchmarks/detection/checkpoint-14.11/repeat.md, three-runs.json and repeat-checks.json in the owner workspace.
+
+## Detection 14.11 on staging, 30 December 2026
+
+[verified] Keep the merged dimension work. Retest Floor 06 timing and upstream classification. Compare a1d50e5b and f709ab2e on 165cf7d7 with 406ac91a and 2d14c39e on cd80afad. Each source hash matches its reference. Both new cycles reached File Review, and all 101 delivered islands retained IDs, boxes, Type and Role from the input to 7.1. All images and input links passed the frozen verifier. One fresh run per document does not establish repeatability.
+
+| 14.10 → 14.11 | Floor 06 | TV Unit |
+|---|---:|---:|
+| Issued islands | 95 → 88 | 13 → 13 |
+| Matched, one-to-one CoreBBox IoU ≥ 0.50 | 83 → 81 of 85 | 13 → 13 of 13 |
+| Type on common matches | 73 → 70 of 81 | 12 → 12 of 13 |
+| Role on unambiguous common matches | 73 → 74 of 75 | 12 → 12 of 12 |
+| Control readings with links | 162 → 162 of 162 | 20 → 20 of 21 |
+| Controls in technical fingerprints | 148 → 129 | 16 → 16 |
+| Independent technical positions | 983 → 861 | 16 → 16 |
+| Server cycle, s | 254.3 → 383.4 | 45.0 → 46.4 |
+| Detection, s | 187.6 → 231.8 | 35.2 → 34.1 |
+
+[verified] Floor 06 lost reference matches for p8 cut and p14 plan. Sixteen controls on pp3/8 went from front_elevation to accepted architectural_plan, six on pp11/15 from top_view to out-of-reference floor_plan. Three came back on pp7/12 when detail cleared. These transitions preceded 7.1. Both archives retained all controls attached to Product Views (111/111 and 97/97). Across both files only one page/text reading changed, a new N on p15. TV Unit retained the front and both approximate 350 mm labels. The shelf still changed from section to photograph during Classification, and 30 mm was still unlinked.
+
+[verified] Replay of the new OCR, final island inputs and PDFs through both versions reproduced all 1,509 and 16 source associations, values, units (cm and mm), occurrence IDs and span evidence. All 162 and 21 physical controls were confirmed in the document counts (1,188 and 21 positions). All counts matched persisted 14.11, weights within 1e-12. The technical subset and document frequency inventory have different scopes. No pair accuracy conclusion.
+
+[verified] Floor 06 cycle +129.1 s. OCR +55.0 s, including render 9.6 → 55.5 s. The Discovery ledger interval grew 30.2 → 74.5 s, overlapping page validation. Inspection across sheets took 10.8 → 56.8 s. The p8 recovery model call itself took 1.6 s. Retest timing separately from pair scores. Owner artifacts are in benchmarks/detection/checkpoint-14.11.
+
 ## Detection 14.11, integrated offline replay against 165cf7d7
 
 [verified] Private native packets matched the 14.10 public and OCR arrays and geometric spans on the 16 unique source pages. Opening drawings again was disabled for the 7.1 check. Run-local packets travel separately from the serializable inspection result. The original page reader remains available for a missing or corrupt sheet.
@@ -14,7 +178,9 @@ Five frozen runs from the two PDFs matched the original selected OCR records, ex
 | 4a7b1025 | 9790 | 1010 | 1780 | 1188 | 264 | 14 |
 | bda63860 | 179 | 15 | 15 | 21 | 15 | 0 |
 
-The 528 archived position controls across repeats remain confirmed in the matching inventory. Saturation on the comparison pool moved from 80 to 40 of 848. One unassisted match or printed total no longer reaches 25. Review bonuses still apply to short views. Keep these observations separate from actual link accuracy, live model behavior and end-to-end latency. Check Floor 06 and TV Unit after rollout. Measure a new document before generalizing.
+The 528 archived position controls across repeats remain confirmed in the matching inventory. Saturation on the comparison pool moved from 80 to 40 of 848. One unassisted match or printed total no longer reaches 25. Review bonuses still apply to short views. Keep these observations separate from actual link accuracy, live model behavior and end-to-end latency. Check fresh Floor 06 and TV Unit runs on staging. Measure a new document before generalizing.
+
+[verified] The integrated reader passed 14 synthetic checks, covering four rotations, six families of line endings or extensions, dense and raster input, the stream limit, and one page read each for a missing or damaged packet. Local Detection Gate verified 42 subblocks, 1,047 tests and three gate wrapper tests. The separate local UI Python suite passed 4,100 tests. The [candidate and staging gates](RELEASE_HISTORY.md) passed at cd80afad. The QA shell, build, route, health and Core revision matched the release. See the live comparison above. Pair accuracy is unverified.
 
 Separate diagnostic runs reproduced three existing timing or UI assertions in test_agent_timing and one older test_detection_v121 recovery assertion on both 14.10 and the candidate with the staging profile. The latter passes in the default profile. They are outside the release selection. No unrelated fix or gate bypass.
 

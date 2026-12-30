@@ -11,9 +11,27 @@
 старой задачи не считается выполнением. Старые номера работ сохранены, новая
 нумерация для миграции не вводится.
 
-## Detection 14.11 · 29 December 2026 · offline integration
+## Detection 14.12 · 30 December 2026 · comparison trial
 
-[verified] Integrated the approved four simplifications and merged fingerprint through 7.4. Retired the unused 1.5 line reader identified on 27 December along with the superseded census, independent dimension graph, unit branch and unused context helpers. Replayed five saved inputs with unchanged measurements and calibrated scores. See the [benchmark](DETECTION_BENCHMARK.md). Fresh model evaluation and owner acceptance are pending.
+[verified] The final offline 6.3 and 7.1 experiment meets the comparison criterion. The integrated 7.6 comparator retained the 36 useful perturbed comparisons missing at baseline. All 873 size controls passed with and without vectors. Supplemental sources do not start or merge an item. The full staging cycle remains a separate acceptance step. See the [benchmark](DETECTION_BENCHMARK.md).
+
+## Detection 7.5 · 30 December 2026 · closed unchanged
+
+[Owner decision] Keep Geometric Similarity as deployed in 14.11. The proposed follow-up on precision and repeated positions is withdrawn. Continue with 7.6 Projection Compatibility.
+
+[verified] Replayed 1,051 comparisons across eight inputs, checked 20 synthetic cases and reproduced the results independently of Python hash order. Raw 7.3 weights reduced first-place ties but lost precision distinctions. See the [benchmark](DETECTION_BENCHMARK.md). No runtime change or deployment.
+
+[Historical diagnostic] Comparing the legacy view pool to the accepted 7.1 and 7.2 inputs, 16 of 36 earlier dimension chain matches became ambiguous. Twelve had multiple views supplying a chain and four had multiple views supplying the total. All constituent lengths remained bound. This predates the 7.3 adapter. See chain-audit.json. No pair quality verdict.
+
+## Detection 14.11 · 30 December 2026 · staging comparison
+
+[verified] Both fresh documents and a second Floor 06 run were frozen and compared with 14.10. The merged fingerprint preserved all 183 distinct document controls. Replay of the same new inputs through both versions matched all 3,449 links. Floor 06 recovered 83/85 matches in 201.5 s. Type and elapsed time remain variable. See the [benchmark](DETECTION_BENCHMARK.md). The owner treats 7.3 with 7.4 as closed.
+
+[verified] The follow-up investigation covered 11 completed OCR stages, 20 local pipeline trials and four local page-order passes. A third 14.11 Floor 06 attempt failed after OCR. Reproduced the 7.2 KeyError on both versions and verified an isolated candidate against eight saved inputs. The incident remains active in [TODO](TODO.md). No deployment or new release.
+
+## Detection 14.11 · 29 December 2026 · isolated staging
+
+[verified] Integrated the approved four simplifications and merged fingerprint through 7.4. Retired the unused 1.5 line reader identified on 27 December along with the superseded census, independent dimension graph, unit branch and unused context helpers. Replayed five saved inputs with unchanged measurements and calibrated scores. See the [benchmark](DETECTION_BENCHMARK.md). Both gates passed and the [QA release](RELEASE_HISTORY.md) was verified at cd80afad. Fresh results are recorded above.
 
 ## Detection 14.10 · 29 December 2026 · 7.1 through 7.3 accepted on staging
 

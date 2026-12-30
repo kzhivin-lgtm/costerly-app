@@ -176,7 +176,7 @@ def sheet_geometry(page, size):
     return (index, extra), levels
 
 
-def bind_labels(rows, sizes, read):
+def bind_labels(rows, sizes, read, *, page_data=None):
     # Values play no part in the spatial lookup. Never derive a length from a PDF line.
     if not read:
         return {}, {}
@@ -192,6 +192,8 @@ def bind_labels(rows, sizes, read):
         if p not in pages:
             page = read(p)
             if page and min(page.width, page.height) > 0:
+                if page_data is not None:
+                    page_data[p] = page
                 pages[p], markers[p] = sheet_geometry(page, size)
             else:
                 pages[p] = None

@@ -70,6 +70,25 @@ def candidate(
     )
 
 
+def test_scale_without_selected_lengths_keeps_view_outside_unit_vote():
+    view = group(B, box=rectangle((500, 0, 900, 600)))
+    measured = group(box=rectangle((0, 0, 400, 600)))
+    rows = [reading(1, "1 : 20", 550, ids=(B,))]
+    empty = candidate(rows, [view], headers=())
+    assert empty.profile["unit"] == "unknown"
+    assert empty.profile["evidence_pages"] == []
+    assert empty.views[0]["group_id"] == B
+    assert empty.views[0]["occurrences"] == []
+
+    baseline = candidate([reading(2, "1500")], [measured], headers=())
+    mixed = candidate(rows + [reading(2, "1500")], [measured, view], headers=())
+    assert mixed.profile == baseline.profile
+    views = {v["group_id"]: v for v in mixed.views}
+    assert views[A] == baseline.views[0]
+    assert views[B] == empty.views[0]
+    assert mixed.ledger == baseline.ledger
+
+
 def test_stable_source_occurrences_and_page_positions():
     rows = [
         reading(1, "≈350"),
@@ -214,6 +233,79 @@ def test_page_vote_is_independent_of_view_density():
     votes = document(maxima, {}, {i: min(i, 3) for i in maxima})
     assert votes["unit"] == "mm"
     assert document({1: 1500, 2: 150}, {}, {1: 1, 2: 2})["unit"] == "unknown"
+
+
+@pytest.mark.parametrize("majority,minority", [(97, 3), (4, 1)])
+@pytest.mark.parametrize("one_sheet", [False, True])
+def test_unit_majority_survives_corroborated_outliers(majority, minority, one_sheet):
+    units = ["cm"] * minority + ["mm"] * majority
+    pages = {i: 1 if one_sheet else i + 1 for i in range(len(units))}
+    maxima = {i: 150 if u == "cm" else 1500 for i, u in enumerate(units)}
+    views = {i: {"verified": [u]} for i, u in enumerate(units)}
+    assert document(maxima, views, pages)["unit"] == "mm"
+    assert document(maxima, dict(reversed(views.items())), pages)["unit"] == "mm"
+
+
+def test_outlier_sheet_inherits_the_same_unit_even_with_a_conflicting_hint():
+    groups, rows = [], []
+    for page, text in enumerate(["150", "1500", "1500", "1500", "1500"], 1):
+        key = f"sheet-{page}-view-1"
+        groups.append(dict(group(key), page_number=page))
+        rows.append(dict(reading(page, text, ids=(key,)), page_number=page))
+    initial = {
+        "unit": "cm",
+        "status": "one_explicit_document_unit",
+        "evidence_pages": [1],
+    }
+    inv = candidate(rows, groups, headers=(), initial=initial)
+    assert inv.profile["unit"] == "mm"
+    assert {e["unit_basis"] for e in inv.ledger.values()} == {"mm"}
+    assert [v["occurrences"][0]["value_mm"] for v in inv.views] == [
+        "150", "1500", "1500", "1500", "1500"
+    ]
+
+
+def test_repeated_declarations_on_one_sheet_get_one_vote():
+    cm = "All dimensions in cm"
+    mm = "Все размеры в мм"
+    inv = candidate([reading(1, "1500")], headers=["\n".join([cm] * 12)] + [mm] * 4)
+    assert inv.profile["unit"] == "mm"
+    assert inv.views[0]["occurrences"][0]["value_mm"] == "1500"
+
+
+def test_repeated_print_scale_error_cannot_overrule_explicit_document_profile():
+    # All three sheets went through the same incorrect print reduction.
+    # Two printed intervals per sheet now suggest mm, but sizes do not.
+    maxima = {1: 400, 2: 400, 3: 230}
+    rows = {
+        p: [(f"{p}-a", Decimal(v)), (f"{p}-b", Decimal(150))]
+        for p, v in maxima.items()
+    }
+    q = {
+        "initial": {
+            "unit": "cm",
+            "status": "one_explicit_document_unit",
+            "evidence_pages": [1],
+        },
+        "ff": [],
+        "groups": {},
+        "maxima": maxima,
+        "scales": {p: 10 for p in rows},
+        "pages": {p: p for p in rows},
+        "rows": rows,
+        "anchors": {
+            sid: ("tick", DimensionSpan(0, (0, j), (float(v) * 72 / 254, j)))
+            for values in rows.values()
+            for j, (sid, v) in enumerate(values)
+        },
+    }
+    assert select(q, [], document_scale.BASE)["unit"] == "cm"
+
+
+def test_twofold_tie_with_both_units_corroborated_stays_unresolved():
+    maxima = {1: 1500, 2: 1500, 3: 150}
+    views = {p: {"verified": ["mm" if p < 3 else "cm"]} for p in maxima}
+    assert document(maxima, views, {p: p for p in maxima})["unit"] == "unknown"
 
 
 def test_local_scale_corroboration_and_conflicting_size_guard():

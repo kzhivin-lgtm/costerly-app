@@ -2108,7 +2108,11 @@ The local rendering and inspection paths processed TV Unit and Floor
   [14.7, owner approved, P1 staging retest] Removed the passive
   background histogram retained by 14.2. Read actual frame sizes from
   PyMuPDF or an encoded header. Local QA retained 16/16 original PNGs.
-  Compare first and last dispatch and CPU pressure on the new staging run.
+  [14.11, measured] Across 11 matched runs 1.3 took 8.23 to 55.52 s.
+  In the slow run 8.11 s elapsed before the first raster task. The
+  next 45.42 s cover the worker span. Raster plus PNG thread CPU
+  increased to 79.26 s from 10.22 s on 14.10. No measured local
+  quota throttling. Continue the paired experiment below under 2.4.
 - 2.4 RapidOCR, P1 active. The owner approved server preload and a
   concurrency trial. Two workers with two inference threads each
   had less tail wait than 2 x 1 or 1 x 2 on Floor 06. Keep 2 x 2.
@@ -2129,6 +2133,17 @@ The local rendering and inspection paths processed TV Unit and Floor
   vs 18.12 s for threads. Summed peak RSS was about 1,617 vs 1,080 MiB
   (upper bounds, not simultaneous memory). Do not adopt the experiment.
   Revisit if staging reports persistent workers_busy despite healthy CPU.
+  [14.11, P1 deferred by owner, keep current tuning] 165/165 pages warm and complete in a
+  single attempt. Extra RapidOCR collection took 2.16 to 25.56 s.
+  Keep the current 2 x 2 configuration and overlapping starts. Twenty
+  offline trials did not demonstrate a repeatable end-to-end gain.
+  If latency work resumes, isolate Render, RapidOCR on fixed PNGs, both together, then
+  both with native inspection on the same QA instance. Alternate
+  order, compare warm and idle starts, worker CPU and a fixed compute
+  control. Compare placements only if isolated work also slows down.
+  Require unchanged pixels, readings, coordinates, dimensions and
+  ownership. Verify full local readiness and full QA latency on Floor
+  06 and TV Unit before changing defaults. No new deployment approved.
   [Verified locally] Blocked outbound connections, warmed both workers
   with pinned assets and reused them for two successive numeric jobs.
   Reused the two prewarmed engines on first use, rerun, page reload and
@@ -2787,7 +2802,17 @@ stage began. No File Review, full registry or document_ocr receipt.
   The decoder predates 14.6. The new non-object crops also reach Ownership
   through its negative Object View filter. Confirm intended scope before
   changing it. No causal attribution to the larger input.
-- [P1 pending, latency and receipts] Last Discovery answer to Island
+- [P1 pending, latency and receipts] Floor 06 406ac91a (14.11)
+  took 383.4 s vs 254.3 s on a1d50e5b. The repeat e07b4f59 took
+  201.5 s with fewer optional reviews. The slowdown did not repeat.
+  Compare matched review workloads and render, RapidOCR and inspection
+  CPU before attributing the remaining variation to infrastructure.
+  [verified, 30 December] 2ee2465f finished OCR in 31.732 s but failed
+  in 7.2. Include it in OCR timings only. Registry assembly timing
+  review is deferred by the owner until Membership. Compare matching
+  optional review counts before timing Python assembly. See the Detection benchmark and the 1.3 / 2.4
+  follow-up above for the scope of the remaining investigation.
+  Earlier observation. Last Discovery answer to Island
   verification took 200.89 s vs 11.57 s in 14.5. Local layout, inspection
   and input preparation share this interval. Persist validation_timings
   before downstream failure to distinguish the cause. Verification calls
@@ -2960,7 +2985,8 @@ stage began. No File Review, full registry or document_ocr receipt.
   did not fire. The front had already been classified correctly.
   [P1 pending, Classification and spatial links] The shelf section
   became photograph during Classification. Its 30 mm label already
-  lacked a 6.3 link in bda63860 and f709ab2e. Check the two causes
+  lacked a 6.3 link in bda63860 and f709ab2e. Both issues repeated on
+  14.11 in 2d14c39e. The front remained correct. Check the two causes
   separately on frozen data. Preserve the neighbouring view and
   positive photo controls. See the 14.10 benchmark and the earlier
   classification-14.9/staging-comparison.md in the owner workspace.
@@ -2978,8 +3004,17 @@ stage began. No File Review, full registry or document_ocr receipt.
   detail occurrences affected Role, four with identical Types.
   Compare p4 paired elevations and p3 local detail
   separately from unambiguous Role metrics. Retest uncaptioned cuts
-  on new documents, top_view vs plans on pp2/9 and false sections on
-  pp13-15. Two Verification attempts on 29 conflicts returned HTTP 400.
+  on new documents, top_view vs plans on pp2/9/11/15 and false sections on
+  pp13-15. [14.11, P1 retest] Floor 06 406ac91a lost six technical
+  controls to floor_plan on pp11/15. Preserve valid architectural_plan
+  on pp3/8. Retest p8 cut and p14 plan bounds. The pp7/12 detail
+  flags cleared and three controls returned in this run.
+  [P1 proposed, same Classification review] On repeat e07b4f59 the
+  missing p8 and p14 matches returned. Nineteen of 28 additional
+  fingerprint controls occurred on incorrect Types on pp3/8/9.
+  Compare Discovery and 3.9 on identical crops. Include p4 plan and
+  p7 bottom which missed twice. Keep geometry and Role separate.
+  Two Verification attempts on 29 conflicts returned HTTP 400.
   Inspect the rejected request and provider error before changing limits.
   See benchmarks/detection/classification-14.7/check-scope.json,
   benchmarks/detection/Detection-14.8.md and
@@ -3382,12 +3417,35 @@ transmission of OCR and BBox
 coordinates to the model. Retain every source coordinate in Python.
 Test both complete and flawed inventories.
 
-**P1, active 7.3 Dimensional Fingerprint including 7.4 Dimension Weight & Rarity. Block 7. Dimensional Fingerprint & Similarity.**
+**P1, active. Block 7. Dimensional Fingerprint & Similarity.**
+[7.2 Dimension Normalization, P1 active, owner-reported staging failure]
+On QA cd80afad, Floor 06 2ee2465f stopped with KeyError for
+sheet-14-view-5 at dimension_normalization.py line 185. A view can
+have a local scale but no selected lengths. The document unit vote
+must use the same eligible groups for scales and pages, preserve the
+view, keep all OCR and return an empty fingerprint for that view.
+[Owner decision, 30 December] Include this fix in the next deployment.
+Use one unit for the whole document even with 97/3 or 80/20 splits.
+No independent sheet or view defaults. A literal labelled measurement
+keeps its physical meaning and original source.
+[verified] Defect in both 14.10 and 14.11. Local candidate integrated.
+Passed 42 candidate block checks and 1,056 offline tests. The 335
+previous stress cases are unchanged. All 8,834 known links matched
+on eight inputs. Included in the authorized staging candidate 14.12.
+Pending fresh File Review. See the benchmark for the prior limitations.
+Check a scale-only view deterministically even if the next live run
+does not produce one. The original failing view boundary is unknown.
+
+[Owner decision] 7.3 Dimensional Fingerprint includes the former 7.4
+Dimension Weight & Rarity. Retain numbering. The owner closed 7.5
+Geometric Similarity unchanged and selected the final 7.6 Projection
+Compatibility comparison for the next deployment. Completed the review
+of how 6.1, 6.3 and 7.1 supply evidence. Keep pair selection unchanged.
 Owner requested a proposal and sequential review of 7.1 through 7.10
 (Candidate Pair Queue), starting with 7.1 Dimension Selection. These are
 functional labels only. The owner closed 7.1 through 7.3 on staging after the two fresh runs.
 The baseline is the accepted 14.10 release at 165cf7d7. The owner authorized integration and isolated staging of the four simplifications, merged 7.3 and 7.4, and cleanup of the processed Detection blocks only.
-[verified] Integrated for Detection 14.11. Five offline inputs reproduced 29,727 OCR rows, 3,077 occurrences and 5,385 source links. All 848 comparisons matched calibration. Staging deployment and live evaluation remain separate.
+[verified] Integrated for Detection 14.11. Five offline inputs reproduced 29,727 OCR rows, 3,077 occurrences and 5,385 source links. All 848 comparisons matched calibration. Both release gates passed on the candidate and staging at cd80afad. The QA shell and Core served that SHA. [verified, 30 December] Fresh runs 406ac91a and 2d14c39e reached File Review. Both versions reproduced 1,525 source links on these inputs. Document weighting preserved 183/183 controls. See the live [benchmark](DETECTION_BENCHMARK.md). [verified] Repeat e07b4f59 on the same QA SHA matched 83/85, read and linked 162/162, confirmed all 162 in document rarity and preserved 1,924/1,924 source links across both versions. Keep the five simplifications on measured inputs. The owner treats the combined 7.3 and 7.4 as closed. The later failure in 7.2 is tracked separately. End-to-end acceleration and pair quality remain open. See the 30 December repeat benchmark.
 See the current [handoff](detection_14_dimensions.md) and benchmark.
 Earlier experiment status lines below describe their original scope.
 [Owner decision, Detection evaluation] Assess the current subblock and
@@ -3774,13 +3832,20 @@ Owner workspace benchmarks/detection/dimensional-fingerprint-7.3/
 contains baseline73.py, fingerprint73.py, experiment73.py, verify73.py,
 chain_audit73.py, experiment-7.3.html and the serialized fingerprints.
 
-[7.5, P1, deferred proposal for geometric comparison] Revisit uniqueness
-of dimension chain matches with section evidence. Comparing the legacy
-view pool to the accepted 7.1 and 7.2 inputs, 16 of 36 old witnesses
-became ambiguous. In 12 cases multiple views supply a chain and in four
-multiple views supply the total. All constituent lengths remain bound.
-This predates the 7.3 adapter. Test against known relationships before
-changing uniqueness rules. See chain-audit.json. No pair quality verdict.
+[6.3, 7.1 and 7.6, P1 pending fresh QA, 30 December 2026]
+[Owner decision] Deploy to isolated staging after a successful final
+competition trial. Include the 7.2 file unit fix. Keep 7.5 unchanged.
+[verified] Integrated in 14.12. The 6.1 inventory remains unchanged.
+In each vector mode 51 losses fell to one and 36 useful losses to zero.
+All 873 control readings and the three recovered relationships survived.
+Of 39 section combinations, 22 remain tentative supporting evidence.
+None can start or merge an item. See the Detection benchmark.
+[Pending] Verify fresh Floor 06 and TV Unit results with the same criteria.
+Retest independent drawings, including stamp fields, embedded numbers and
+four marker exclusions without a matching numeric caption. When vectors
+were withheld, 20 labels returned to document frequency per Floor 06.
+Keep the older partial TV front ambiguous where three readings overlap.
+Track the impact of the eleven scores crossing 25 at the pair stage.
 
 [7.8–7.10, P1, deferred until pair selection] Compare candidate pairs
 against labelled links. Of 6/5 displaced X rows, 4/0 lost
@@ -3814,8 +3879,8 @@ Preserve all 42 feature IDs, including the separate 3.6 and 3.9 passes. 6.6 stay
 - P2. Retest a different document that used to receive the Discovery unit question. Check batch boundaries and the document convention. Two false symbol controls from 7.1 remain counted. Review singleton links and short-view support only at the pair stage.
 - P2, agent finding, deferred. Separate non-gating tests in test_agent_timing (two mocked timers, one header assertion) and test_detection_v121 (isolated uncertain view in staging mode) also fail on 165cf7d7. Revisit with their owning workstreams. Keep gate selections and runtime behavior unchanged.
 
-[P1, owner-deferred until work reaches 7.5 through 7.10]
-- 7.5 through 7.10. Reuse measured outlines and a common page, value
+[P1, owner-deferred until the relevant projection, outline and pair work]
+- 7.7 through 7.10. Reuse measured outlines and a common page, value
   and view index. Keep local projection uniqueness separate from document
   rarity. Preserve multiple reasons for one pair, recheck changed frames.
 - 7.8 and 7.9. Only score nominated pairs inside cross-sheet nomination.
@@ -5833,6 +5898,8 @@ Preserve the assertion. No change to auth or the gate is approved.
 **pending, P2, предложение агента, не утверждённое изменение UI.** В Labor7.2.6 первая CI Navigation упала в checkLateProjectNaming на немедленном inputValue после Last Estimate: пусто вместо Object1. Сохранённые screenshot/state уже показывают правильное имя; clean local полный gate и один неизменённый CI retry прошли. [likely] Assertion/render race, product root cause ещё не доказана. Outcome предложения: синхронизировать проверку с существующим завершением перехода, сохранив строгую проверку имени, фокуса, цены и one terminal read; без произвольных sleep, ослабления deadlines или mask real UI latency. Повторять текущий релиз ради этого не требуется. Исходная ошибка и hash artifact сохранены в [протоколе7.2.6](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md).
 
 ### Разобрать отдельную legacy Workers Builds интеграцию
+
+[verified] Detection 14.11. Legacy Workers failure on cd80afad in 162884493375, 162888130138. Pages QA and Railway QA succeeded. The existing investigation remains deferred.
 
 [verified] Detection 14.10 check 162821025762 failed on 165cf7d7.
 Cloudflare Pages and Railway QA deployed the verified release.

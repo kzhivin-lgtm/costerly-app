@@ -57,7 +57,7 @@ def component(spec):
 
 INVENTORY = {
     f"{s}.{n}" for s, count in ((1, 5), (2, 9), (3, 9), (4, 6), (5, 4), (6, 5), (7, 3)) for n in range(1, count + 1)
-} | {"6.7"}  # 6.6 Context Deduplication was declined.
+} | {"6.7", "7.5", "7.6"}  # 6.6 declined. 7.4 is included in 7.3.
 LINKS = {
     "agents/detection_agent.py#run_detection_agent": {
         "prepare_primary",
@@ -81,6 +81,7 @@ LINKS = {
         "classify_page_readings",
         "prepare_island_ocr",
         "prepare_dimensions",
+        "comparison_sets",
         "cross_sheet_pairs",
         "compile_detection_v5_dimension_graph",
         "weights",
@@ -102,8 +103,14 @@ LINKS = {
         "source_catalog",
     },
     "agents/dimension_fingerprint.py#prepare_dimensions": {
-        "select_labels", "stamp_corrections", "bind_labels", "resolve_unit", "read_positions", "document_weights"
+        "select_labels", "stamp_corrections", "bind_labels", "resolve_unit", "read_positions", "document_weights",
+        "projection_markers"
     },
+    "agents/detection_dimension_chains.py#_page_spans": {"enclosures", "auxiliary_geometry", "_native_dimension_spans"},
+    "agents/detection_projections.py#comparison_sets": {
+        "_triangles", "_compare", "_resolve_competitors", "text_sources", "_nested_context", "supplemental"
+    },
+    "agents/detection_projections.py#_compare": {"alignment", "registered", "layout", "callouts", "supported_triangle"},
     "agents/dimension_fingerprint.py#document_weights": {"compatible_anchors", "read_positions", "box_link", "from_positions"},
     "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph": {"points", "precision"},
     "agents/detection_cross_sheet.py#cross_sheet_pairs": {"pair", "compile_detection_v5_dimension_graph"},
@@ -317,7 +324,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "14.11"
+        current.get("detection") != "14.12"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

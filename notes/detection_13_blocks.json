@@ -1,12 +1,12 @@
 {
-  "detection": "14.11",
+  "detection": "14.12",
   "status": "release",
-  "count": 42,
+  "count": 44,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.28",
+      "revision": "1.29",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -23,9 +23,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Select 14.11 with Labor 14.3 on QA. Release remaining geometry after Detection.",
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "sha256": "2002571c2dc9dd97c0b93dbae78fee5fe11a1eb4dd7b9ae1c823e611b80184a6"
+      "note": "Select Detection 14.12 with Labor 14.3 in QA.",
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "sha256": "5037a70bdd39564220e1a9c4e5ed9f57a56df62938b0a4205775ddf5f244702e"
     },
     "1.2": {
       "name": "Original",
@@ -84,7 +84,7 @@
     },
     "1.5": {
       "name": "PDF graphics",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/pdf_page_inspection.py",
         "agents/detection_vectors.py",
@@ -102,9 +102,9 @@
         "5.3",
         "7.1"
       ],
-      "note": "Reuse compact paths from the original PDF traversal in a private buffer.",
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "sha256": "b5f6ca981a18961a921293ce5aad5c6d148b9281efa551088c33c027b651a3c6"
+      "note": "Preserve diagonals and closure for projection glyphs in the existing private dimension packet.",
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "sha256": "9a5b7f7a739f25df34d7f6ec904cddc1013c5806e7f8e69302489ca2cefc0c78"
     },
     "2.1": {
       "name": "Dispatch",
@@ -299,7 +299,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.18",
+      "revision": "1.19",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -320,9 +320,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Reuse primary facts for explicit units and Discovery and pass a shared reader to Membership.",
-      "sha256": "f0d7a9e251c183b2c0d51e927a79a794089c5b4f683d49a4211841893d5bcfce"
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "note": "Pass the selected OCR through the shared entry point. Group unit declarations by page. Keep Discovery unchanged.",
+      "sha256": "7553c2502447c2e9689422e53a28b339d621f45d42aad38c837371dd8f48d488"
     },
     "3.2": {
       "name": "Page inputs",
@@ -724,7 +724,7 @@
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -781,13 +781,13 @@
         "6.7",
         "7.1"
       ],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Validate the full corrected inventory before sheet-local refresh.",
-      "sha256": "aea4e4b2b102fe82a1c675bc954364533d88dfc3b911c51b58cd85e3b58b5f3a"
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "note": "Keep the issued IDs and existing membership eligibility in the revised handoff.",
+      "sha256": "3f0d1b030c9120c30377de94f82f287ad06053020201de9b0c5def6750b29884"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -800,13 +800,13 @@
         "6.4",
         "6.7"
       ],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Retain the current crop inventory after the affected sheets have been refreshed.",
-      "sha256": "627a3516ae98c9f06fe1ac594627f640259caf5292fa625a8bfab34d634f1d11"
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "note": "Retain all crops independently of projection comparison permissions.",
+      "sha256": "4d0cbe073827523a815db6675cf4ef7be89703388db093b3135c75e6c417fbd2"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.6",
+      "revision": "1.7",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -830,15 +830,16 @@
       "consumers": [
         "6.5",
         "6.7",
-        "7.1"
+        "7.1",
+        "7.6"
       ],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Refresh all islands on corrected sheets only. Retain item marks, ordering and vector indices.",
-      "sha256": "2bcbbd9609fe5666f3286ab93d52e19652728c073d5459c6415a8b756fd9611d"
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "note": "Use existing spatial scope for supplemental comparisons. Keep uncertain positions unassigned and preserve OCR.",
+      "sha256": "17ac808013abfdde5621ca6f50ce5e419d7021490bbaa3ee3733ca4ec1b27e8e"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -854,9 +855,9 @@
         "6.5",
         "6.7"
       ],
-      "note": "Consume the same page facts after corrected-sheet refresh.",
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "sha256": "29b3cea7fcef743801dbe6c6a545b0b5593b7d8ae021c576ecbe5602a2721990"
+      "note": "Keep existing page context and pass the page marks to the projection comparator.",
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "sha256": "806a66788c98279cd636017e07b45b97cfbc1957dc5d730fdfd41b54771e5dd9"
     },
     "6.5": {
       "name": "Document Context",
@@ -870,14 +871,14 @@
       "consumers": [
         "6.7"
       ],
-      "revision": "1.4",
-      "sha256": "88cb2158797f3a93ae5a69092d29c0279cc10fa7cf3c0748f8fa72aa1901a018",
-      "note": "Keep document context independent of the frequency index.",
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging."
+      "revision": "1.5",
+      "sha256": "a280d89592fb078811857960b485c5ba65d5cc2e123d4cf20266fb30b6f76e5d",
+      "note": "Retain document context separately from supplemental comparison hints.",
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -911,13 +912,13 @@
         "agents/detection_shared_sources.py#add_link_schema"
       ],
       "consumers": [],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Measure requests built with the calibrated comparisons. Preserve request limits.",
-      "sha256": "5f921937f6d34097f3d32bc12e614e4ba20bbba1a72332c858cfaafd72bea719"
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "note": "Measure the final request including projection evidence. No new requests.",
+      "sha256": "092f3d37c50e39a1d06eed4538c60e06d22744830a6b44ebbbbd8e9124e57e63"
     },
     "7.1": {
       "name": "Dimension Selection",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/dimension_selection.py",
         "agents/dimension_geometry.py",
@@ -925,19 +926,21 @@
         "agents/anthropic_adapter.py#build_detection_view_evidence_packages",
         "agents/anthropic_adapter.py#_DIMENSION_HALO_TEXT_RE",
         "agents/detection_dimensions.py#_scale",
-        "agents/dimension_paths.py"
+        "agents/dimension_paths.py",
+        "agents/projection_markers.py"
       ],
       "consumers": [
         "7.2",
-        "7.3"
+        "7.3",
+        "7.6"
       ],
-      "note": "Interpret private paths once per requested sheet. Fall back per sheet if needed.",
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "sha256": "0da1335260e03290f154fddf20e8bb933bed1210b8a496e00aeda3f9ff7f4a35"
+      "note": "Reuse private vector geometry to exclude confirmed projection references from dimension selection.",
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "sha256": "ac5434a319d6811ce5923d363bdc80f7b20a2171a2124fa6db0338f07ef8dd43"
     },
     "7.2": {
       "name": "Dimension Normalization",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/dimension_normalization.py",
         "agents/document_scale.py",
@@ -947,13 +950,13 @@
       "consumers": [
         "7.3"
       ],
-      "note": "Keep explicit markers, suffixes and the whole-document vote after retiring the Discovery unit hint.",
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "sha256": "10af6a0bf1ff46bb691e9ea6b7fbcb05fa6ff54b8a74c078eba03e9116047e8c"
+      "note": "Resolve one file unit. Keep an empty fingerprint without looking up a page for an empty scale group.",
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "sha256": "a37721f0ebd8a719f5a6f36c02d1f8fa23f4cd550d61d5fd269c050e7868d37e"
     },
     "7.3": {
       "name": "Dimensional Fingerprint",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/dimension_fingerprint.py",
         "use_cases/cycle_facts/references.py#dimension_token",
@@ -964,10 +967,42 @@
         "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph",
         "tests/test_detection1411.py"
       ],
+      "consumers": [
+        "7.5",
+        "7.6"
+      ],
+      "note": "Reuse independent context positions without new source ownership or extra weight.",
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "sha256": "ee5d825007ad7815107f3d0e959eaefde5bbed6afeb6caddf33d741cc4ee00fe"
+    },
+    "7.5": {
+      "name": "Geometric Similarity",
+      "revision": "1.0",
+      "components": [
+        "agents/dimension_fingerprint.py#DimensionWeights",
+        "agents/detection_cross_sheet.py#cross_sheet_pairs",
+        "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph"
+      ],
       "consumers": [],
-      "note": "Fold historical 7.4 into the fingerprint. Reuse one document frequency table for scores, totals and nominations.",
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "sha256": "cd562a2591e02306ac5fe6ba36bca5b7d22d0248d59e6f8c5e75ad9f27a39969"
+      "note": "Record the unchanged calibrated geometric similarity and ranking. Preserve coefficients and cutoffs.",
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "sha256": "22833614287308ab7165279db536e10d62a93d83daf538b74534751a1df315a1"
+    },
+    "7.6": {
+      "name": "Projection Compatibility",
+      "revision": "1.0",
+      "components": [
+        "agents/detection_projections.py",
+        "agents/projection_geometry.py",
+        "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
+        "tests/test_detection1412.py"
+      ],
+      "consumers": [
+        "6.7"
+      ],
+      "note": "Test all three orientations. Keep competing drawings out of merge evidence. Keep distinct reference and geometry requirements.",
+      "approval": "Owner approved the single document unit fix, kept 7.5 unchanged, selected 7.6 and authorized isolated staging after the successful 6.3 and 7.1 competition trial.",
+      "sha256": "75420d31b99da4f8967740cf0d00b3e5d132818d957438678e59cbb368a32ad1"
     }
   },
   "removed": {}

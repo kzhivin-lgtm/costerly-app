@@ -40,6 +40,9 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         "dimension_paths.py",
         "dimension_normalization.py",
         "dimension_selection.py",
+        "projection_markers.py",
+        "projection_geometry.py",
+        "detection_projections.py",
     ):
 
         def changed(spec, contract=contract):
@@ -49,7 +52,8 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
     assert list(gate.missing_links(lambda spec: gate.component(spec).replace("reconcile_crop", "unwired")))
     assert list(gate.missing_links(lambda spec: gate.component(spec).replace("project_sheet", "unwired")))
     for name in ("select_working_evidence", "_drawing_core", "refine", "trace_edges", "layout_gaps", "improved_sheet", "prepare_dimensions", "resolve_unit", "bind_labels",
-                 "document_weights", "refresh_stamp_pages", "_primary_page_inventory", "parse_bytes"):
+                 "document_weights", "refresh_stamp_pages", "_primary_page_inventory", "parse_bytes",
+                 "comparison_sets", "_resolve_competitors", "projection_markers", "enclosures"):
         assert list(gate.missing_links(lambda spec, name=name: gate.component(spec).replace(name, "unwired")))
     edited = deepcopy(baseline)
     del edited["blocks"]["2.3"]
@@ -91,6 +95,7 @@ def test_detection_13_offline():
             "tests/detection13_offline.py",
             "tests/test_dimension_fingerprint.py",
             "tests/test_detection1411.py",
+            "tests/test_detection1412.py",
             "tests/test_detection_v5_graph.py",
             "tests/test_detection_104_membership_contract.py",
             "tests/test_detection_dimension_chains.py",
@@ -150,7 +155,7 @@ def test_detection_13_offline():
             "tests/test_detection_11_7.py",
             "tests/test_detection_11_9.py",
         ],
-        env={**os.environ, "COSTERLY_DETECTION_VERSION": "14.11"},
+        env={**os.environ, "COSTERLY_DETECTION_VERSION": "14.12"},
         check=True,
         cwd=Path(__file__).resolve().parents[1],
         timeout=120,

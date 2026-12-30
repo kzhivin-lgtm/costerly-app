@@ -34,6 +34,7 @@ class PageDimensionSpans:
     spans: tuple[DimensionSpan, ...]
     endpoints: tuple[tuple[DimensionSpan, str], ...] = ()
     levels: tuple[tuple[int, float, float, float, float], ...] = ()
+    symbols: tuple[tuple[str, tuple[float, float, float, float]], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,7 @@ def _native_dimension_spans(drawings: list[dict[str, Any]], transform: Callable)
 
 def _page_spans(width, height, matrix, drawings):
     from agents.dimension_geometry import auxiliary_geometry
+    from agents.projection_markers import enclosures
 
     a, b, c, d, e, f = matrix
 
@@ -127,7 +129,7 @@ def _page_spans(width, height, matrix, drawings):
 
     spans = _native_dimension_spans(drawings, transform)
     endpoints, levels = auxiliary_geometry(drawings, transform, spans)
-    return PageDimensionSpans(width, height, spans, endpoints, levels)
+    return PageDimensionSpans(width, height, spans, endpoints, levels, enclosures(drawings, transform))
 
 
 def native_dimension_span_reader(file_bytes: bytes, *, packets=None) -> Callable[[int], PageDimensionSpans | None]:

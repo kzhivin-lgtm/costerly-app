@@ -5,14 +5,25 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
-## Detection 14.11 · 29 December 2026 · isolated staging candidate
+## Detection 14.12 · 30 December 2026 · isolated staging candidate
+
+[Feature catalog](detection_13_features.md) · [Dimension contract](detection_14_dimensions.md) · [Offline results](DETECTION_BENCHMARK.md)
+
+- Keep the original inventory and product eligibility. Reuse spatial OCR links and independent document positions in 6.3 and 7.1. Exclude graphical projection markers from dimension voting.
+- Use one file default in 7.2 and retain scale-only views without a page lookup on an empty set.
+- Preserve 7.5 weights and thresholds. Compare all three orientations in 7.6. Resolve competition using independent evidence, withhold ties and keep supporting sources outside automatic grouping.
+- Register 7.5 and 7.6 in the 44-subblock Detection Gate. Labor remains 14.3. Authorized for isolated staging after the offline tests. No production release.
+
+## Detection 14.11 · 29 December 2026 · isolated staging
 
 [Feature catalog](detection_13_features.md) · [Dimension contract](detection_14_dimensions.md) · [Frozen replay](DETECTION_BENCHMARK.md)
 
 - Use one selected OCR inventory and refresh corrected sheets only. Retire the Discovery unit question, response field, unused votes and the 600 heuristic.
 - Reuse compact native path packets for dimension spans. Remove the dormant line reader, obsolete thumbnail renderer and unused evidence cache.
 - Fold 7.4 into 7.3. Use the same document rarity in ranking, matched values and printed totals. Retire the uncalled V4 census, envelope schemas, independent fingerprint and graph with their scoring bands. Keep 42 active IDs.
-- Preserve approved pair thresholds, other stages and Labor 14.3. No live recognition or production release included.
+- Preserve approved pair thresholds, other stages and Labor 14.3. The [30 December evaluation](DETECTION_BENCHMARK.md) covers the two fresh QA runs. No production release.
+- [cd80afad](https://github.com/kzhivin-lgtm/costerly-app/commit/cd80afad86f248c2d7093493f3311191e011f950) passed the [candidate Detection Gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52635523313) and [candidate UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52635523314) and the [staging Detection Gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52636679807) and [staging UI gate](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/52636679896). Staging reused the successful UI suite for this exact commit.
+- Verified the staging shell, Cloudflare Pages QA check 162889615541 and Railway QA 8945034680 on 2026-12-29 UTC. Build `labor-v14.3-detection-v14.11-b20261229230716-qa` and healthy staging Core served the same revision. The separate legacy Workers check failed.
 
 ## Detection 14.10 · 29 December 2026 · isolated staging
 

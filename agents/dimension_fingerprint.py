@@ -17,6 +17,7 @@ from agents.dimension_selection import (
     stamp_corrections,
 )
 from agents.island_inventory import intersection
+from agents.projection_markers import projection_markers
 from use_cases.cycle_facts.references import dimension_token
 from use_cases.cycle_facts.units import LENGTH_FACTORS
 
@@ -387,7 +388,18 @@ class DimensionWeights:
 
 
 def document_weights(
-    views, known, blocked, rows, islands, parsed, anchors, clean, sizes, unit
+    views,
+    known,
+    blocked,
+    rows,
+    islands,
+    parsed,
+    anchors,
+    clean,
+    sizes,
+    unit,
+    *,
+    supplemental=None,
 ):
     """Count positions across the document without changing any view or owner."""
     byid = {f["fact_id"]: f for f in rows}
@@ -461,7 +473,7 @@ def document_weights(
             }
         )
     anchors = compatible_anchors(bundles, anchors, parsed)
-    extra, _ = read_positions(bundles, unit, parsed, anchors)
+    extra, context_ledger = read_positions(bundles, unit, parsed, anchors)
     stats["external_excluded"] = sum(len(g["excluded"]) for g in extra)
     slots = {}
     physical = defaultdict(set)
@@ -486,6 +498,7 @@ def document_weights(
         return {"box": box, "pos": center(box), "obs": {"value_mm": value}}
 
     def consume(group, extra_mode):
+        independent = set()
         entries = defaultdict(list)
         for row in group["occurrences"]:
             entries[row["ambiguity_key"]].extend(
@@ -516,15 +529,30 @@ def document_weights(
             position = next(iter(targets), proposed)
             if position != proposed:
                 stats["linked_to_existing_position"] += 1
+            elif extra_mode:
+                independent.add(proposed)
             slots.setdefault(position, set())
             for i, v in refs:
                 add(i, v, position)
+        return independent
 
     for g in sorted(views, key=lambda g: g["group_id"]):
         consume(g, False)
     stats["fingerprint_positions"] = len(slots)
     for g in extra:
-        consume(g, True)
+        independent = consume(g, True)
+        # Reuse the same physical positions. Shared scopes have no island ID.
+        # Do not attach another copy of a measurement already in a fingerprint.
+        gid = g["group_id"].partition("-context-")[2]
+        if supplemental is None or gid not in islands:
+            continue
+        occurrences = [o for o in g["occurrences"] if o["ambiguity_key"] in independent]
+        if len({o["value_mm"] for o in occurrences}) < 2:
+            continue
+        supplemental[gid] = (
+            {"group_id": gid, "occurrences": occurrences},
+            {i: context_ledger[i] for o in occurrences for i in o["source_fact_ids"]},
+        )
     stats["added_positions"] = len(slots) - stats["fingerprint_positions"]
     stats["physical_positions"] = len(slots)
     return DimensionWeights.from_positions(slots.values(), stats)
@@ -539,6 +567,9 @@ class DimensionInventory:
     corrections: dict
     exclusions: dict
     weights: DimensionWeights
+    supplemental: dict
+    projection_marks: dict
+    page_scales: dict
 
     def project(self, frames, outlines, widths):
         result = []
@@ -579,8 +610,9 @@ def prepare_dimensions(
     parsed = {
         f["fact_id"]: pair for f in facts if (pair := parse(f["text"], vocabulary))
     }
+    pages = {}
     anchors, markers = bind_labels(
-        (f for f in facts if f["fact_id"] in parsed), sizes, read
+        (f for f in facts if f["fact_id"] in parsed), sizes, read, page_data=pages
     )
     corrections = stamp_corrections(
         islands, evidence.get("vector_line_segments") or (), groups, facts, anchors
@@ -589,6 +621,14 @@ def prepare_dimensions(
     packs, pv, clean, blocked = select_labels(
         active, facts, parsed, anchors, markers, package_builder
     )
+    reference_marks = projection_markers(facts, pages, sizes, anchors)
+    for sid in reference_marks:
+        blocked.setdefault(sid, "projection_reference")
+    if reference_marks:
+        for pack in packs:
+            pack["source_facts"] = [
+                f for f in pack["source_facts"] if f["fact_id"] not in reference_marks
+            ]
     per_view = {
         p["visual_group_id"]: [r["fact_id"] for r in p["source_facts"]]
         for p in packs
@@ -605,6 +645,20 @@ def prepare_dimensions(
         vocabulary,
     )
     views, ledger = read_positions(packs, profile["unit"], parsed, clean)
+    supplemental = {}
+    weights = document_weights(
+        views,
+        ledger,
+        blocked,
+        facts,
+        islands,
+        parsed,
+        anchors,
+        clean,
+        sizes,
+        profile["unit"],
+        supplemental=supplemental,
+    )
     return DimensionInventory(
         views,
         {p["visual_group_id"]: p["bbox"] for p in packs},
@@ -612,16 +666,11 @@ def prepare_dimensions(
         profile,
         corrections,
         blocked,
-        document_weights(
-            views,
-            ledger,
-            blocked,
-            facts,
-            islands,
-            parsed,
-            anchors,
-            clean,
-            sizes,
-            profile["unit"],
-        ),
+        weights,
+        supplemental,
+        reference_marks,
+        {
+            p: (geo.width / sizes[p][0], geo.height / sizes[p][1])
+            for p, geo in pages.items()
+        },
     )
