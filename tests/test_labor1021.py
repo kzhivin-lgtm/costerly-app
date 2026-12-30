@@ -13,8 +13,9 @@ from use_cases.labor9.labor91 import expectations, composition
 
 
 def test_staging_selects_existing_discovery_and_new_units(monkeypatch):
-    monkeypatch.setenv("COSTERLY_DETECTION_VERSION", "14.13")
-    assert runpy.run_path(str(Path("agents/detection_version.py")))["DETECTION_1117"]
+    monkeypatch.setenv("COSTERLY_DETECTION_VERSION", "15.0")
+    flags = runpy.run_path(str(Path("agents/detection_version.py")))
+    assert flags["DETECTION_1117"] and flags["JOINT_MEMBERSHIP"]
     assert document_scale.printed_reading("2 470", document_scale.BASE) == ("2470", "")
     assert document_scale.printed_reading("35 ס״מ", document_scale.BASE) == ("35", "cm")
     assert not document_scale.printed_reading("1\n240", document_scale.BASE)
