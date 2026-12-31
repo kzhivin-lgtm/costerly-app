@@ -1,8 +1,8 @@
 """Lossless short replies at the model boundary. Domain code uses the original names."""
 from __future__ import annotations
 
-from copy import copy
 import json
+from copy import copy
 from string import ascii_letters
 
 from agents import detection_version
@@ -112,6 +112,14 @@ def island_classification_schema(schema):
             and choices[0].get("type") == "integer" and "enum" in choices[1])
 
 
+def membership_observation_schema(schema):
+    """Identify the literal joint request across routing, transport and grammar handling."""
+    props = schema.get("properties", {})
+    return set(props) == {"answers", "issues"} and set(
+        props["answers"].get("items", {}).get("properties", {})
+    ) == {"task_id", "facts", "pair_refs"}
+
+
 def prepare(request):
     """Return the exact request for both inference and token counting."""
     if not detection_version.DETECTION_1120:
@@ -123,9 +131,7 @@ def prepare(request):
         schema = fmt["schema"]
         # Classification uses compact rows. Joint Membership needs its literal field
         # names in the prompt and the raw reply for duplicate-aware validation.
-        if island_classification_schema(schema) or {"pair_decisions", "solo", "sources"} <= schema.get(
-            "properties", {}
-        ).keys():
+        if island_classification_schema(schema) or membership_observation_schema(schema):
             return request, None
         # Island contracts already use compact, literal page and zone keys.
         # Pass the raw reply to their duplicate-aware parser without re-encoding.

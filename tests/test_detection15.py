@@ -11,7 +11,7 @@ from agents.detection_page_fusion import rectangle
 from agents.island_inventory import issue_ids, registry_projection
 from agents.membership_decisions import MembershipCoverageError, require_coverage, resolve
 from agents.membership_input import contract
-from island_fixture import card, image, mock_response, run, sheet
+from island_fixture import card, image, mock_response, run, sheet, fact, observation
 
 
 def island(key, status="Member", *, solo=False, owners=()):
@@ -159,28 +159,26 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
         assert "OPEN Q and X comparisons: 1." in prompt
         assert f"SOLO (2): {first}, {second}" in prompt
         assert f"SOURCE (1): {note}" in prompt
-        assert "pair_decisions" in request["output_config"]["format"]["schema"]["properties"]
+        assert set(request["output_config"]["format"]["schema"]["properties"]) == {"answers", "issues"}
         assert "SOLO 2, SOURCE 1." in text
         assert re.search(rf"^{note}\|.*\|SOURCE$", text, re.M)
         if reply == "empty":
             return mock_response(None, request["model"], "max_tokens")
         if reply == "truncated":
             result, diagnostics = mock_response({}, request["model"], "max_tokens")
-            result.content[0].text = '{"pair_decisions": ['
+            result.content[0].text = '{"answers": ['
             return result, diagnostics
         if reply == "incomplete":
-            return mock_response(
-                answer([], [decision("Q001", first, second, "no_direct_link")]), request["model"]
-            )
-        return mock_response(
-            answer(
-                [first, second],
-                [decision("Q001", first, second)],
-                sources=[note],
-                links=[dict(source=note, anchor=first, mark="", witness="Grain note points at the edge.")],
-            ),
-            request["model"],
-        )
+            return mock_response(dict(answers=[observation("Q001",fact("difference","The lower edge is visible only in the first view."))],issues=[]),request["model"])
+        return mock_response(dict(answers=[
+            observation("Q001",fact("correspondence","The upper and lower edges follow the same stepped return."),
+                        fact("correspondence","The top joins the end of the return along its upper edge.","Structural Continuity")),
+            observation(first, fact("completeness", "The complete stepped face is visible."),
+                        fact("alternative", "The other view could depict its matching end.")),
+            observation(second, fact("completeness", "Only the return is shown."),
+                        fact("alternative", "The first view shows the stepped face.")),
+            observation(note,fact("correspondence","Grain note points to the lower edge.","Documentary Relations",source_id=note,target_id=first))],
+            issues=[]),request["model"])
 
     monkeypatch.setattr(adapter, "create_claude_message_streamed", stream)
     registry = partial(
@@ -325,6 +323,9 @@ def test_joint_schema_preserves_literal_proof_fields_and_rejects_ambiguous_repli
     assert inverse is None and wire == request
     validator = Draft202012Validator(schema)
     response = answer("ab", [decision("Q001", "a", "b")], solo="c", unrelated="d")
+    assert not validator.is_valid(response)
+    from agents.membership_input import decision_validator
+    validator = decision_validator()
     validator.validate(response)
     assert parse_answer(json.dumps(response)) == response
     with pytest.raises(json.JSONDecodeError, match="Duplicate Membership"):

@@ -36,22 +36,17 @@ def sheet(*cards, p=1, excluded=()):
     return dict(p=p, islands=list(cards), excluded=list(excluded))
 
 
+def observation(task, *facts, pairs=()):
+    return dict(task_id=task, facts=list(facts),pair_refs=list(pairs))
+
+
+def fact(kind, text, criterion="Geometric & Visual Compatibility", **fields):
+    return dict(kind=kind, observation=text,criterion=criterion, refs=[], **fields)
+
+
 def solo_membership(group_id):
-    return dict(
-        pair_decisions=[],
-        sources=[],
-        role_exceptions=[],
-        solo=[
-            dict(
-                group_id=group_id,
-                status="Member",
-                finding="Complete dimensioned elevation.",
-                alternatives="No other views on this drawing.",
-                extra_owners=[],
-            )
-        ],
-        extra_questions=[],
-    )
+    return dict(answers=[observation(group_id, fact("completeness","Complete dimensioned elevation."),
+        fact("alternative","No other views on this drawing."))],issues=[])
 
 
 def mock_response(value, model, reason="end_turn"):

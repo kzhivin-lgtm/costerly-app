@@ -5,6 +5,14 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 15.4 · 31 December 2026 · isolated staging candidate
+
+[Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)
+
+- Haiku supplies scoped observations for open tasks. Python builds technical groups, verifies source ownership and accounts for all original IDs in 8.8.
+- Keep a confirmed use when another region of the same source requires review. Retain the original answer and assembly diagnostics on failure.
+- Labor stays at 14.3. The prior isolated staging commit is 03e02b6. Live Membership acceptance is pending.
+
 ## Detection 15.3 · 31 December 2026 · isolated staging candidate
 
 [Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)

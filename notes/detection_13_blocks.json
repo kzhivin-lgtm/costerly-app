@@ -1,12 +1,12 @@
 {
-  "detection": "15.3",
-  "status": "candidate",
+  "detection": "15.4",
+  "status": "release",
   "count": 55,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.35-rc.91758e82e475",
+      "revision": "1.36",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -31,9 +31,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Preserve the literal joint answer keys through shared JSON compaction. Keep other compaction rules unchanged.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "91758e82e4757f87de6105f1e130c47db3613062b5a8d3ff7782c83aba226af2"
+      "note": "Select 15.4 on isolated QA. Keep production unchanged and preserve Labor 14.3.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "fd1d7a6ca2c3fff9751d0380324d88f48a0bb4b7c6ed02e7adeaf07343bf3825"
     },
     "1.2": {
       "name": "Original",
@@ -308,7 +308,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.25-rc.ccd3c9bcddd9",
+      "revision": "1.26",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -329,9 +329,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "note": "Preserve the catalog in the shared adapter. The Membership image label must follow the issued role.",
-      "sha256": "ccd3c9bcddd970f87077b53bb749263edb872efeba1dcd471c43d4bc1fc48aed"
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "note": "Retain Discovery entry through the shared adapter and offline profile checks with the 15.4 observation contract.",
+      "sha256": "4c779dc29e8441534ccec542af4ca7487e6821d2605b634089a8bf951038b9fd"
     },
     "3.2": {
       "name": "Page inputs",
@@ -442,7 +442,7 @@
     },
     "3.7": {
       "name": "Discovery contract",
-      "revision": "1.11-rc.7d42a49f71c1",
+      "revision": "1.12",
       "components": [
         "agents/schemas/island_discovery.json",
         "agents/island_inventory.py#contract",
@@ -460,9 +460,9 @@
         "4.1",
         "4.5"
       ],
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "note": "Verify unchanged Classification and dimension handling when the shared JSON adapter recognizes the new Membership grammar.",
-      "sha256": "7d42a49f71c11d6abb1dd6524da46b684f864d027bb70ae9ae6fc048e4f6942e"
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "note": "Retain Discovery contract through the shared adapter and offline profile checks with the 15.4 observation contract.",
+      "sha256": "96b5c42608404ec385c73255851adfddbf920fb7b2b4b06a519065267ecf0019"
     },
     "3.8": {
       "name": "Island IDs and handoff",
@@ -500,7 +500,7 @@
     },
     "3.9": {
       "name": "Island classification",
-      "revision": "1.14",
+      "revision": "1.15",
       "components": [
         "notes/detection_13_island_classification.md",
         "agents/island_classification.py",
@@ -518,9 +518,9 @@
         "3.8",
         "5.1"
       ],
-      "note": "Keep original classifications on the frozen inventory, including any challenged Role.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "6c390b473959d17baa4a8f367fc1b9818cdce0f8ad3929694d25057ea74b803a"
+      "note": "Retain Island classification through the shared adapter and offline profile checks with the 15.4 observation contract.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "d99cd8f80a2f022da2ca4ca050d64a3896fc4de7bff33abfcce47d2c31695cd1"
     },
     "4.1": {
       "name": "Validation",
@@ -733,7 +733,7 @@
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.15-rc.0b732053df82",
+      "revision": "1.16",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -792,13 +792,13 @@
         "7.8",
         "8.3"
       ],
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "note": "Compare Membership captions and page numbers with the complete source catalog.",
-      "sha256": "0b732053df823542b4354a7ec50648d75632217a51e54494277c86c88ad950be"
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "note": "Carry the same issued island identities through the new observation worklist.",
+      "sha256": "8b8e24fc5224a94f024ab432037e8695cd23a6fdc162c0649cbcd85e191d363c"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.14-rc.0edefc9e205f",
+      "revision": "1.15",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -815,13 +815,13 @@
         "6.7",
         "8.1"
       ],
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "note": "Keep the original Role on every joint crop. Compare the bytes directly with the independent crop inventory.",
-      "sha256": "0edefc9e205f3a6239f16c0e34c3b5f9b5c0b9585ec705a7b1359621372e67bb"
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "note": "Check final crop IDs, bytes, page sequence and endpoints against the trusted inventory.",
+      "sha256": "0bfdaf6ee8ce9b996cdd42f620db0849598e1b99d53d4c54e9376d90c8eff786"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.13-rc.0a830c05e2bc",
+      "revision": "1.14",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -853,13 +853,13 @@
         "8.1",
         "8.7"
       ],
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "note": "Keep OCR scope and source IDs. Bind the prepared evidence to the final message and verify the serialized positions in replay.",
-      "sha256": "0a830c05e2bc8936208421bffe8106799996368ab0b4383963bba64ff52818de"
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "note": "Keep local OCR and measurements separate from Python's final decision evidence.",
+      "sha256": "e702e26b2ac344961c481407d79ff2c3139e14532fdc7a1cc0596bf6909b12ff"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.12-rc.b5f56c67a3cb",
+      "revision": "1.13",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -877,9 +877,9 @@
         "6.7",
         "8.1"
       ],
-      "note": "Place each overview before its own crops. Permit all comparisons and reject a missing or relocated overview.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "b5f56c67a3cb452a08028e8f3b98f00d0d043d0a0d84b81a2e628416578e1399"
+      "note": "Preserve the checked overview order and coordinates for each labelled crop.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "bd9632ca943bd3db639258d751adf6f6265aa503ebc53655e29be7b99574f0b8"
     },
     "6.5": {
       "name": "Document Context",
@@ -896,14 +896,14 @@
         "6.7",
         "8.3"
       ],
-      "revision": "1.11-rc.ec0077f78c88",
-      "sha256": "ec0077f78c88541731af49b99fed5ea67a4f801c2f9299d2f98b5d94f4e31a3e",
-      "note": "Keep printed project and sheet fields unchanged when the joint image sequence changes.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment."
+      "revision": "1.12",
+      "sha256": "53ba78b7d383989a0c2c815250f9849dae88f4ebbcd49d5aaa894480323743ba",
+      "note": "Expose each printed source call once and preserve its competing context.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.12-rc.4122efb8bedc",
+      "revision": "1.13",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -940,9 +940,9 @@
       "consumers": [
         "8.1"
       ],
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "note": "Validate the transformed envelope before counting, then verify the same request digest immediately before streaming.",
-      "sha256": "4122efb8bedccdb95bfb8a096f608ffab19c1b8a09d2c2398ec350f5c56c3030"
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "note": "Budget the actual observation worklist and bind the final SDK body to the checked request.",
+      "sha256": "f708034ce3e24fda7a3ecea4c51611ff859c138131c031a150798c0621cb7f21"
     },
     "7.1": {
       "name": "Dimension Selection",
@@ -984,7 +984,7 @@
     },
     "7.3": {
       "name": "Dimensional Fingerprint",
-      "revision": "1.8-rc.72775ae2aa2a",
+      "revision": "1.9",
       "components": [
         "agents/dimension_fingerprint.py",
         "use_cases/cycle_facts/references.py#dimension_token",
@@ -1003,9 +1003,9 @@
         "7.8",
         "8.1"
       ],
-      "note": "Cite registered measurements by pair. Reserve witness_ids for additional islands. Verify unchanged values and occurrence ownership.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "72775ae2aa2aa5252891a37bc0c377408ae42b5e17ccf558a535d59dfc53d52b"
+      "note": "Retain Dimensional Fingerprint through the shared adapter and offline profile checks with the 15.4 observation contract.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "201adeaf7bd70286d3d3ce844d495893194606a877f5cca6af6cecd8e5220b50"
     },
     "7.5": {
       "name": "Geometric Similarity",
@@ -1025,7 +1025,7 @@
     },
     "7.6": {
       "name": "Projection Compatibility",
-      "revision": "1.6-rc.0d04f349835c",
+      "revision": "1.7",
       "components": [
         "agents/detection_projections.py",
         "agents/projection_geometry.py",
@@ -1037,13 +1037,13 @@
         "7.10",
         "8.1"
       ],
-      "note": "Preserve the projection records when grouping visual context by sheet. Verify their scoped calls during replay.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "0d04f349835c009bacd7c0669370a127c565474ee7a601c687c4155e5a689a9a"
+      "note": "Retain Projection Compatibility through the shared adapter and offline profile checks with the 15.4 observation contract.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "0b5a6788eb40ad1a0b6d76bd758441c7f75017b80017f31696d21ce184f906df"
     },
     "7.7": {
       "name": "Visual Similarity",
-      "revision": "1.5-rc.da59949fcb08",
+      "revision": "1.6",
       "components": [
         "agents/detection_pixel_outlines.py",
         "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph",
@@ -1053,9 +1053,9 @@
         "7.10",
         "8.1"
       ],
-      "note": "Reuse the existing image evidence in the shared adapter. Check every original byte after request formatting.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "da59949fcb0847a7a86f279386ecff2f889f4fb85826be31d22ea4f3ffb45156"
+      "note": "Retain Visual Similarity through the shared adapter and offline profile checks with the 15.4 observation contract.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "9960c25881dc7a543133ac337edb820cde60f7451b4a0321ac01ddab6e4ce90b"
     },
     "7.8": {
       "name": "Candidate Pairs",
@@ -1077,7 +1077,7 @@
     },
     "7.10": {
       "name": "Candidate Pair Queue",
-      "revision": "1.5-rc.a0a31fb5466a",
+      "revision": "1.6",
       "components": [
         "agents/candidate_queue.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1089,13 +1089,13 @@
         "6.7",
         "8.1"
       ],
-      "note": "Keep the issued worklist and require a crop for both endpoints of every open comparison.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "a0a31fb5466a6b122770e90c24d1f821a13b880f54faac7c26aaa932fd5005b0"
+      "note": "Keep the full comparison ledger. Render only open Q and X tasks, without suggested verdicts.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "e2305696f353fb05ab01a0c7ab568e5c0347e6c514f8cc931e77e3fb71829020"
     },
     "8.1": {
       "name": "Membership Prompt",
-      "revision": "1.4-rc.aa165e7e9ccd",
+      "revision": "1.5",
       "components": [
         "agents/prompts/membership.md",
         "agents/membership_input.py",
@@ -1108,19 +1108,23 @@
         "tests/test_membership_resolution.py",
         "agents/membership_delivery.py",
         "agents/membership_titles.py",
-        "tests/test_membership_delivery.py"
+        "tests/test_membership_delivery.py",
+        "agents/compact_json.py#membership_observation_schema",
+        "agents/detection_ordinary_membership.py#kind_of",
+        "agents/detection_ordinary_membership.py#run_ordinary_membership",
+        "tests/test_membership_observations.py"
       ],
       "consumers": [
         "8.2",
         "8.3"
       ],
-      "note": "Generate the approved English comparison instructions with the actual SOLO and SOURCE worklists after routing. Require an observation before every verdict.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "aa165e7e9ccd8b4c885b999886d1d7a340225914091bd6ec7b62e70c10ca5bfb"
+      "note": "Send the English observation prompt and ordered worklist after routing. No Python scores or proposed links.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "c72ec8c213be0b4ac59847fe81c8f7d36c14f8dba82b7ab343172cbc204507c5"
     },
     "8.2": {
       "name": "Membership JSON Schema",
-      "revision": "1.4-rc.1e158621407a",
+      "revision": "1.5",
       "components": [
         "agents/schemas/membership.json",
         "tests/test_detection15.py",
@@ -1130,18 +1134,22 @@
         "agents/membership_routing.py",
         "tests/test_membership_resolution.py",
         "agents/membership_delivery.py#Delivery",
-        "tests/test_membership_delivery.py"
+        "tests/test_membership_delivery.py",
+        "agents/compact_json.py#membership_observation_schema",
+        "agents/membership_observations/contract.py",
+        "agents/detection_ordinary_membership.py#kind_of",
+        "tests/test_membership_observations.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Use one schema in generation and Python validation. Require first, other and verdict for each open pair and three possible statuses per issued island.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "1e158621407a530d0cab2f7ea13c6f151a5806365dc6ac8dc8dadc307ec0134f"
+      "note": "Require one answer per task, typed facts, explicit direction and scoped issues. Keep the decision grammar internal.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "7554d4a2b719a7fa2111c06fddb5f74978c3799251ae90de827450e147f75244"
     },
     "8.3": {
       "name": "Document Structure & Assembly Set",
-      "revision": "1.4-rc.1a002da635bf",
+      "revision": "1.5",
       "components": [
         "agents/membership_input.py",
         "agents/membership_decisions.py",
@@ -1152,19 +1160,22 @@
         "tests/test_membership_evidence.py",
         "agents/membership_evidence/status.py",
         "agents/membership_evidence/solo.py",
-        "tests/test_membership_resolution.py"
+        "tests/test_membership_resolution.py",
+        "agents/membership_observations/graph.py",
+        "agents/membership_observations/recover.py",
+        "tests/test_membership_observations.py"
       ],
       "consumers": [
         "8.4",
         "8.5"
       ],
-      "note": "Keep the catalog, boundaries, marks and roles intact and bind each decision to the issued order. Check exceptions separately.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "1a002da635bfd771a8e8739c90131b7a783fbb85c156f7d9e7dad498ebc317d8"
+      "note": "Retain independently established document boundaries and original identifiers during graph assembly.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "e01b6b8c84f7bd461fb189fb213766a8945795616bf8431c31637e20fb3419d3"
     },
     "8.4": {
       "name": "Technical View Grouping",
-      "revision": "1.4-rc.70a41e72659e",
+      "revision": "1.5",
       "components": [
         "agents/membership_decisions.py",
         "agents/schemas/detection_registry_schema.py#derive_detection_proof_components",
@@ -1179,18 +1190,22 @@
         "tests/test_membership_evidence.py",
         "agents/membership_routing.py",
         "agents/membership_evidence/solo.py",
-        "tests/test_membership_resolution.py"
+        "tests/test_membership_resolution.py",
+        "agents/membership_observations/graph.py",
+        "agents/membership_observations/joint.py",
+        "agents/membership_observations/corner.py",
+        "tests/test_membership_observations.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Separate a neutral no_direct_link from incompatible. Bind observations to endpoints, registered occurrences and additional witnesses.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "70a41e72659e1a6b973a2ee4ba8062b3e59da8ae85047d576eeeef2836175f7c"
+      "note": "Register spans, compare structural and shape observations and test physical joins without propagating weak edges.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "318efcb2daf416131e9d662bbaf87c448eeb7940fff085dddfe345fcd66c35e6"
     },
     "8.5": {
       "name": "Supporting Evidence Assignment",
-      "revision": "1.4-rc.ff9fa60cd854",
+      "revision": "1.5",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#normalize_detection_v711_presentation_render_decisions",
@@ -1200,19 +1215,28 @@
         "agents/membership_evidence/status.py",
         "agents/membership_evidence/solo.py",
         "agents/membership_evidence/ownership.py",
-        "tests/test_membership_resolution.py"
+        "tests/test_membership_resolution.py",
+        "agents/membership_observations/uses.py",
+        "agents/membership_observations/recover.py",
+        "agents/membership_observations/feature_probe.py",
+        "agents/membership_observations/local_images.py",
+        "agents/membership_observations/observations.py",
+        "agents/membership_observations/native.py",
+        "agents/membership_observations/lettering.py",
+        "agents/membership_observations/regions.py",
+        "tests/test_membership_observations.py"
       ],
       "consumers": [
         "8.6",
         "8.7"
       ],
-      "note": "Accept a Member without a direct assignment only with independent proof of a complete item or of a third projection. Retain explicit exclusions and disputes.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "ff9fa60cd8545a3a559c6241de1664f5b5dff323efb0d544ee40b69fc93aa6e1"
+      "note": "Verify projections, captions, source-local features and the original transmitted crops.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "9a33997f10722a0e8e9e049ec868657a672a663b256d2e916b8e88cd6a858966"
     },
     "8.6": {
       "name": "Shared Source Ownership",
-      "revision": "1.4-rc.0f58b64e896a",
+      "revision": "1.5",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_shared_sources.py#freeze_source_links",
@@ -1223,36 +1247,47 @@
         "tests/test_membership_evidence.py",
         "agents/membership_evidence/ownership.py",
         "agents/membership_evidence/status.py",
-        "tests/test_membership_resolution.py"
+        "tests/test_membership_resolution.py",
+        "agents/membership_observations/__init__.py",
+        "agents/membership_observations/corner.py",
+        "agents/membership_observations/joint.py",
+        "agents/membership_observations/uses.py",
+        "agents/membership_observations/regions.py",
+        "agents/membership_observations/recover.py",
+        "tests/test_membership_observations.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Use directed comparisons for queued assignments, reject duplicate extra owners and keep existing owners during an additional dispute.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "0f58b64e896adf439ebdef3b06dcfaac45eab2a376f3c9545a2af0680a31a346"
+      "note": "Reconcile directed uses in one assembly, including a confirmed region alongside a separate unresolved use.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "72cf9491d723c6c5cd50dd4007a17221f0126a6f7ec1d8ec8197fd81b1b10b4f"
     },
     "8.7": {
       "name": "Annotation Assignment",
-      "revision": "1.4-rc.ecd00776b2db",
+      "revision": "1.5",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_view_text.py#bind_sheet_annotations",
         "agents/membership_evidence/documentary.py",
         "tests/test_membership_evidence.py",
         "agents/membership_evidence/ownership.py",
-        "tests/test_membership_resolution.py"
+        "tests/test_membership_resolution.py",
+        "agents/membership_observations/__init__.py",
+        "agents/membership_observations/uses.py",
+        "agents/membership_observations/observations.py",
+        "tests/test_membership_observations.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Issue a mandatory source row for each open annotation and external note. Validate administrative scope, pending status and additional owners.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "ecd00776b2dbf863d8aac689b95c4dbf38f762e81aebb9f3e6f94593f46273c7"
+      "note": "Include independent annotation tasks. Require explicit scope or an established technical owner.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "9928a92b566c6b8e90478513d3df92f8383a288db913368014267ea2f0e83267"
     },
     "8.8": {
       "name": "Membership Output",
-      "revision": "1.4-rc.ed8326704ab9",
+      "revision": "1.5",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1266,12 +1301,17 @@
         "agents/membership_evidence/ownership.py",
         "tests/test_membership_resolution.py",
         "agents/membership_delivery.py#Delivery",
-        "tests/test_membership_delivery.py"
+        "tests/test_membership_delivery.py",
+        "agents/membership_observations/__init__.py",
+        "agents/membership_observations/contract.py",
+        "agents/schemas/membership_decisions.json",
+        "agents/membership_input.py#decision_validator",
+        "tests/test_membership_observations.py"
       ],
       "consumers": [],
-      "note": "Reject stale formats and unaccounted tasks. Preserve the single-view evidence, first disputed ownership and separate additional disputes in the audit.",
-      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
-      "sha256": "ed8326704ab916656b0d8a03752ab1885af79430f3ad6b3ba4251163f1e88095"
+      "note": "Reject missing observations and invalid references. Keep the reply, assembly evidence and coverage in the archive.",
+      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
+      "sha256": "494ee40978043de714199d8e458882370773ed42130e7e41787f5135d68708a8"
     }
   },
   "removed": {}

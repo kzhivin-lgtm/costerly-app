@@ -2,63 +2,29 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "pair_decisions": {
+    "answers": {
       "type": "array",
-      "description": "Every OPEN comparison in queue order, including a finding for a refusal.",
+      "description": "All open comparisons, source and potential single-view tasks once each.",
       "items": {
         "type": "object",
         "additionalProperties": false,
+        "description": "One answer per issued task in its original order.",
         "properties": {
-          "pair_id": {
+          "task_id": {
             "type": "string",
-            "description": "The issued OPEN Q or X key."
+            "description": "Exact ID of the issued comparison, island or annotation."
           },
-          "first": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "observation": {
-                "type": "string",
-                "description": "One short, concrete, checkable sentence comparing both views. The pair ID cites its endpoints and registered measurements."
-              },
-              "criterion": {
-                "type": "string",
-                "description": "Material evidence family.",
-                "enum": [
-                  "Documentary Relations",
-                  "Dimensional Compatibility",
-                  "Geometric & Visual Compatibility",
-                  "Structural Continuity"
-                ]
-              },
-              "witness_ids": {
-                "type": "array",
-                "description": "Only additional witness island IDs. Empty if both endpoints suffice.",
-                "items": {
-                  "type": "string"
-                }
-              }
-            },
-            "required": [
-              "observation",
-              "criterion",
-              "witness_ids"
-            ]
-          },
-          "other": {
+          "facts": {
             "type": "array",
-            "description": "Additional independent observations if used, otherwise empty.",
+            "description": "Every comparison needs an observation. For single views cover completeness and alternatives separately. An empty list is allowed only for a source fully covered by cited comparisons.",
             "items": {
               "type": "object",
               "additionalProperties": false,
+              "description": "One independent fact. Preserve the original source region or printed mark when it determines scope.",
               "properties": {
-                "observation": {
-                  "type": "string",
-                  "description": "One short, concrete, checkable sentence comparing both views. The pair ID cites its endpoints and registered measurements."
-                },
                 "criterion": {
                   "type": "string",
-                  "description": "Material evidence family.",
+                  "description": "The observable evidence family.",
                   "enum": [
                     "Documentary Relations",
                     "Dimensional Compatibility",
@@ -66,257 +32,97 @@
                     "Structural Continuity"
                   ]
                 },
-                "witness_ids": {
+                "kind": {
+                  "type": "string",
+                  "description": "Classify the observation. A difference may be compatible across views. Reserve contradiction for opposing physical evidence.",
+                  "enum": [
+                    "correspondence",
+                    "difference",
+                    "contradiction",
+                    "scope",
+                    "completeness",
+                    "alternative"
+                  ]
+                },
+                "observation": {
+                  "type": "string",
+                  "description": "One concrete sentence. Identify the feature and where it appears, or the exact wording and scope. Preserve printed marks and units."
+                },
+                "refs": {
                   "type": "array",
-                  "description": "Only additional witness island IDs. Empty if both endpoints suffice.",
+                  "description": "Additional issued witness IDs or island-scoped measurement occurrence IDs. The pair ID already cites its endpoints.",
                   "items": {
                     "type": "string"
                   }
+                },
+                "source_id": {
+                  "type": "string",
+                  "description": "Only for a directed use. Supply both IDs. Identify the supporting island or note even when it comes second."
+                },
+                "target_id": {
+                  "type": "string",
+                  "description": "Only for a directed use. Give the existing target view ID. Omit both direction fields for a fact with no target view."
                 }
               },
-              "required": [
-                "observation",
-                "criterion",
-                "witness_ids"
-              ]
+              "required": ["criterion", "kind", "observation", "refs"]
             }
           },
-          "verdict": {
-            "type": "string",
-            "description": "Choose after inspecting both endpoints. Only a proposed VERIFY proof can be confirmed.",
-            "enum": [
-              "confirm",
-              "same_item",
-              "same_item_combined",
-              "same_item_group",
-              "a_supports_b",
-              "b_supports_a",
-              "incompatible",
-              "no_direct_link"
-            ]
-          }
-        },
-        "required": [
-          "pair_id",
-          "first",
-          "other",
-          "verdict"
-        ]
-      }
-    },
-    "solo": {
-      "type": "array",
-      "description": "One decision for every SOLO, including already assigned ones.",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "group_id": {
-            "type": "string",
-            "description": "Exact island ID from the indicated list."
-          },
-          "finding": {
-            "type": "string",
-            "description": "What does this island depict and how does that establish the decision? For a dispute include a specific question."
-          },
-          "alternatives": {
-            "type": "string",
-            "description": "For a single-view product, separately exclude alternative owners. For a review, give the competing interpretations. Otherwise empty."
-          },
-          "extra_owners": {
+          "pair_refs": {
             "type": "array",
-            "description": "Additional owners outside existing directed comparisons only. Use [] when settled by a link, a single-view item or no owner.",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "anchor": {
-                  "type": "string",
-                  "description": "Established owner view ID. Empty only for a marked item solely shown here."
-                },
-                "mark": {
-                  "type": "string",
-                  "description": "Exact printed mark when no anchor exists. Otherwise empty."
-                },
-                "witness": {
-                  "type": "string",
-                  "description": "Specific feature, region or wording identifying this owner."
-                }
-              },
-              "required": [
-                "anchor",
-                "mark",
-                "witness"
-              ]
-            }
-          },
-          "status": {
-            "type": "string",
-            "description": "After considering all pairs.",
-            "enum": [
-              "Member",
-              "Unrelated",
-              "Need Review"
-            ]
-          }
-        },
-        "required": [
-          "group_id",
-          "finding",
-          "alternatives",
-          "extra_owners",
-          "status"
-        ]
-      }
-    },
-    "sources": {
-      "type": "array",
-      "description": "Mandatory ledger for every SOURCE in the worklist, including unused sources.",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "group_id": {
-            "type": "string",
-            "description": "Exact island ID from the indicated list."
-          },
-          "finding": {
-            "type": "string",
-            "description": "What does this island depict and how does that establish the decision? For a dispute include a specific question."
-          },
-          "alternatives": {
-            "type": "string",
-            "description": "For a single-view product, separately exclude alternative owners. For a review, give the competing interpretations. Otherwise empty."
-          },
-          "extra_owners": {
-            "type": "array",
-            "description": "Additional owners outside existing directed comparisons only. Use [] when settled by a link, a single-view item or no owner.",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "anchor": {
-                  "type": "string",
-                  "description": "Established owner view ID. Empty only for a marked item solely shown here."
-                },
-                "mark": {
-                  "type": "string",
-                  "description": "Exact printed mark when no anchor exists. Otherwise empty."
-                },
-                "witness": {
-                  "type": "string",
-                  "description": "Specific feature, region or wording identifying this owner."
-                }
-              },
-              "required": [
-                "anchor",
-                "mark",
-                "witness"
-              ]
-            }
-          },
-          "status": {
-            "type": "string",
-            "description": "After considering all pairs.",
-            "enum": [
-              "Member",
-              "Unrelated",
-              "Need Review"
-            ]
-          }
-        },
-        "required": [
-          "group_id",
-          "finding",
-          "alternatives",
-          "extra_owners",
-          "status"
-        ]
-      }
-    },
-    "role_exceptions": {
-      "type": "array",
-      "description": "Exceptions annotate existing decisions. They do not replace island status or change original data.",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "group_id": {
-            "type": "string",
-            "description": "Island retaining its original metadata."
-          },
-          "proposed_role": {
-            "type": "string",
-            "enum": [
-              "Product View",
-              "Supporting Evidence",
-              "Document Context"
-            ]
-          },
-          "source_ids": {
-            "type": "array",
-            "description": "Issued references supporting the exception.",
+            "description": "Previously stated pair evidence for this source or single-view task. Empty for comparisons. Never duplicate a use.",
             "items": {
               "type": "string"
             }
-          },
-          "reason": {
-            "type": "string",
-            "description": "Conflicting observation and effect on eligibility or comparisons."
           }
         },
-        "required": [
-          "group_id",
-          "proposed_role",
-          "source_ids",
-          "reason"
-        ]
+        "required": ["task_id", "facts", "pair_refs"]
       }
     },
-    "extra_questions": {
+    "issues": {
       "type": "array",
-      "description": "Only additional disputes on established items. Never repeat Need Review. Otherwise empty.",
+      "description": "Only actual exceptions. Use an empty list when none apply.",
       "items": {
         "type": "object",
         "additionalProperties": false,
+        "description": "Report the issue once. It cannot replace an answer.",
         "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Specific obstacle or material conflict.",
+            "enum": [
+              "type_conflict",
+              "role_conflict",
+              "ambiguity",
+              "missing_comparison",
+              "input_gap"
+            ]
+          },
           "affected_ids": {
             "type": "array",
-            "description": "Affected established anchors or islands.",
+            "description": "Issued IDs directly affected, including the task where the problem was observed.",
             "items": {
               "type": "string"
             }
           },
-          "source_ids": {
-            "type": "array",
-            "description": "Island evidence for this additional dispute.",
-            "items": {
-              "type": "string"
-            }
-          },
-          "question": {
+          "evidence": {
             "type": "string",
-            "description": "One material quantity or extra-owner question with its evidence."
+            "description": "Identify the conflicting cues or the exact missing or unreadable input."
           },
           "alternatives": {
+            "type": "array",
+            "description": "For ambiguity, give the distinct supported interpretations. Otherwise use an empty list.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "consequence": {
             "type": "string",
-            "description": "Concrete competing interpretations."
+            "description": "Specify what changes or which check could not be completed."
           }
         },
-        "required": [
-          "affected_ids",
-          "source_ids",
-          "question",
-          "alternatives"
-        ]
+        "required": ["kind", "affected_ids", "evidence", "alternatives", "consequence"]
       }
     }
   },
-  "required": [
-    "pair_decisions",
-    "solo",
-    "sources",
-    "role_exceptions",
-    "extra_questions"
-  ]
+  "required": ["answers", "issues"]
 }

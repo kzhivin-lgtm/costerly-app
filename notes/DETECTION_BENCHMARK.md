@@ -1,5 +1,150 @@
 # Detection Agent benchmark
 
+## Detection 15.4 | Observation contract and Python assembly
+
+[verified offline, retest live] Compare against 15.3 staging (03e02b6)
+and the four observation and ownership trials. Keep the single-request
+model interface, Python graph and single directed use per owner. Across
+22 intercepted SDK requests the original inventory, selected crops,
+overviews, measurements, open endpoints and order match their controls.
+1,410 total pairs, 1,145 open. The legacy synthetic and experiment
+controls passed in groups of 40, 39, 33 and 41. These are distinct
+from the new application tests.
+
+Floor 06 e4553e1c uses 90 open comparisons, 11 SOLO and 36 SOURCE
+tasks, 86 crops and 13 overviews. Six printed calls appear once each.
+The stored 15.3 answers were projected to the observation schema without
+repairing missing answers. The integrated assembly reproduces 116/116
+pairs, 28/28 known compatible and 0/24 known incompatible joined, the
+two sheet 7 links, the N33 corner and schedule, N27 instruction and
+four additional source uses. 64 pairs have no independent grade.
+The front counter remains a specific question alongside a retained rear
+shelf use. Status coverage remains 85/89 and 88/89. Both fail 8.8.
+Retest fresh responses, timing and repeatability before accepting.
+See benchmarks/detection/membership-8/schema-8.2/integration-15.4/.
+
+## Membership 8.2 | Ownership experiment 4 on e4553e1c
+
+[verified offline, partial, retest] Four of five expected uses on both
+archived replies. Three complete sources and one confirmed region of
+3.3. Its front counter remains an additional review question. No false
+new uses or technical merges observed. Pair coverage stayed at 116/116,
+28/28 compatible linked and 0/24 incompatible linked. Status counts
+rose from 81 to 85 and 84 to 88 of 89. Both 8.8 attempts still fail.
+All 41 checks passed. No live call, runtime change or deployment. See
+benchmarks/detection/membership-8/schema-8.2/observations-8.2/ownership-4/report.md.
+
+## Membership 8.2 | Ownership experiment 3 on e4553e1c
+
+[verified offline, partial, retest] The corner probe linked Q054 and
+settled three pending views including their plan. Five directed uses
+matched the provisional drawing review in each archived reply. N33
+received three renders and one schedule. N27 owns the local instruction
+that cites N33 as a design example. No duplicates or observed wrong
+new uses. Pair coverage stayed at 116/116 with 28/28 compatible and
+0/24 incompatible linked. Both 8.8 gates still fail, 81/89 and
+84/89 settled with zero pending. All 33 controls passed. Two seeds
+yielded identical results. Single-document Python evidence only.
+No live call or deployment. See
+benchmarks/detection/membership-8/schema-8.2/observations-8.2/ownership-3/report.md.
+
+## Membership 8.2 | Ownership experiment 2 on e4553e1c
+
+[verified offline, partial, retest] The saved replies with and without
+pair hints recovered 4 and 5 new owner uses respectively. The second
+also recovered three document dispositions. No wrong new use was
+observed across seven distinct uses in a provisional single-document
+review. Technical edges were unchanged, 116/116 pairs accounted for,
+28/28 compatible and 0/24 incompatible linked. 8.8 still failed at
+73 settled, 3 pending and 13 missing versus 76, 3 and 10. Five gaps
+in each depend on the disputed N33 scope. All 39 controls passed.
+New provider calls and deployments were zero. See
+benchmarks/detection/membership-8/schema-8.2/observations-8.2/ownership-2/report.md.
+
+## Membership 8.2 observation schema | first offline replay of e4553e1c
+
+[verified, partial, retest] Both saved replies on the same Floor 06
+case were converted without taking verdicts or island statuses as proof.
+Both provisional graphs reached 28/28 compatible (27 direct), 0/24
+incompatible and 116/116 pairs. Q043 and Q050 were direct. The same
+technical graph survived masking pair text. Of 64 ungraded comparisons,
+22 and 28 were linked. Assigned sources rose from 10 to 12 of 36 across
+the two versions, with 11 and 14 distinct uses. The three actual review
+cases were unchanged. Neither passed 8.8. Settled counts were 69 and 68
+of 89 with 17 and 18 missing source dispositions. Both also failed strict
+task checks. All 40 synthetic checks passed. No provider call or release.
+See benchmarks/detection/membership-8/schema-8.2/observations-8.2/report.md.
+
+## Detection 15.3 · e4553e1c · Membership without pair scores and dimensional hints
+
+[verified, partial, retest] One new approved low-effort Haiku call on
+the reconstructed Floor 06 case at c244194. The HTTP envelope retained
+all 99 images, OCR, Fingerprint, system prompt, schema and 90 issued
+tasks. Removed numeric comparisons across all 90 rows and dimensional
+projection summaries. No retries, deployment or product changes.
+All four criteria appeared. Q043 and Q050 connected directly. The
+provisional graph rose from 23/28 to 25/28 compatible, still 0/24
+incompatible. Seven other new direct relations are ungraded. No
+cross-sheet positives. The resolver and ordinary adapter both failed
+8.8 at 114/116 comparisons, 59/89 statuses and zero pending. Nineteen
+previously Unrelated sources lost a disposition and two previously
+missing end views gained one. Source decisions remain inconsistent
+with pair decisions. See benchmarks/detection/membership-8/schema-8.2/
+validation-8.2/integration-15.3/observations-e4553e1c/contract-low/
+no-pair-hints/report.md.
+
+## Detection 15.3 · e4553e1c · end-to-end Membership diagnosis
+
+[verified offline] The archived low-effort request and reply at
+c244194 match their receipts. All 90 OPEN rows have both endpoint
+crops and a first observation. The reply passes its own JSON Schema.
+The adapter and resolver agree on 116 answered pairs, 76 of 89
+statuses, zero pending, zero additional accepted links and no Registry.
+
+The presence of matched values or registered intervals predicts
+90/90 first criteria, 89/90 in earlier B with the same task rows.
+Neither reply proposes a link on any of 64 pairs without registered
+intervals, including all 28 render or photograph comparisons.
+The latest reply gives zero second observations for eight combined
+verdicts. It marks every section, render and photograph Unrelated.
+This is an association on one case. Effort, order and volume are
+not isolated. There is no basis for declaring 64 missing links.
+
+Six scoped documentary pointers remain outside the owner worklist
+as explicit directed facts. A matching PDF label becomes sheet_number
+without heading verification on 13 stamps. Reconciliation runs zero
+times because of prior errors. Changing only Q043 and Q050 verdicts to
+same_item_group in memory attaches both without changing observations.
+This identifies the decision boundary. All isolation cases still fail
+8.8. No paid call, integration, acceptance or deployment. See
+benchmarks/detection/membership-8/schema-8.2/validation-8.2/
+integration-15.3/observations-e4553e1c/contract-low/diagnosis/report.md.
+
+## Detection 15.3 · e4553e1c · offline facts and Python decisions
+
+[verified offline] The owner requested a decision replay on the last
+unchanged Haiku reply. At c244194 the raw answer reproduced 76/89.
+No new call, integration or deployment. Preserve the 8.8 failure.
+
+Of 14 positive proposals, five survived with two directions corrected.
+Two were redundant, four crossed partitions and three lacked identity
+proof. Q043 and Q050 attached through independent registered spans
+and a single aligned existing group. Q029 gained an established owner.
+All 26 prior decisions survived. The same eight additions resulted
+with the model comparison text masked. The physical key moved from
+23/28 to 28/28 compatible and stayed at 0/24 incompatible in the
+provisional graph. Three new direct relations remain ungraded.
+
+The gate counted 116 comparisons throughout. Python pair decisions
+with the original island rows settled 83/89. Python pair and SOLO
+decisions with original SOURCE rows settled 85/89 with two pending,
+two invalid owners and one extra ID. With all provider decisions
+removed, conservative Python evidence settled 69/89, with three
+pending and 17 SOURCE gaps. Never equate a missing owner with
+Unrelated. The replay and negative controls are in benchmarks/detection/
+membership-8/schema-8.2/validation-8.2/integration-15.3/
+observations-e4553e1c/contract-low/facts/report.md.
+
 ## Detection 15.3 · e4553e1c · integrated observation contract
 
 [verified] Delivery passed. Live Membership failed 8.8. Keep the request

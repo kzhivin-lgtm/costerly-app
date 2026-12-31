@@ -47,6 +47,10 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         "candidate_geometry.py",
         "membership.md",
         "membership.json",
+        "membership_decisions.json",
+        "membership_observations/contract.py",
+        "membership_observations/regions.py",
+        "membership_observations/graph.py",
         "membership_input.py",
         "membership_decisions.py",
         "membership_routing.py",
@@ -69,7 +73,7 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
     for name in ("select_working_evidence", "_drawing_core", "refine", "trace_edges", "layout_gaps", "improved_sheet", "prepare_dimensions", "resolve_unit", "bind_labels",
                  "document_weights", "refresh_stamp_pages", "_primary_page_inventory", "parse_bytes",
                  "comparison_sets", "_resolve_competitors", "projection_markers", "enclosures",
-                 "resolve_overlap", "nominations", "projection_links", "CandidatePairQueue", "cross_lines"):
+                 "resolve_overlap", "nominations", "projection_links", "CandidatePairQueue", "cross_lines", "_directed", "_references", "tasks_from"):
         assert list(gate.missing_links(lambda spec, name=name: gate.component(spec).replace(name, "unwired")))
     edited = deepcopy(baseline)
     del edited["blocks"]["2.3"]
@@ -118,6 +122,7 @@ def test_detection_13_offline():
             "tests/test_membership_evidence.py",
             "tests/test_membership_resolution.py",
             "tests/test_membership_delivery.py",
+            "tests/test_membership_observations.py",
             "tests/test_detection_1011_contract.py::test_registry_write_uses_one_identity_and_never_echoes_evidence",
             "tests/test_detection_registry_evidence.py::test_processing_persists_visual_registry_validation_audit_before_reraising",
             "tests/test_detection_v5_graph.py",
@@ -179,7 +184,7 @@ def test_detection_13_offline():
             "tests/test_detection_11_7.py",
             "tests/test_detection_11_9.py",
         ],
-        env={**os.environ, "COSTERLY_DETECTION_VERSION": "15.3"},
+        env={**os.environ, "COSTERLY_DETECTION_VERSION": "15.4"},
         check=True,
         cwd=Path(__file__).resolve().parents[1],
         timeout=120,

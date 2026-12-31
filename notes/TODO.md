@@ -4625,13 +4625,93 @@ remained unconnected. Four proposed cross-partition joins were blocked.
 Keep delivery and rejection checks. No acceptance or deployment.
 See the integrated contract entry in DETECTION_BENCHMARK.md.
 
-[proposal, P1] Evaluate the provider's evidence separately from its
-verdict on the saved response. Check which of the 14 positive proposals
-can satisfy the existing direction, partition, independent-proof and
-owner constraints before changing the model task. Require consistent
-dispositions for every issued island, preserve Python groups and
-directed uses, and verify Registry handoff before acceptance.
-No further paid calls, contract changes or release authorized.
+[verified offline, P1 active] Owner requested a facts-only replay of
+the last Haiku answer. The experiment kept five of 14 proposals with
+two directions corrected and added Q029, Q043 and Q050. The same
+eight pair decisions were available from Python evidence alone.
+The graph connected 28/28 compatible and 0/24 incompatible controls
+on this case. 64 comparisons remain ungraded. No 8.8 acceptance.
+The original SOURCE ledger left two bad anchors and one extra ID.
+Independent conservative selection left 17 SOURCE findings without
+a proven owner or exclusion. See the facts replay benchmark.
+
+[verified offline, diagnosis complete, P1 acceptance still active]
+Owner paused tuning for an end-to-end review. Across two archived
+responses to the same 90 pair rows, no positive verdict occurred on
+the 64 rows without registered intervals. On the latest reply eight
+combined verdicts lacked a second criterion. Two valid group attachments
+on sheet 7 failed despite the observed registered spans. Six directed
+source references were retained locally without explicit transmission
+as directed uses. Earlier errors prevented final scope reconciliation.
+See the end-to-end Membership diagnosis in DETECTION_BENCHMARK.md.
+
+[pending, P1, proposal] Preserve title field provenance. Distinguish
+PDF labels and drawing names from proven sheet numbers. Verify the
+13 structured fields against the printed headings and other formats.
+Keep original OCR and never infer product identity from a label alone.
+
+[verified, P1 retest] Owner requested the Floor 06 no-hints experiment.
+One new low-effort reply recovered both sheet 7 controls and used all
+four criteria. The known negative connections stayed at zero. 8.8
+regressed from 76 to 59 statuses as more SOURCE entries claimed
+membership without a usable owner. See the no-hints benchmark.
+Retest on other documents before attributing the change to any one
+field or adopting the input change. No release or new paid call.
+
+[active, P1, Membership 8.2 JSON Schema] The owner approved the block 8
+architecture, 8.1 input and worklist, five observation tasks and the
+English prompt for integration in
+benchmarks/detection/membership-8/input-8.1/membership-prompt-8.2.md.
+The owner approved the fixed answers and issues format for experiment.
+The offline schema and first report are in
+benchmarks/detection/membership-8/schema-8.2/observations-8.2/.
+The former provider decision schema is now private to Python.
+Use one primary request organized by sheet and source, one explicit
+result for each open Q/X and observation types appropriate to the
+participants. Python assembles items, ownership and final statuses.
+The first offline replay recovered the 28 graded compatible links in
+both provisional graphs. Neither archived reply passed the worklist
+or 8.8. Ownership experiment 2 reviewed 20 distinct missing sources
+on the drawings. See observations-8.2/ownership-2/report.md. The
+diagnostic recovered 4 of 17 and 8 of 18 dispositions, including
+three document context cases in the second reply. Both still fail.
+Ownership experiment 3 supports one N33 corner with two runs on Floor 06.
+In both offline replays four uses went to N33, including the schedule
+once, and the local instruction went to N27. See
+observations-8.2/ownership-3/report.md. Pending owner acceptance and
+independent testing. 8.8 still fails with eight and five gaps.
+Ownership experiment 4 recovered 3.6, 3.13, 4.2 and the rear region of
+3.3. The foreground use with 3.10 remains a specific review question
+without losing 3.12. Four of five uses verified on one drawing.
+See observations-8.2/ownership-4/report.md. 8.8 fails at 85 and 88
+of 89. Retest the other gaps with hints (3.2, 3.7, 5.3 and 13.8).
+Next proposal, test 11.2 paired section proof before issuing tasks.
+An omitted issued task stays a processing gap. Review requires a
+grounded ambiguity and an explicit consequence, with no target count.
+Retest measured 7.6 triples and paired cut markers across documents.
+The visual probe and English text checks are exploratory. Test the
+remaining region, technical detail and multi-owner findings using
+the approved observation format. Check the 11 missing alternative
+assessments and extra or missing task IDs without manufacturing answers.
+Provider acceptance, actual output budget and quality are unverified.
+Give each source-to-owner use one authoritative
+representation. Reconcile directed pairs with SOURCE status and prevent
+a photo from becoming a technical identity. Check the frozen-group
+rule across documents.
+Preserve directed evidence, including the six out-of-queue pointers,
+and test owner views against a concrete region, feature or reference.
+Separate document observations from graph proof strength and final statuses.
+Retain existing coverage checks and verify Registry handoff only after
+8.8 passes.
+
+[active, P1, 15.4 isolated staging retest] Owner approved integration
+and staging verification. The observation contract now reaches routing,
+SDK preparation, Python graph and scope validation in the application.
+Both archived replies reproduce the measured partial results and fail
+closed. Check a fresh Floor 06 and a TV Unit for the exact worklist,
+both sheet 7 connections, N33 and N27 scope, region evidence, 8.8,
+the archived receipt and File Review. Do not certify live model quality
+from a replay or an injected complete response. No production approval.
 
 [15.3 pre-release history]
 Plan from 15.2 (7340840). Keep the four criteria, existing routing and

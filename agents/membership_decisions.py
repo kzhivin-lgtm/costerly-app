@@ -226,9 +226,9 @@ def _question(row):
 
 def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=None, routing=None):
     """A missing answer is a coverage gap. Never manufacture a negative or a singleton."""
-    from agents.membership_input import response_validator, work_order
+    from agents.membership_input import decision_validator, work_order
 
-    violation = next(response_validator().iter_errors(payload), None)
+    violation = next(decision_validator().iter_errors(payload), None)
     if violation:
         raise MembershipCoverageError(
             f"Membership schema mismatch at {violation.json_path}: {violation.validator}"

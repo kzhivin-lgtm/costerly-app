@@ -462,7 +462,7 @@ def create_claude_message_streamed(
             )
             grammar_error = _grammar_too_large(exc.message)
             if (grammar_error and membership_stage in {"primary", "focused"}
-                    and "pair_decisions" not in schema.get("properties", {})):
+                    and not compact_json.membership_observation_schema(schema)):
                 model_calls.rejected(exc, "fallback")
                 fallback_response, fallback_usage = retry_membership_with_smaller_grammar(
                     client, rejection, kwargs, max_stream_seconds=max_stream_seconds,
@@ -4456,7 +4456,7 @@ def run_anthropic_detection_visual_registry_agent(
             rows=page_readings, notes=sheet_annotations, shown=shown_fact_ids, context=document_context,
             marks=item_marks, adjacent=adjacent, inventory=dimension_inventory_audit, ledger=dimensions.ledger,
             graph=dimension_graph_audit,
-            projections=comparisons, queue=candidate_queue, remote=remote_scores,
+            projections=comparisons, queue=candidate_queue,
             references=review_same_page_queue_audit["evidence_references"], provisional=provisional,
         )
         review_prompt_with_membership_contract = membership_input.render_prompt(
@@ -4594,9 +4594,9 @@ def run_anthropic_detection_visual_registry_agent(
     )
     review_initial_max_tokens = select_detection_v645_membership_output_max_tokens(len(membership_crops))
     if joint_membership:
-        # Include per-pair evidence and the island ledger in the reserve. Never re-send the document on truncation.
+        # Reserve independent observations per open task. No second call on truncation.
         review_initial_max_tokens = min(MAX_RESPONSE_TOKENS, max(
-            review_initial_max_tokens, 2048 + 96 * len(issued_pairs) + 48 * (len(zone_sources) + len(sheet_annotations))
+            review_initial_max_tokens, 2048 + 160 * input_audit["open_pairs"] + 128 * (input_audit["open_islands"] + len(input_audit["independent_notes"]))
         ))
     _notify_detection_stage(
         stage_callback,
@@ -4747,6 +4747,8 @@ def run_anthropic_detection_visual_registry_agent(
                 # A truncated reply still has a verified input. Retain the same receipt without raw images.
                 failure_usage["raw_usage"]["v6_41_review_context_transport"] = {**transport, **review_plan}
                 failure_usage["raw_usage"]["membership_input"] = {**input_audit, "pairs": issued_pairs}
+                failure_usage["raw_usage"]["membership_evidence"] = membership_evidence.receipt(provisional,issued_pairs)
+                failure_usage["raw_usage"]["membership_partial_response"] = review_raw_text
             failure_usage["status"] = "failed"
             failure_usage["error_message"] = str(exc)
             raise DetectionVisualRegistryValidationError(
@@ -4780,18 +4782,22 @@ def run_anthropic_detection_visual_registry_agent(
     ]
     membership = None
     if joint_membership:
-        from agents.membership_decisions import resolve
-        joint_answer = review_raw_payload
+        from agents.membership_observations import assemble
+        observations_reply = review_raw_payload
+        assembly_audit = {}
         try:
             if review_response.stop_reason != "end_turn":
                 raise ValueError("Incomplete Membership answer")
-            membership = resolve(
-                joint_answer, pairs=issued_pairs, catalog=zone_sources,
-                notes=sheet_annotations, inventory=dimension_inventory_audit, marks=item_marks,
-                provisional=provisional, routing=membership_route,
+            membership = assemble(
+                observations_reply,
+                ctx=dict(pairs=issued_pairs, catalog=zone_sources, notes=sheet_annotations, inventory=dimension_inventory_audit,
+                         marks=item_marks, provisional=provisional, routing=membership_route),
+                crops={v["group_id"]:v["bytes"] for v in review_crops},
+                content=file_bytes, frames=review_coordinate_frames, diagnostics=assembly_audit,
             )
-        except (ValueError, TypeError, AttributeError, KeyError) as error:
+        except (ValueError, TypeError, AttributeError, KeyError, IndexError, RuntimeError, ArithmeticError) as error:
             review_diagnostics["membership_contract_error"] = type(error).__name__
+            review_diagnostics["membership_failure_detail"] = str(error)[:600]
             review_raw_payload = None
         else:
             review_raw_payload = dict(object_hypotheses=[], presentation_render_decisions=membership.render_decisions,
@@ -4872,6 +4878,13 @@ def run_anthropic_detection_visual_registry_agent(
             finished_at=review_diagnostics["request_finished_at"],
             request_diagnostics=failure_diagnostics,
         )
+        if joint_membership:
+            failure_usage["raw_usage"].update(
+                membership_input={**input_audit, "pairs": issued_pairs},
+                membership_evidence=membership_evidence.receipt(provisional,issued_pairs),
+                membership_observations=observations_reply, membership_assembly=assembly_audit,
+                v6_41_review_context_transport={**transport, **review_plan},
+            )
         failure_usage["status"] = "failed"
         failure_usage["error_message"] = failure_diagnostics["validation_error"]
         raise DetectionVisualRegistryValidationError(
@@ -4981,7 +4994,9 @@ def run_anthropic_detection_visual_registry_agent(
     if membership:
         diagnostics["membership_input"] = {**input_audit, "pairs": issued_pairs}
         diagnostics["membership_evidence"] = membership_evidence.receipt(provisional, issued_pairs)
-        diagnostics["membership_decisions"] = joint_answer
+        diagnostics["membership_decisions"] = assembly_audit.pop("decisions")
+        diagnostics["membership_observations"] = observations_reply
+        diagnostics["membership_assembly"] = assembly_audit
         diagnostics["membership_coverage"] = membership.coverage
     discarded_non_object_groups: list[dict[str, Any]] = []
     discarded_empty_evidence_groups: list[dict[str, Any]] = []

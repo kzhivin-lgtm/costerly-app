@@ -329,7 +329,7 @@ def test_malformed_delivery_stops_before_count_or_generation(joint_request, defe
     elif defect == "prompt":
         request["system"][0]["text"] += " Only use fixed pairs."
     elif defect == "schema":
-        request["output_config"]["format"]["schema"]["properties"]["pair_decisions"]["items"][
+        request["output_config"]["format"]["schema"]["properties"]["answers"]["items"][
             "description"
         ] = "Skip."
     elif defect == "extra message":
@@ -350,15 +350,17 @@ def test_issued_prompt_and_schema_share_the_exact_tasks_and_vocabulary(joint_req
     assert (
         list(schema["properties"])
         == schema["required"]
-        == ["pair_decisions", "solo", "sources", "role_exceptions", "extra_questions"]
+        == ["answers","issues"]
     )
-    props = schema["properties"]
-    pair = props["pair_decisions"]["items"]
-    assert list(pair["properties"]) == pair["required"] == ["pair_id", "first", "other", "verdict"]
-    assert pair["properties"]["first"] == pair["properties"]["other"]["items"]
-    assert props["solo"]["items"] == props["sources"]["items"]
-    assert props["solo"]["items"]["properties"]["status"]["enum"] == ["Member", "Unrelated", "Need Review"]
-    assert all(v in prompt for v in pair["properties"]["verdict"]["enum"])
+    props=schema["properties"]
+    task=props["answers"]["items"]
+    assert list(task["properties"])==task["required"]==["task_id","facts","pair_refs"]
+    fact=task["properties"]["facts"]["items"]
+    assert set(fact["required"])=={"criterion","kind","observation","refs"}
+    assert all(v in prompt for v in fact["properties"]["criterion"]["enum"])
+    assert {"source_id","target_id"}<=fact["properties"].keys()
+    assert "pair_decisions" not in json.dumps(request)
+    assert "verdict" not in json.dumps(schema)
     for retired in [
         "insufficient_evidence",
         "island_actions",

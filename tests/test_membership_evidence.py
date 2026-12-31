@@ -97,7 +97,7 @@ def test_localized_documentary_signal_reaches_wire_and_receipt_once():
     assert fields["Q001"]["document"] and fields["Q001"]["provisional"]
     audit = json.loads(json.dumps(receipt(data, pairs)))
     assert audit["by_pair"]["Q001"]["documentary"][0]["refs"]
-    body = "\n".join(pair_lines(q, {("a", "b"): dict(group_id_a="a")}, pairs, fields))
+    body = "\n".join(pair_lines(pairs, catalog, fields))
     assert body.count('"Q001"') == 1 and "SF1" not in body and "Elevation C" not in body
     with pytest.raises(ValueError):
         observations(data, {})

@@ -1,6 +1,6 @@
 """Run Membership from the verified inventory of a single RFQ."""
 from observability import model_calls
-from agents.compact_json import island_classification_schema
+from agents.compact_json import island_classification_schema, membership_observation_schema
 from agents.detection_version import DETECTION_1117
 from agents.detection_local_context import local_lines
 from agents.schemas.detection_registry_schema import requires_technical_attachment
@@ -112,7 +112,7 @@ def kind_of(request):
     if island_classification_schema(schema):
         return "island_classification"
     props = schema.get("properties", {})
-    if "object_hypotheses" in props or "pair_decisions" in props:
+    if "object_hypotheses" in props or membership_observation_schema(schema):
         return "membership"
     if "decisions" in props and "independent visual conflict resolver" in str(request.get("system")):
         return "role"
@@ -794,7 +794,7 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
         model_calls.bind(stage="island_verification" if "checks" in fields else stage)
         # The registry now plans the final primary request before this delivery.
         response, diagnostics = adapter.create_claude_message_streamed(client, **request)
-        if "pair_decisions" in fields:
+        if membership_observation_schema({"properties": fields}):
             # The joint contract owns the complete queue, attachments and annotations.
             # Do not replay it through the legacy technical-only recovery loop.
             return response, diagnostics

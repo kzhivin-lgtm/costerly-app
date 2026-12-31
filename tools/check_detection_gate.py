@@ -97,7 +97,7 @@ LINKS = {
         "format_detection_v5_review_handoff",
         "membership_input",
         "check_delivery",
-        "resolve",
+        "assemble",
         "included",
         "check_membership_capacity",
         "plan_membership_request",
@@ -157,6 +157,9 @@ LINKS = {
         "fingerprint_lines", "pair_lines", "route", "observations",
     },
     "agents/membership_routing.py#route": {"promote", "separate_conflicts", "_confirmed_proof"},
+    "agents/membership_observations/__init__.py#assemble": {
+        "audit", "tasks_from", "_observe", "_directed", "_references", "_issues", "resolve",
+    },
     "agents/membership_decisions.py#resolve": {
         "separate_conflicts", "is_membership_view", "Membership", "reconcile", "require_scope",
     },
@@ -352,7 +355,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "15.3"
+        current.get("detection") != "15.4"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):
