@@ -23,6 +23,14 @@ class Tasks:
     def order(self):
         return [*self.pairs, *self.solo, *self.sources]
 
+    def island_task(self, uid):
+        """The task list is fixed even if a potential single view proves to be support."""
+        if uid in self.solo:
+            return "solo"
+        if uid in self.sources:
+            return "sources"
+        raise ValueError("Unissued island or annotation task: " + uid)
+
     @property
     def by_edge(self):
         return {frozenset(p): k for k, p in self.all_pairs.items()}

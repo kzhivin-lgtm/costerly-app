@@ -184,3 +184,88 @@ def test_images_without_native_pdf_cannot_create_a_vector_link():
     with evidence(b"", {}, {}) as (images, pages):
         assert not pages.paths(1)
         assert images.gray("absent") is None
+
+
+@pytest.mark.parametrize(
+    "kind,extent",
+    [
+        ("addressed projection with a measured projection set", None),
+        ("separately addressed measured run", [455, 1200]),
+        ("local support with registered divisions", [375, 700]),
+    ],
+)
+def test_single_view_proofs_keep_their_original_measurement_scope(kind, extent):
+    from agents.membership_observations.graph import single_view_proof
+
+    proof = {"kind": kind, "source": "view"}
+    if extent:
+        proof["extent"] = extent
+    finding, alternatives = single_view_proof(proof)
+    assert kind in finding and "view" in finding and alternatives
+    if extent is not None:
+        assert str(extent) + " mm" in finding
+    else:
+        assert " mm" not in finding and "detail" not in alternatives
+
+
+def test_potential_single_view_proved_to_be_support_keeps_its_issued_slot():
+    from agents.membership_observations.recover import assign
+
+    ts, _ = issued()
+    payload = {"sources": [], "solo": [], "pair_decisions": []}
+    op = {
+        "rule": "measured triple",
+        "refs": ["view-D001"],
+        "target": "other",
+        "issued_answer": True,
+    }
+    assign(ts, payload, {"view": op})
+    assert not payload["sources"]
+    assert payload["solo"][0]["extra_owners"][0]["anchor"] == "other"
+    with pytest.raises(ValueError, match="Unissued"):
+        ts.island_task("invented")
+
+
+def test_missing_ocr_category_does_not_create_a_measurement():
+    from agents.membership_observations.recover import projected
+
+    ev = SimpleNamespace(doc={"tri": [("plan", "left", "right")], "q": {}})
+    readings = {
+        "plan": [{"text": "30", "source": "native_pdf_text", "fact_id": "source"}]
+    }
+    group = frozenset({"left", "right"})
+    owners = {u: group for u in group}
+    assert projected("plan", ev, readings, owners, {}, group) is None
+
+
+@pytest.mark.parametrize(
+    "kind", ["type_conflict", "role_conflict", "missing_comparison", "input_gap"]
+)
+def test_explicit_label_conflict_preserves_confirmed_use_and_missing_input_still_fails(
+    kind,
+):
+    ts, data = issued()
+    data["issues"] = [
+        {
+            "kind": kind,
+            "affected_ids": ["image"],
+            "alternatives": [],
+            "evidence": "The crop has dimension leaders around the lower shelf.",
+            "consequence": "This changes how the second panel is counted.",
+        }
+    ]
+    decisions = {
+        "solo": [],
+        "sources": [{"group_id": "image", "status": "Member"}],
+        "extra_questions": [],
+    }
+    draft = assembly.Assembly(decisions, {}, set(), set())
+    errors = audit(data, ts)
+    assembly._issues(data, ts, draft)
+    assert decisions["sources"][0]["status"] == "Member"
+    if kind in {"input_gap", "missing_comparison"}:
+        assert errors and not decisions["extra_questions"]
+    else:
+        assert not errors
+        assert len(decisions["extra_questions"]) == 1
+        assert decisions["extra_questions"][0]["affected_ids"] == ["image"]

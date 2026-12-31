@@ -85,7 +85,7 @@ def projected(s, ev, readings, owner, attached, here):
         r["text"].strip(): r["fact_id"]
         for r in readings[s]
         if r["source"] == "native_pdf_text"
-        and r["ocr_kind"] == "dimensions"
+        and r.get("ocr_kind") == "dimensions"
         and re.fullmatch(r"\d+(?:[.,]\d+)?", r["text"].strip())
     }
     by = defaultdict(dict)
@@ -346,7 +346,7 @@ def assign(ts, payload, proposals):
                 )
             else:
                 extras.append({"anchor": target, "mark": "", "witness": desc})
-        payload["sources"].append(
+        payload[ts.island_task(s)].append(
             {
                 "group_id": s,
                 "status": "Member" if target else "Unrelated",
@@ -356,5 +356,4 @@ def assign(ts, payload, proposals):
             }
         )
         log[s] = rule
-    payload["sources"].sort(key=lambda item: ts.sources.index(item["group_id"]))
     return log

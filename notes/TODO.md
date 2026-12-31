@@ -4707,6 +4707,7 @@ Retain existing coverage checks and verify Registry handoff only after
 [active, P1, 15.4 isolated staging retest] Owner approved integration
 and staging verification. The observation contract now reaches routing,
 SDK preparation, Python graph and scope validation in the application.
+Single-view proofs keep their own shape and original task slots.
 Both archived replies reproduce the measured partial results and fail
 closed. Check a fresh Floor 06 and a TV Unit for the exact worklist,
 both sheet 7 connections, N33 and N27 scope, region evidence, 8.8,

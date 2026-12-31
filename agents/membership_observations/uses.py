@@ -78,7 +78,8 @@ def supported_uses(rows, tasks, ctx, owners, queued_sources, unresolved):
                 printed = {
                     v["text"].strip(): v["fact_id"]
                     for v in ctx["provisional"].readings
-                    if v["ocr_kind"] == "dimensions" and s in v.get("island_ids", ())
+                    if v.get("ocr_kind") == "dimensions"
+                    and s in v.get("island_ids", ())
                 }
                 values = {}
                 for t, _, f, _ in claims:

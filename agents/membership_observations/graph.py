@@ -249,6 +249,24 @@ def options(ctx, fields, conflicts, rows):
     }
 
 
+def single_view_proof(proof):
+    """A labelled projection references a measured set, not a numeric extent of its own."""
+    kind = proof["kind"]
+    reason = f"{kind} through {proof['source']}"
+    if kind == "addressed projection with a measured projection set":
+        return (
+            reason + ".",
+            "No competing facade or cross-sheet explanation for the addressed projection.",
+        )
+    measured = f"{reason}, measurements {proof['extent']} mm."
+    if kind == "separately addressed measured run":
+        return measured, "Measured run distinct from the other anchored footprint."
+    return (
+        measured,
+        "No competing technical facade or inter-sheet match in the checked set. The adjoining detail supports this view.",
+    )
+
+
 def build_islands(ctx, trial, findings):
     """From the catalog, private evidence and findings only. Never use a predicted status or owner."""
     from agents.membership_evidence.solo import axes, registered
@@ -327,10 +345,7 @@ def build_islands(ctx, trial, findings):
                 u,
                 "Member",
                 "independent single view",
-                f"{pr['kind']} through {pr['source']}, measurements {pr['extent']} mm.",
-                "Measured run distinct from the other anchored footprint."
-                if "separately addressed" in pr["kind"]
-                else "No competing technical facade or inter-sheet match in the checked set. The adjoining detail supports this view.",
+                *single_view_proof(pr),
             )
         elif u in owner or u in plans:
             record(u, "Member", "graph")

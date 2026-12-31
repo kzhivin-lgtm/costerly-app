@@ -20,6 +20,14 @@ two sheet 7 links, the N33 corner and schedule, N27 instruction and
 four additional source uses. 64 pairs have no independent grade.
 The front counter remains a specific question alongside a retained rear
 shelf use. Status coverage remains 85/89 and 88/89. Both fail 8.8.
+The first candidate 71bfeb8 assumed every single-view proof had numeric
+extents. The addressed projection proof instead supplies a reference.
+A second control found an ownership assignment changing the original
+SOLO task slot. Keep task IDs independent of dispositions. An untyped
+legacy OCR row cannot supply dimension proof. Across all 22 inputs
+with neutral observations, all 1,410 pairs were accounted for and
+removing one answer always blocked publication, with typed and untyped
+OCR fixtures. These are integrity checks, without owner quality claims.
 Retest fresh responses, timing and repeatability before accepting.
 See benchmarks/detection/membership-8/schema-8.2/integration-15.4/.
 

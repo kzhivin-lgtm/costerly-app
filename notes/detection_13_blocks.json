@@ -1120,7 +1120,7 @@
       ],
       "note": "Send the English observation prompt and ordered worklist after routing. No Python scores or proposed links.",
       "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "c72ec8c213be0b4ac59847fe81c8f7d36c14f8dba82b7ab343172cbc204507c5"
+      "sha256": "7fb566202b5ac80c40421618e4a82bd87145e89521baa1264f0f016b1d51ec20"
     },
     "8.2": {
       "name": "Membership JSON Schema",
@@ -1145,7 +1145,7 @@
       ],
       "note": "Require one answer per task, typed facts, explicit direction and scoped issues. Keep the decision grammar internal.",
       "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "7554d4a2b719a7fa2111c06fddb5f74978c3799251ae90de827450e147f75244"
+      "sha256": "d3476042e3a3ada0aa04c7e96a6133fca2b5c491c26c8bad2daa890a838debc8"
     },
     "8.3": {
       "name": "Document Structure & Assembly Set",
@@ -1171,7 +1171,7 @@
       ],
       "note": "Retain independently established document boundaries and original identifiers during graph assembly.",
       "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "e01b6b8c84f7bd461fb189fb213766a8945795616bf8431c31637e20fb3419d3"
+      "sha256": "658688616699d2275016db26eca836095f81dc6c2e59c22c8f3aef4089ef02ab"
     },
     "8.4": {
       "name": "Technical View Grouping",
@@ -1201,7 +1201,7 @@
       ],
       "note": "Register spans, compare structural and shape observations and test physical joins without propagating weak edges.",
       "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "318efcb2daf416131e9d662bbaf87c448eeb7940fff085dddfe345fcd66c35e6"
+      "sha256": "38b222f2401e67bc1f0a24ce20d549be2100ae8e0791e643066bbd7d8612d6d1"
     },
     "8.5": {
       "name": "Supporting Evidence Assignment",
@@ -1232,7 +1232,7 @@
       ],
       "note": "Verify projections, captions, source-local features and the original transmitted crops.",
       "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "9a33997f10722a0e8e9e049ec868657a672a663b256d2e916b8e88cd6a858966"
+      "sha256": "e9bc3872816cc891217b7f244bbd995c5dd18fb56c98c28c00130a50faaf3d18"
     },
     "8.6": {
       "name": "Shared Source Ownership",
@@ -1261,7 +1261,7 @@
       ],
       "note": "Reconcile directed uses in one assembly, including a confirmed region alongside a separate unresolved use.",
       "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "72cf9491d723c6c5cd50dd4007a17221f0126a6f7ec1d8ec8197fd81b1b10b4f"
+      "sha256": "0cc4ffe96a079ab40bbf0ca98a8b5266e81aee3a6d7e1159dc01e8fcbd58f24a"
     },
     "8.7": {
       "name": "Annotation Assignment",
@@ -1283,7 +1283,7 @@
       ],
       "note": "Include independent annotation tasks. Require explicit scope or an established technical owner.",
       "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "9928a92b566c6b8e90478513d3df92f8383a288db913368014267ea2f0e83267"
+      "sha256": "f7ed9450815b572c23bb635883cf61d10661722243325d7c8fa8bcb46114a578"
     },
     "8.8": {
       "name": "Membership Output",
@@ -1311,7 +1311,7 @@
       "consumers": [],
       "note": "Reject missing observations and invalid references. Keep the reply, assembly evidence and coverage in the archive.",
       "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "494ee40978043de714199d8e458882370773ed42130e7e41787f5135d68708a8"
+      "sha256": "5675cb19904192789363131863b603fdc827b5afce10e84e6a70aa22c35ac622"
     }
   },
   "removed": {}

@@ -34,7 +34,8 @@ class Assembly:
     def track_uses(self):
         self.links = [
             {"source": x["group_id"], "anchor": y["anchor"]}
-            for x in self.decisions["sources"]
+            for name in ("solo", "sources")
+            for x in self.decisions[name]
             for y in x["extra_owners"]
             if y["anchor"]
         ]
@@ -141,7 +142,7 @@ def _directed(rows, ts, draft, ctx, log):
                 if frozenset([s, t]) in ts.by_edge:
                     raise MembershipCoverageError("Repeated pair use")
                 anchors.append({"anchor": t, "mark": "", "witness": text})
-        draft.decisions["sources"].append(
+        draft.decisions[ts.island_task(s)].append(
             {
                 "group_id": s,
                 "status": "Member",
@@ -205,7 +206,7 @@ def _references(ts, ctx, data, draft, media, pdf, log):
     log["native_paths"] = pdf.reads
 
 
-def _issues(data, ts, draft, errors):
+def _issues(data, ts, draft):
     # An issue never substitutes for a missing task. Only a concrete
     # ambiguity with competing outcomes can open a question.
     answer = draft.decisions
@@ -214,8 +215,9 @@ def _issues(data, ts, draft, errors):
     }
     answered = {x["task_id"] for x in data["answers"]}
     for item in data["issues"]:
-        if item["kind"] != "ambiguity":
-            errors.append({"reason": item["kind"], "task": item["affected_ids"]})
+        if item["kind"] in {"input_gap", "missing_comparison"}:
+            # audit() has already recorded an unresolved input. A missing
+            # comparison or image is never a review disposition.
             continue
         ids = sorted(
             {
@@ -227,12 +229,18 @@ def _issues(data, ts, draft, errors):
         )
         question = item["evidence"] + " " + item["consequence"]
         alternatives = " | ".join(item["alternatives"])
+        if item["kind"] in {"role_conflict", "type_conflict"}:
+            # The schema forbids model-authored alternatives for a label
+            # conflict. Preserve the original label and the cited observation.
+            label = "Role" if item["kind"] == "role_conflict" else "Type"
+            question = f"Check the supplied {label}. " + question
+            alternatives = f"Retain the supplied {label} | Reassess it against the cited drawing evidence."
         unknown = [s for s in ids if s not in by_id and s in ts.solo + ts.sources]
         if unknown:
             for s in unknown:
                 if s not in answered or s in by_id:
                     continue
-                answer["solo" if s in ts.solo else "sources"].append(
+                answer[ts.island_task(s)].append(
                     {
                         "group_id": s,
                         "status": "Need Review",
@@ -289,7 +297,7 @@ def assemble(data, *, ctx, crops, content, frames, diagnostics):
     _directed(rows, ts, draft, ctx, diagnostics)
     with evidence(content, frames, crops) as (media, pdf):
         _references(ts, ctx, data, draft, media, pdf, diagnostics)
-    _issues(data, ts, draft, errors)
+    _issues(data, ts, draft)
     diagnostics.update(unresolved=sorted(draft.open_sources), decisions=draft.decisions)
     m = resolve(draft.decisions, **ctx)
     if errors:
