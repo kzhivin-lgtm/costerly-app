@@ -125,8 +125,8 @@ def test_unissued_ids_and_unsupported_measurement_do_not_join():
     assert not r.edges and not r.coverage["complete"]
 
 
-@pytest.mark.parametrize("omit_statuses", [False, True])
-def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, omit_statuses):
+@pytest.mark.parametrize("reply", ["complete", "incomplete", "truncated", "empty"])
+def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, reply):
     drawings = [
         sheet(card(b=(5, 1, 120, 88)), card(b=(145, 1, 260, 88)), card("text_notes", (1, 94, 390, 180)))
     ]
@@ -145,10 +145,11 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, om
         ]
     ]
     package = dict(evidence=dict(text_blocks=facts))
-    sent = []
+    sent, seals = [], []
 
     def stream(client, **request):
         sent.append(request["membership_stage"])
+        seals.append(request["expected_membership_sha256"])
         text = request["messages"][0]["content"][-1]["text"]
         assert text.count("ISLAND OCR (") == text.count("DOCUMENT CONTEXT (") == 1
         labels = re.findall(
@@ -161,7 +162,13 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, om
         assert "pair_decisions" in request["output_config"]["format"]["schema"]["properties"]
         assert "SOLO 2, SOURCE 1." in text
         assert re.search(rf"^{note}\|.*\|SOURCE$", text, re.M)
-        if omit_statuses:
+        if reply == "empty":
+            return mock_response(None, request["model"], "max_tokens")
+        if reply == "truncated":
+            result, diagnostics = mock_response({}, request["model"], "max_tokens")
+            result.content[0].text = '{"pair_decisions": ['
+            return result, diagnostics
+        if reply == "incomplete":
             return mock_response(
                 answer([], [decision("Q001", first, second, "insufficient_evidence")]), request["model"]
             )
@@ -186,7 +193,22 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, om
         joint_membership=True,
         verified_inventory={"result": (projection, coverage, report)},
     )
-    if omit_statuses:
+    def check_receipt(raw):
+        receipt = raw["v6_41_review_context_transport"]["delivery"]
+        assert seals == [receipt["request_sha256"]]
+        assert receipt["evidence_sha256"] == raw["membership_input"]["evidence_sha256"]
+        assert set(receipt["image_sha256"]) == {"page-1", first, second, note}
+
+    if reply in ("empty", "truncated"):
+        with pytest.raises(adapter.DetectionVisualRegistryValidationError) as err:
+            run_ordinary_membership(registry, file_bytes=b"", ocr_package=package, stage_callback=None)
+        raw = err.value.usage_event["raw_usage"]
+        assert sent == ["primary"] and raw["validation_stage"] == "v5_9_review_json"
+        assert (raw["response_character_count"] == 0) == (reply == "empty")
+        assert set(raw["membership_input"]["pairs"]) == {"Q001"}
+        check_receipt(raw)
+        return
+    if reply == "incomplete":
         with pytest.raises(
             adapter.DetectionVisualRegistryValidationError, match="island statuses 0/3"
         ) as err:
@@ -194,6 +216,7 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, om
         usage = err.value.usage_event
         raw = usage["raw_usage"]
         assert sent == ["primary"] and usage["status"] == "failed"
+        check_receipt(raw)
         assert raw["validation_stage"] == "membership_coverage"
         assert raw["membership_coverage"]["answered_pairs"] == 1
         assert raw["membership_decisions"]["pair_decisions"][0]["pair_id"] == "Q001"
@@ -202,6 +225,7 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, om
         registry, file_bytes=b"", ocr_package=package, stage_callback=None
     )
     raw = usage["raw_usage"]
+    check_receipt(raw)
     assert sent == ["primary"] and not raw["shared_source_review"]
     assert raw["membership_coverage"]["complete"], raw["membership_coverage"]
     assert raw["membership_contract"] == "joint_membership"

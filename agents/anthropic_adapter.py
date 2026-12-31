@@ -346,6 +346,7 @@ def create_claude_message_streamed(
     max_stream_seconds: float | None = None,
     preserve_model: bool = False,
     membership_stage: str | None = None,
+    expected_membership_sha256: str | None = None,
     on_stream_phase: Callable[[str, float], None] | None = None,
     cancel_requested: Callable[[], bool] | None = None,
     **kwargs: Any,
@@ -396,6 +397,8 @@ def create_claude_message_streamed(
             "schema_sha256": _sha256_text(_canonical_json(wire_request["output_config"]["format"]["schema"])),
         }
         del body
+    if expected_membership_sha256 is not None and receipt.get("request_sha256") != expected_membership_sha256:
+        raise ValueError("Membership request changed after validation")
 
     try:
         if cancel_requested is not None and cancel_requested():
@@ -1106,7 +1109,7 @@ def _v641_count_input_tokens(
         return None
 
 
-def plan_membership_request(request, sizes, count_input_tokens, *, previous=None):
+def plan_membership_request(request, sizes, count_input_tokens, *, previous=None, verify_delivery=None):
     """Measure the chosen primary contract after all prompt and schema transformations."""
     started = time.perf_counter()
     prepared, _ = _prepare_stream_request(
@@ -1115,6 +1118,10 @@ def plan_membership_request(request, sizes, count_input_tokens, *, previous=None
     )
     wire, _ = compact_json.prepare(prepared)
     plan = measure_membership_input(wire, sizes)
+    if verify_delivery is not None:
+        # Verify before any count request. Bind that exact envelope to the final SDK call.
+        plan["delivery"] = verify_delivery(wire)
+        plan["delivery"]["request_sha256"] = _sha256_text(_canonical_json(wire))
     estimate = plan["routing_upper_bound"]
     model = prepared["model"]
     reserve = prepared["max_tokens"]
@@ -2251,14 +2258,17 @@ def attach_detection_v711_presentation_render_components(
     return [sorted(component) for component in merged]
 
 
-def membership_image_inventory(crops, groups, view_ids):
+def membership_image_inventory(crops, groups, view_ids, *, joint_membership=False):
     """Send one labeled image per island without extending the solver's ID set."""
     from agents.detection_shared_sources import is_context_plan
 
     labels = {}
     for group in groups:
         key = group["group_id"]
-        if key in view_ids:
+        if joint_membership:
+            # Eligibility for an attachment comparison never changes the island's role.
+            labels[key] = group["role"]
+        elif key in view_ids:
             labels[key] = "Object View"
         elif is_context_plan(group):
             labels[key] = "Reference plan"
@@ -2274,36 +2284,34 @@ def build_detection_v5_membership_content_blocks(
     user_text: str,
     view_crops: list[dict[str, Any]],
     page_context_images: list[dict[str, Any]],
+    joint_membership: bool = False,
 ) -> list[dict[str, Any]]:
-    blocks: list[dict[str, Any]] = []
+    from agents.membership_input import overview_caption
+
+    # Keep typed page numbers through ordering. Never recover identity by parsing the captions.
+    images = []
     for page in page_context_images:
-        blocks.append({
-            "type": "text",
-            "text": (
-                f"PDF page {page['page_number']} full-page context. "
-                "It orients fixed View relationships only."
-            ),
-        })
-        blocks.append({
-            "type": "image",
-            "source": {
-                "type": "base64",
-                "media_type": "image/jpeg",
-                "data": base64.standard_b64encode(page["bytes"]).decode("ascii"),
-            },
-        })
+        number = page["page_number"]
+        label = overview_caption(number) if joint_membership else (
+            f"PDF page {number} full-page context. It orients fixed View relationships only."
+        )
+        images.append((number, label, page["bytes"]))
     for crop in view_crops:
-        label = crop.get("image_label", "Object View")
-        blocks.append({
-            "type": "text",
-            "text": f"{label} {crop['group_id']}, PDF page {crop['page_number']}",
-        })
+        number = crop["page_number"]
+        role = crop["image_label"] if joint_membership else crop.get("image_label", "Object View")
+        images.append((number, f"{role} {crop['group_id']}, PDF page {number}", crop["bytes"]))
+    if joint_membership:
+        # Stable sort puts each overview before its crops, including sheets with no overview.
+        images.sort(key=lambda image: image[0])
+    blocks: list[dict[str, Any]] = []
+    for _, label, data in images:
+        blocks.append({"type": "text", "text": label})
         blocks.append({
             "type": "image",
             "source": {
                 "type": "base64",
                 "media_type": "image/jpeg",
-                "data": base64.standard_b64encode(crop["bytes"]).decode("ascii"),
+                "data": base64.standard_b64encode(data).decode("ascii"),
             },
         })
     blocks.append({"type": "text", "text": user_text})
@@ -4569,7 +4577,9 @@ def run_anthropic_detection_visual_registry_agent(
         if not fixed_render_ids:
             membership_review_schema["required"].remove("presentation_render_decisions")
             del membership_review_schema["properties"]["presentation_render_decisions"]
-    review_crops = membership_image_inventory(island_images, review_groups, view_ids)
+    review_crops = membership_image_inventory(
+        island_images, review_groups, view_ids, joint_membership=joint_membership
+    )
     if joint_membership:
         review_crops = [c for c in review_crops if c["group_id"] in membership_route.delivery.full]
     check_membership_capacity(review_model, images=len(review_crops) + len(review_page_context_images))
@@ -4577,10 +4587,10 @@ def run_anthropic_detection_visual_registry_agent(
         user_text=review_handoff,
         view_crops=review_crops,
         page_context_images=review_page_context_images,
+        joint_membership=joint_membership,
     )
     review_initial_max_tokens = select_detection_v645_membership_output_max_tokens(len(membership_crops))
     if joint_membership:
-        membership_input.check_delivery(review_content, review_crops, review_page_context_images, membership_route.delivery.full)
         # Include per-pair evidence and the island ledger in the reserve. Never re-send the document on truncation.
         review_initial_max_tokens = min(MAX_RESPONSE_TOKENS, max(
             review_initial_max_tokens, 2048 + 96 * len(issued_pairs) + 48 * (len(zone_sources) + len(sheet_annotations))
@@ -4640,12 +4650,38 @@ def run_anthropic_detection_visual_registry_agent(
             if not is_technical_request(review_call):
                 review_call = primary_request(review_call, views=inventory_views)
     image_sizes = membership_image_sizes(review_crops, island_image_audit, review_page_context_audit)
-    review_plan = plan_membership_request(review_call, image_sizes, count_input_tokens)
+    verify_delivery = None
+    if joint_membership:
+        verify_delivery = partial(
+            membership_input.check_delivery,
+            crops=island_images, overviews=review_page_context_images, catalog=zone_sources,
+            delivery=membership_route.delivery, input_audit=input_audit,
+        )
+    review_plan = plan_membership_request(
+        review_call, image_sizes, count_input_tokens, verify_delivery=verify_delivery
+    )
+    if joint_membership:
+        review_call["expected_membership_sha256"] = review_plan["delivery"]["request_sha256"]
+    transport = {
+        "model": review_model,
+        "view_crop_count": len(review_crops),
+        "primary_crop_labels": {c["group_id"]: c["image_label"] for c in review_crops},
+        "page_context_count": len(review_page_context_images),
+    }
     review_response, review_diagnostics = stream_message(get_anthropic_client(), **review_call)
     review_attempts = [(review_response, review_diagnostics, review_initial_max_tokens)]
     review_retry_reason: str | None = None
-    review_raw_text = extract_text_from_claude_response(review_response)
     try:
+        review_raw_text = extract_text_from_claude_response(review_response)
+    except ClaudeEmptyTextResponseError:
+        if not joint_membership:
+            raise
+        # Keep the verified request and provider stop reason even when no JSON was started.
+        review_raw_text = ""
+    try:
+        if not review_raw_text:
+            reason = getattr(review_response, "stop_reason", None)
+            raise json.JSONDecodeError(f"Empty Membership response (stop reason {reason})", "", 0)
         review_raw_payload = (
             membership_input.parse_answer(review_raw_text) if joint_membership else json.loads(review_raw_text)
         )
@@ -4704,6 +4740,10 @@ def run_anthropic_detection_visual_registry_agent(
                 finished_at=review_diagnostics["request_finished_at"],
                 request_diagnostics=failure_diagnostics,
             )
+            if joint_membership:
+                # A truncated reply still has a verified input. Retain the same receipt without raw images.
+                failure_usage["raw_usage"]["v6_41_review_context_transport"] = {**transport, **review_plan}
+                failure_usage["raw_usage"]["membership_input"] = {**input_audit, "pairs": issued_pairs}
             failure_usage["status"] = "failed"
             failure_usage["error_message"] = str(exc)
             raise DetectionVisualRegistryValidationError(
@@ -4923,13 +4963,7 @@ def run_anthropic_detection_visual_registry_agent(
             "island_images": island_image_audit,
             "v5_9_review_crop_audit": membership_crop_audit,
             "v5_9_review_page_context_audit": review_page_context_audit,
-            "v6_41_review_context_transport": {
-                "model": review_model,
-                "view_crop_count": len(review_crops),
-                "primary_crop_labels": {c["group_id"]: c["image_label"] for c in review_crops},
-                "page_context_count": len(review_page_context_images),
-                **review_plan,
-            },
+            "v6_41_review_context_transport": {**transport, **review_plan},
             "v5_9_proposal_decision_audit": proposal_model_payload,
             "v5_9_review_decision_audit": copy.deepcopy(review_raw_payload),
             "reread_decisions": evidence.get("reread_decisions", []),

@@ -1,12 +1,18 @@
 """Verify the issued request and the conditional response separately. No live inference."""
 
 from copy import deepcopy
+from functools import partial
+import hashlib
+import json
 from types import SimpleNamespace as NS
 
+import anthropic
+import httpx
 import pytest
 from test_detection15 import answer
 from test_membership_resolution import planned, scene, vrow
 
+from agents import anthropic_adapter as adapter, membership_input
 from agents.detection_page_fusion import rectangle
 from agents.membership_decisions import (
     MembershipCoverageError,
@@ -166,3 +172,143 @@ def test_source_exclusion_is_required_only_for_an_unused_source():
     missing["island_actions"].clear()
     with pytest.raises(MembershipCoverageError):
         require_coverage(resolve(missing, **c, routing=r))
+
+
+@pytest.fixture
+def joint_request():
+    groups = [
+        dict(group_id=f"sheet-1-view-{i}", page_number=1, representation_kind=kind, role=role)
+        for i, (kind, role) in enumerate(
+            [
+                ("front_elevation", "Product View"),
+                ("render", "Supporting Evidence"),
+                ("photograph", "Supporting Evidence"),
+                ("title_block", "Document Context"),
+            ],
+            1,
+        )
+    ]
+    groups.extend(
+        dict(group_id=f"sheet-2-view-{i}", page_number=2, representation_kind="top_view", role="Product View")
+        for i in (1, 2)
+    )
+    catalog = {g["group_id"]: g for g in groups}
+    view, render, photo, stamp, fixed, hidden = catalog
+    plan = Delivery(
+        frozenset([view]), frozenset([render, photo]), frozenset([stamp]), frozenset(catalog) - {hidden}
+    )
+    crops = [dict(group_id=u, page_number=g["page_number"], bytes=u.encode()) for u, g in catalog.items()]
+    pages = [dict(page_number=n, bytes=f"page {n}".encode()) for n in (1, 2)]
+    labeled = adapter.membership_image_inventory(
+        crops, groups, {view, render, photo, fixed, hidden}, joint_membership=True
+    )
+    labeled = [row for row in labeled if row["group_id"] in plan.full]
+    evidence = "OCR | ספה\nFingerprint\nQ001"
+    content = adapter.build_detection_v5_membership_content_blocks(
+        view_crops=labeled, page_context_images=pages, user_text=evidence, joint_membership=True
+    )
+    prompt, schema = membership_input.contract()
+    request = dict(
+        membership_stage="primary",
+        model=adapter.CLAUDE_HAIKU_MODEL,
+        max_tokens=2048,
+        system=[dict(type="text", text=prompt)],
+        messages=[dict(role="user", content=content)],
+        output_config={"format": {"type": "json_schema", "schema": deepcopy(schema)}},
+    )
+    verify = partial(
+        membership_input.check_delivery,
+        crops=crops, overviews=pages, catalog=catalog, delivery=plan,
+        input_audit=dict(
+            summarized_ids=[hidden], overview_pages=[1, 2], evidence_sha256=hashlib.sha256(evidence.encode()).hexdigest()
+        ),
+    )
+    return request, verify
+
+
+def test_final_membership_body_reaches_sdk_exactly_once(joint_request):
+    request, verify = joint_request
+    plan = adapter.plan_membership_request(request, [(64, 64)] * 7, pytest.fail, verify_delivery=verify)
+    receipt = plan["delivery"]
+    seen = []
+
+    class Captured(BaseException):
+        pass
+
+    def intercept(req):
+        body = json.loads(req.content)
+        assert req.url.host == "membership.invalid" and body.pop("stream") is True
+        seen.append(hashlib.sha256(adapter._canonical_json(body).encode()).hexdigest())
+        assert body["output_config"]["effort"] == receipt["effort"] == "low"
+        content = body["messages"][0]["content"]
+        assert "all comparisons" in content[0]["text"]
+        assert [v["text"] for v in content[2:10:2]] == [
+            "Product View sheet-1-view-1, PDF page 1",
+            "Supporting Evidence sheet-1-view-2, PDF page 1",
+            "Supporting Evidence sheet-1-view-3, PDF page 1",
+            "Document Context sheet-1-view-4, PDF page 1",
+        ]
+        assert content[10]["text"].startswith("PDF page 2 full-page context")
+        assert content[12]["text"] == "Product View sheet-2-view-1, PDF page 2"
+        assert receipt["image_order"] == [
+            "page-1", "sheet-1-view-1", "sheet-1-view-2", "sheet-1-view-3", "sheet-1-view-4",
+            "page-2", "sheet-2-view-1",
+        ]
+        raise Captured
+
+    with httpx.Client(transport=httpx.MockTransport(intercept)) as http:
+        with anthropic.Anthropic(
+            api_key="offline", base_url="https://membership.invalid", max_retries=0, http_client=http
+        ) as client:
+            request["expected_membership_sha256"] = receipt["request_sha256"]
+            with pytest.raises(Captured):
+                adapter.create_claude_message_streamed(client, **request)
+            request["max_tokens"] += 1
+            with pytest.raises(ValueError, match="changed after validation"):
+                adapter.create_claude_message_streamed(client, **request)
+    assert seen == [receipt["request_sha256"]]
+
+
+@pytest.mark.parametrize(
+    "defect",
+    [
+        "role", "page", "swapped images", "missing crop", "duplicate crop", "overview",
+        "missing overview", "misplaced overview", "mime", "empty", "handoff", "prompt", "schema", "extra message",
+    ],
+)
+def test_malformed_delivery_stops_before_count_or_generation(joint_request, defect, monkeypatch):
+    request, verify = joint_request
+    blocks = request["messages"][0]["content"]
+    if defect == "role":
+        blocks[4]["text"] = "Object View sheet-1-view-2, PDF page 1"
+    elif defect == "page":
+        blocks[4]["text"] = blocks[4]["text"].replace("page 1", "page 2")
+    elif defect == "swapped images":
+        blocks[3], blocks[5] = blocks[5], blocks[3]
+    elif defect == "missing crop":
+        del blocks[2:4]
+    elif defect == "duplicate crop":
+        blocks[4:6] = blocks[2:4]
+    elif defect == "overview":
+        blocks[0]["text"] = "PDF page 1 full-page context. It orients fixed View relationships only."
+    elif defect == "missing overview":
+        del blocks[:2]
+        del verify.keywords["overviews"][0]
+        verify.keywords["input_audit"]["overview_pages"] = [2]
+    elif defect == "misplaced overview":
+        blocks[2:12] = blocks[10:12] + blocks[2:10]
+    elif defect == "mime":
+        blocks[5]["source"]["media_type"] = "image/png"
+    elif defect == "empty":
+        blocks[5]["source"]["data"] = ""
+    elif defect == "handoff":
+        blocks[-1]["text"] = blocks[-1]["text"].replace("Q001", "Q002")
+    elif defect == "prompt":
+        request["system"][0]["text"] += " Only use fixed pairs."
+    elif defect == "schema":
+        request["output_config"]["format"]["schema"]["properties"]["pair_decisions"]["items"]["description"] = "Skip."
+    elif defect == "extra message":
+        request["messages"].append(request["messages"][0])
+    monkeypatch.setattr(adapter, "get_anthropic_client", lambda: pytest.fail("client reached"))
+    with pytest.raises(ValueError, match="Membership"):
+        adapter.plan_membership_request(request, [], pytest.fail, verify_delivery=verify)

@@ -4568,7 +4568,49 @@ one request, private archive read-back, File Review and elapsed time.
 See DETECTION_BENCHMARK.md for the controls and outstanding gaps.
 Block 9 requires separate approval.
 
-[Detection 15.3 Membership, P1 active, isolated staging approved, live retest pending]
+[Detection 15.3 Membership, P1 active, staging live acceptance failed]
+[verified] Floor 06 e4553e1c on 03e02b6 stopped before Registry.
+Haiku returned 90/90 OPEN rows, but every COMPARE used an empty
+insufficient_evidence (84/84). Q029 lacked its required VERIFY reason.
+All 36 SOURCE dispositions were missing, including five note IDs.
+Coverage was 115/116 pairs and 52/89 island statuses, with zero pending.
+See the Floor 06 incident entry in DETECTION_BENCHMARK.md.
+
+Owner decision. Use exactly Member, Unrelated and Need Review for
+islands. This supersedes the earlier status vocabulary. Preserve the
+single-view product scenario and account for every Q, X and source.
+Prevent a blanket transfer of undecided comparisons to review.
+
+[verified offline, P1 active] The owner requires mechanical verification
+of the final Haiku request before interpreting any model experiment.
+In the local candidate the 8.1 captions preserve Role, overview scope
+covers open tasks and the 6.4 page order is restored. Check the exact
+request digest before streaming. Use the final serialized request,
+original IDs, evidence and benchmark on every replay. On 22 controls
+and three Floor 06 reconstructions the SDK body matched the verified
+envelope. The candidate has no live acceptance. Keep the distinction
+between assigned source metadata and physical ground truth.
+
+[retest] Both authorized e4553e1c observation requests were consumed.
+B missed one SOLO and one SOURCE. C hit the output budget without text.
+Neither request specified staging's low effort. Do not infer an effort
+effect or accept quality from those calls. The owner deferred effort
+experiments until delivery is verified. No further paid call or release
+is authorized. Next, compare one approved live envelope with its saved
+receipt and confirm 8.8 independently before tuning anything else.
+
+[open, P1] Align 8.1, 8.2, routing,
+identity, ownership, status reconciliation and 8.8. Require observable
+evidence for each comparison. Separate a neutral missing direct link
+from a hard conflict. Derive review only for a material disputed
+assignment or decision. Keep missing responses as coverage errors.
+Verify the two missed sheet 7 links, five partition negatives, all 36
+sources, alternatives, evidence scope, unique questions, pending
+islands and Registry handoff. Preserve proven groups and directed uses.
+Compare blind and proposed positives before attributing the failure
+to model capability. Keep quality and completion distinct from delivery.
+
+[15.3 pre-release history]
 Plan from 15.2 (7340840). Keep the four criteria, existing routing and
 the entire original inventory and queue. Change the input and decision
 contract. The owner approved guarded selection and isolated staging only.
@@ -4661,8 +4703,9 @@ the selected requests on all 23 cases. Controlled 8.8 replay retained
 groups, ownership, statuses and pending IDs on all 22 controls. With a
 scripted answer the adapter reached Registry on 8f1692b5 and rejected
 all 127 one-row omissions. No fresh provider response yet.
-Next, check the new Floor 06 and TV Unit runs individually. Confirm one
-primary request, all issued decisions and source assignments, item
+Floor 06 failed live acceptance as recorded above. TV Unit verification
+and a successful Floor 06 retest remain open. Check each input separately.
+Confirm one primary request, all issued decisions and source assignments, item
 scope and pending reviews, saved audit, File Review, input tokens and
 elapsed time. Reject further cuts that lose a possible owner or witness.
 See membership-8/schema-8.2/validation-8.2/experiment-15.3/task-selection/report.md.

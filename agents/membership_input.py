@@ -1,5 +1,7 @@
 """Membership 8.1. Build a single input from the 6.x inventory and 7.10 worklist."""
 
+import base64
+import hashlib
 import json
 import re
 from collections import defaultdict
@@ -8,7 +10,7 @@ from pathlib import Path
 
 from agents.membership_context import format_document_context
 from agents.membership_delivery import prepare_delivery
-from agents.membership_inventory import inventory_line
+from agents.membership_inventory import inventory_line, is_membership_view
 from agents.membership_ocr import format_island_ocr, index_readings
 
 ROOT = Path(__file__).parent
@@ -217,6 +219,8 @@ def prepare(
         marks=marks,
     )
     routing.delivery = plan
+    if set(evidence) != waiting or any(u not in plan.full for pair in open_pairs.values() for u in pair):
+        raise ValueError("Membership comparison or endpoint missing from delivery")
     islands = [
         f"ISLAND INVENTORY. {len(catalog)} islands. SOLO {len(plan.solo)}, SOURCE {len(plan.sources)}. "
         "Bounds in overview pixels if present, otherwise page pixels."
@@ -247,6 +251,17 @@ def prepare(
             "Adjacent captions, verify scope " + compact({k: v["text"] for k, v in adjacent.items()})
         )
     visible = [v for v in inventory if v["group_id"] in plan.full]
+    # A registered dimension must be citable on its own endpoint in the issued fingerprint.
+    occurrences = {
+        v["group_id"]: {o["occurrence_id"] for o in v["occurrences"] if o.get("value_mm") is not None}
+        for v in visible
+    }
+    if len(occurrences) != len(visible):
+        raise ValueError("Duplicate Membership fingerprint")
+    for token, pair in open_pairs.items():
+        for _, left, right in evidence[token].get("registered", ()):
+            if any(not set(ids) <= occurrences.get(uid, set()) for uid, ids in zip(pair, (left, right))):
+                raise ValueError(f"Membership measurement differs from its endpoint: {token}")
     lines.extend(
         fingerprint_lines(
             visible,
@@ -317,19 +332,88 @@ def prepare(
             q=len(queue.local),
             x=len(queue.cross),
             context_chars=len(text),
+            overview_pages=sorted(overview_maps),
+            evidence_sha256=hashlib.sha256(text.encode()).hexdigest(),
         ),
     )
 
 
-def check_delivery(content, crops, overviews, catalog):
-    issued = [c["group_id"] for c in crops]
-    pages = [p["page_number"] for p in overviews]
+def overview_caption(page):
+    return (
+        f"PDF page {page} full-page context. Use it for all comparisons, "
+        "projection calls, item boundaries and source ownership."
+    )
+
+
+def check_delivery(wire, *, crops, overviews, catalog, delivery, input_audit):
+    """Compare the final provider envelope with the issued catalog and original image bytes."""
+    prompt, schema = contract()
+    messages = wire["messages"]
     if (
-        len(issued) != len(catalog)
-        or set(issued) != set(catalog)
-        or len(set(pages)) != len(pages)
-        or len(content) != 2 * (len(issued) + len(pages)) + 1
-        or any(x["type"] != "image" for x in content[1::2])
-        or len({x["text"] for x in content[:-1:2]}) != len(issued) + len(pages)
+        wire["system"] != [{"type": "text", "text": prompt}]
+        or wire["output_config"]["format"] != {"type": "json_schema", "schema": schema}
+        or len(messages) != 1
+        or messages[0]["role"] != "user"
+    ):
+        raise ValueError("Membership prompt, schema or message changed before delivery")
+    content = messages[0]["content"]
+    if (
+        not content
+        or set(content[-1]) != {"type", "text"}
+        or content[-1]["type"] != "text"
+        or hashlib.sha256(content[-1]["text"].encode()).hexdigest() != input_audit["evidence_sha256"]
+    ):
+        raise ValueError("Membership evidence changed before delivery")
+    # Use the complete 6.2 output, independently of the labels and selection made in 8.1.
+    originals = defaultdict(list)
+    for crop in crops:
+        key = crop["group_id"]
+        if key in delivery.full:
+            if key not in catalog or crop["page_number"] != catalog[key]["page_number"]:
+                raise ValueError(f"Membership crop differs from inventory: {key}")
+            originals[crop["page_number"]].append(crop)
+    pages = {p["page_number"]: p["bytes"] for p in overviews}
+    required_pages = {g["page_number"] for g in catalog.values() if is_membership_view(g)}
+    if (
+        len(crops) != len(catalog)
+        or {c["group_id"] for c in crops} != set(catalog)
+        or not delivery.full <= catalog.keys()
+        or len(pages) != len(overviews)
+        or set(pages) != required_pages
+        or sorted(pages) != input_audit["overview_pages"]
+        or len(content) != 2 * (len(delivery.full) + len(pages)) + 1
+        or set(catalog) - delivery.full != set(input_audit["summarized_ids"])
+        or not (delivery.solo | delivery.sources | delivery.context) <= delivery.full
     ):
         raise ValueError("Missing or repeated Membership image")
+
+    images = {}
+
+    def check(key, label, data):
+        start = 2 * len(images)
+        caption, image = content[start : start + 2]
+        src = image.get("source", {})
+        if (
+            caption != {"type": "text", "text": label}
+            or image.get("type") != "image"
+            or src.get("type") != "base64"
+            or src.get("media_type") != "image/jpeg"
+            or not data
+            or base64.b64decode(src.get("data", ""), validate=True) != data
+        ):
+            raise ValueError(f"Membership image or caption mismatch: {key}")
+        images[key] = hashlib.sha256(data).hexdigest()
+
+    for number in sorted(pages.keys() | originals.keys()):
+        if number in pages:
+            check(f"page-{number}", overview_caption(number), pages[number])
+        for crop in originals.get(number, ()):
+            key = crop["group_id"]
+            check(key, f"{catalog[key]['role']} {key}, PDF page {number}", crop["bytes"])
+    return {
+        "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
+        "evidence_sha256": input_audit["evidence_sha256"],
+        "image_sha256": images,
+        "image_order": list(images),
+        "effort": wire["output_config"].get("effort"),
+    }

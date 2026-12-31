@@ -1,6 +1,6 @@
 {
   "detection": "15.3",
-  "status": "release",
+  "status": "candidate",
   "count": 55,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
@@ -308,7 +308,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.24",
+      "revision": "1.25-rc.0dcf92cfc5f0",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -329,9 +329,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "note": "Preserve Discovery entry on the shared adapter. Keep the original inventory when selecting the Membership request in 15.3.",
-      "sha256": "9ad9b6ccd5f023351693115c18479d931cd88504cf690bb735f43b60215c282b"
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "note": "Preserve the catalog in the shared adapter. The Membership image label must follow the issued role.",
+      "sha256": "0dcf92cfc5f00e2e39c1c56817a2cadd0644c6cbfcf628b8130d7826855d245b"
     },
     "3.2": {
       "name": "Page inputs",
@@ -733,7 +733,7 @@
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.14",
+      "revision": "1.15-rc.563db03c4c55",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -792,13 +792,13 @@
         "7.8",
         "8.3"
       ],
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "note": "Preserve Island Inventory on the shared adapter. Keep the original inventory when selecting the Membership request in 15.3.",
-      "sha256": "8830254407c31cb8ebcf5ea2977360ad7a62bf87c938a4b6544cca18483cf442"
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "note": "Compare Membership captions and page numbers with the complete source catalog.",
+      "sha256": "563db03c4c5594380d32e4d33442ad946a03cbba653c76d5d143cd5a6baad470"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.13",
+      "revision": "1.14-rc.d68f1c8ea416",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -807,20 +807,21 @@
         "agents/detection_coordinates.py#PixelMap",
         "agents/anthropic_adapter.py#membership_image_inventory",
         "agents/membership_delivery.py",
-        "tests/test_membership_delivery.py"
+        "tests/test_membership_delivery.py",
+        "agents/membership_input.py#check_delivery"
       ],
       "consumers": [
         "6.4",
         "6.7",
         "8.1"
       ],
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "note": "Validate the complete crop inventory first. Include all open tasks and dependencies. Summarize only fixed views with no remaining use.",
-      "sha256": "e745ce9497a7a195105028c96e7216d85646a1dd50a87bbd330d180ae8f740a0"
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "note": "Keep the original Role on every joint crop. Compare the bytes directly with the independent crop inventory.",
+      "sha256": "d68f1c8ea4168e777e0067cf8a294b594c9024d7554fd9f385bb361d7aad233b"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.12",
+      "revision": "1.13-rc.885780fd4535",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -852,13 +853,13 @@
         "8.1",
         "8.7"
       ],
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "note": "Keep original OCR positions. Omit exact fingerprint aliases once, retaining ambiguous or approximate values and shared readings.",
-      "sha256": "1c61f3cafd803cc30351def39ac7e604ba82171295144490551f94cce0521658"
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "note": "Keep OCR scope and source IDs. Bind the prepared evidence to the final message and verify the serialized positions in replay.",
+      "sha256": "885780fd4535fee4a1cd72b950e78974125543ff6332fe1c9682c8e3123a0ad2"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.11",
+      "revision": "1.12-rc.2f4c0b139dec",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -868,16 +869,17 @@
         "agents/detection_coordinates.py#PixelMap",
         "agents/membership_inventory.py#is_membership_view",
         "agents/membership_inventory.py#inventory_line",
-        "agents/detection_ordinary_membership.py#ordered_inventory"
+        "agents/detection_ordinary_membership.py#ordered_inventory",
+        "agents/membership_input.py#overview_caption"
       ],
       "consumers": [
         "6.5",
         "6.7",
         "8.1"
       ],
-      "note": "Preserve Page Context on the shared adapter. Keep the original inventory when selecting the Membership request in 15.3.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "bddb86a18f5ce381f555fbd6828c8af4313b898a382ccd22f2106054bd023aac"
+      "note": "Place each overview before its own crops. Permit all comparisons and reject a missing or relocated overview.",
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "sha256": "2f4c0b139dec61d75d98da1f730a428db0b4bed4f5031238450e5fd404d070b1"
     },
     "6.5": {
       "name": "Document Context",
@@ -894,14 +896,14 @@
         "6.7",
         "8.3"
       ],
-      "revision": "1.10",
-      "sha256": "c734a4cc82ca195fd208b0a9cd2bb050c3d52a8c8e0178ee621407069431c466",
-      "note": "Pass corroborated title fields and printed item marks. Keep uncertain fragments and technical notes.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending."
+      "revision": "1.11-rc.af775f139cdc",
+      "sha256": "af775f139cdc1dc3adaf72784bb77f9114f518574a78093d9511c9f2c347400a",
+      "note": "Keep printed project and sheet fields unchanged when the joint image sequence changes.",
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.11",
+      "revision": "1.12-rc.1f8abb245e73",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -932,14 +934,15 @@
         "agents/detection_ordinary_membership.py#is_technical_request",
         "agents/detection_ordinary_membership.py#run_ordinary_membership",
         "agents/detection_membership_v11.py#collect_ownership",
-        "agents/detection_shared_sources.py#add_link_schema"
+        "agents/detection_shared_sources.py#add_link_schema",
+        "agents/membership_input.py#check_delivery"
       ],
       "consumers": [
         "8.1"
       ],
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "note": "Preserve Input Volume & Request Planning on the shared adapter. Keep the original inventory when selecting the Membership request in 15.3.",
-      "sha256": "7af94fc37e95d51b8e82035b95ab0085e36536bd53bb8c96a191aef5da7f9f43"
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "note": "Validate the transformed envelope before counting, then verify the same request digest immediately before streaming.",
+      "sha256": "1f8abb245e73c09ff7126bf74bae6902b1123ae07ec9f071822cfa940816b399"
     },
     "7.1": {
       "name": "Dimension Selection",
@@ -981,7 +984,7 @@
     },
     "7.3": {
       "name": "Dimensional Fingerprint",
-      "revision": "1.7",
+      "revision": "1.8-rc.a77a9495ab42",
       "components": [
         "agents/dimension_fingerprint.py",
         "use_cases/cycle_facts/references.py#dimension_token",
@@ -1000,9 +1003,9 @@
         "7.8",
         "8.1"
       ],
-      "note": "Scope each D suffix to its own fingerprint row. Preserve full evidence IDs in comparisons and audit.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "4d44be2924b27eb9c4c928ec63430947c07729a990471fd8aaaa94f1aeee91d7"
+      "note": "Reject an unissued measurement or a registered observation naming an occurrence on the wrong endpoint.",
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "sha256": "a77a9495ab421ff4e329b5dcc83f123885683b0dbac6aed757cb0bdb4701c576"
     },
     "7.5": {
       "name": "Geometric Similarity",
@@ -1022,7 +1025,7 @@
     },
     "7.6": {
       "name": "Projection Compatibility",
-      "revision": "1.5",
+      "revision": "1.6-rc.20603fc001f1",
       "components": [
         "agents/detection_projections.py",
         "agents/projection_geometry.py",
@@ -1034,13 +1037,13 @@
         "7.10",
         "8.1"
       ],
-      "note": "Preserve Projection Compatibility on the shared adapter. Keep the original inventory when selecting the Membership request in 15.3.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "5682e6161b96c1615e4228e3687dbe4a4477ffa941a1a9b0698b47bc5055ae41"
+      "note": "Preserve the projection records when grouping visual context by sheet. Verify their scoped calls during replay.",
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "sha256": "20603fc001f12dc97759850860ce33720cb71f0f427ba2b2309c8373bc96bd15"
     },
     "7.7": {
       "name": "Visual Similarity",
-      "revision": "1.4",
+      "revision": "1.5-rc.429f4c63f3b7",
       "components": [
         "agents/detection_pixel_outlines.py",
         "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph",
@@ -1050,9 +1053,9 @@
         "7.10",
         "8.1"
       ],
-      "note": "Preserve Visual Similarity on the shared adapter. Keep the original inventory when selecting the Membership request in 15.3.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "466b0f4dfae4a8d888ddda6d63bbfd212be2e7371c18575af50298765b0b9392"
+      "note": "Reuse the existing image evidence in the shared adapter. Check every original byte after request formatting.",
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "sha256": "429f4c63f3b7dee73ea2620c6777fdc893ba1c3c2d4f23bb8c11b4743aced68c"
     },
     "7.8": {
       "name": "Candidate Pairs",
@@ -1074,7 +1077,7 @@
     },
     "7.10": {
       "name": "Candidate Pair Queue",
-      "revision": "1.4",
+      "revision": "1.5-rc.4c125ed8e0cc",
       "components": [
         "agents/candidate_queue.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1086,13 +1089,13 @@
         "6.7",
         "8.1"
       ],
-      "note": "Preserve Candidate Pair Queue on the shared adapter. Keep the original inventory when selecting the Membership request in 15.3.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "1faff57e8b956ea20f6ef8fd9efdf0b30ce92777f02e529364e8aefcc61113a0"
+      "note": "Keep the issued worklist and require a crop for both endpoints of every open comparison.",
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "sha256": "4c125ed8e0cc9e56e304314483a0ce420908ec118bfc897d1ebc7561fb0e4334"
     },
     "8.1": {
       "name": "Membership Prompt",
-      "revision": "1.3",
+      "revision": "1.4-rc.b8a9681e8af2",
       "components": [
         "agents/prompts/membership.md",
         "agents/membership_input.py",
@@ -1111,13 +1114,13 @@
         "8.2",
         "8.3"
       ],
-      "note": "Plan one request after local routing. Keep open endpoints, owner alternatives, witnesses and ambiguous scope.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "d93a4208eb7c9f5e7e8458d9173d97cd67c8aaf8b1a3c5e67a12a66b5c76d33d"
+      "note": "Keep comparison eligibility separate from Role. Check prepared evidence, image bindings, order and instructions before sending.",
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "sha256": "b8a9681e8af298a8cc7800dcebe2f9b88eb33c8197f9092e8a55a6c5dafa5c8f"
     },
     "8.2": {
       "name": "Membership JSON Schema",
-      "revision": "1.3",
+      "revision": "1.4-rc.82a267c4cdc0",
       "components": [
         "agents/schemas/membership.json",
         "tests/test_detection15.py",
@@ -1132,13 +1135,13 @@
       "consumers": [
         "8.8"
       ],
-      "note": "Use static SOLO actions and explicit unused_sources. No dynamic per-ID schema or conditional reply for an assigned source.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "773040128c7792e537a8c165a868f10ad7b5f59b0db73821544d090e6b61a480"
+      "note": "Verify the literal prompt and schema at the final SDK boundary. Retain the input receipt when the reply is empty or truncated.",
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "sha256": "82a267c4cdc081af48c919dc42c83b8ac61b16caf6487a58a95547060fb94a24"
     },
     "8.3": {
       "name": "Document Structure & Assembly Set",
-      "revision": "1.3",
+      "revision": "1.4-rc.233e65e342d0",
       "components": [
         "agents/membership_input.py",
         "agents/membership_decisions.py",
@@ -1155,9 +1158,9 @@
         "8.4",
         "8.5"
       ],
-      "note": "Preserve Document Structure & Assembly Set on the shared adapter. Keep the original inventory when selecting the Membership request in 15.3.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "1ada92cbbaea7b5a713254b45f08aa8ddfbf5181e4c22cfaececcd4b1fa57be8"
+      "note": "Retain cross-sheet tasks and use overview context for open comparisons as well as fixed items.",
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "sha256": "233e65e342d0462041f441fe2c9acc453595cdd99f6197398290023e0a2aabc6"
     },
     "8.4": {
       "name": "Technical View Grouping",
@@ -1209,7 +1212,7 @@
     },
     "8.6": {
       "name": "Shared Source Ownership",
-      "revision": "1.3",
+      "revision": "1.4-rc.495cf9e200f8",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_shared_sources.py#freeze_source_links",
@@ -1225,9 +1228,9 @@
       "consumers": [
         "8.8"
       ],
-      "note": "Separate SOURCE assignments and exclusions. Check grounded ownership and pending dispositions once.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "bf994941ac16ba8e5784a26a1478e08fbc6ee1e11c4eb982245196b48faba27d"
+      "note": "Preserve Supporting Evidence for render and photograph attachments and allow overview context for ownership.",
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "sha256": "495cf9e200f883a9d8e0faca251b01462a9f42eabf0af7f042ee32e58dc52c5f"
     },
     "8.7": {
       "name": "Annotation Assignment",
@@ -1249,7 +1252,7 @@
     },
     "8.8": {
       "name": "Membership Output",
-      "revision": "1.3",
+      "revision": "1.4-rc.b2f948b4eb5e",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1266,9 +1269,9 @@
         "tests/test_membership_delivery.py"
       ],
       "consumers": [],
-      "note": "Account for every original pair, island, owner and note. Never treat a missing answer as an explicit exclusion.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "d4db1169f721d952f06c4b2cf4809dbea2e53d11e6f03c5f6b501e14d18d1844"
+      "note": "Keep the checked delivery receipt even on incomplete replies. Leave decision and coverage rules unchanged.",
+      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "sha256": "b2f948b4eb5e4f7f8efb2beb88eabea2cf44048bb09718046878c712a2ffcbda"
     }
   },
   "removed": {}

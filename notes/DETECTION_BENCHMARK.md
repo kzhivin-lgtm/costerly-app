@@ -1,5 +1,69 @@
 # Detection Agent benchmark
 
+## Detection 15.3 · Membership delivery · local candidate
+
+[verified] The 15.1, 15.2 and 15.3 Floor 06 staging audits recorded
+10, 10 and 8 Supporting Evidence renders or photographs labeled Object View.
+Comparison eligibility overrode the catalog Role in 8.1. Reconstructed
+requests also restricted page context to fixed relationships and placed all
+overviews before all crops. Source captures retained the original roles.
+Rebuilt JPEGs differed in size. Historical full-body identity is unproven.
+
+[verified offline] The candidate binds each caption and JPEG to the issued
+catalog, groups visuals by page, admits open tasks in the overview caption
+and checks the transformed envelope before counting or streaming. It keeps
+receipts on empty and truncated replies. The Membership prompt file, schema,
+effort, routing and decision rules are unchanged.
+
+An isolated SDK transport verified 22 frozen inputs with rebuilt media and
+three Floor 06 incident replays. Every selected image and all 1,395 OPEN
+comparisons matched the plan. Python handled the other 333. On e4553e1c
+the unchanged evidence text and 99 images included both sheet 7 endpoints
+for Q043 and Q050 and their four measurement references per comparison.
+The local gate checked 55 blocks, 1,247 offline tests and three gate tests.
+
+[retest] Before the repair, two authorized calls tested different inputs.
+B missed two island IDs. C exhausted its output budget without text.
+Neither specified the low effort setting used on staging. No causal
+comparison with staging or acceptance of live Membership is justified.
+The owner asked to defer effort testing. No deployment.
+Local evidence under benchmarks/detection/
+membership-8/schema-8.2/validation-8.2/integration-15.3/observations-e4553e1c/
+includes report.md, mechanics.json, verified-islands.csv and verified-pairs.csv.
+
+## Detection 15.3 · Floor 06 e4553e1c · staging acceptance failed
+
+[verified] The 03e02b6 archive reproduced the 8.8 failure offline.
+One primary Haiku response covered all 90 requested pair IDs and 11
+conditional SOLO actions. The 84 COMPARE rows returned no observations.
+Five VERIFY confirmations referenced Python proofs. Q029 declined a
+proposed use without evidence. Missing SOURCE decisions affected 36
+islands, including five note IDs. All 36 had delivered crops. The gate
+accepted 115/116 pair rows and 52/89 statuses. Registry was blocked.
+The model call used 226,205 input tokens and 3,921 output tokens in
+17.024 seconds. The rebuilt request differed by 752 bytes. The schema,
+routing, decisions and coverage matched.
+
+[verified, partial graph] After reviewing two oversized sheet 7 boxes
+against the provisional reference, Python connected 23/28 compatible
+pairs. Three confirmations on sheet 11 brought this to 26/28. None
+of 24 incompatible pairs connected. 64 pairs remain ungraded. Q043 and
+Q050 were missed. This does not measure final item or ownership quality.
+
+[verified offline] 44 mutations of the saved response exposed gaps in
+review accounting, identity validation, source handling and evidence
+requirements. Adding 84 review questions to one artificial control
+passed while its four pending islands remained unchanged. The local
+identity path rejected both sheet 7 dimension-only proofs. Separately,
+each of five unsupported synthetic identity assertions crossed a marked
+partition and passed 8.8. These are validator tests, not model outcomes.
+
+Verdict. Keep evidence selection for retest. Reject live Membership
+acceptance. No new release or model request in the audit.
+Local evidence under benchmarks/detection/
+membership-8/schema-8.2/validation-8.2/integration-15.3/incident-e4553e1c/
+includes membership-audit.md, pairs.csv, islands.csv and checks.json.
+
 ## Detection 15.3 · isolated staging candidate · 31 December 2026
 
 [verified offline] Starting from 7340840, the application matched the

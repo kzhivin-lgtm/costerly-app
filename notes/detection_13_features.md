@@ -1,5 +1,7 @@
 # Detection feature catalog · 15.3
 
+Local Membership delivery candidate. The installed staging release remains 03e02b6. Candidate revisions cover shared implementation and test dependencies. They do not establish live acceptance.
+
 The [block map](detection_13_blocks.json) owns block numbers, revisions, dependencies and fingerprints. Membership input preparation includes 6.1 through 6.5 and 6.7. Keep all repeated context with its original sheet. See the [release history](RELEASE_HISTORY.md) for the decision on 6.6.
 
 **Execution order**
@@ -152,7 +154,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 3. Discovery and Island Classification
 
-### 3.1 Discovery entry · 1.24
+### 3.1 Discovery entry · 1.25-rc.0dcf92cfc5f0
 
 - Use a single Haiku route for Discovery, Island Verification and Island Classification. Preserve the verified inventory for reuse within the run.
 - Keep document grouping, order quantities and construction analysis outside Discovery.
@@ -327,7 +329,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 6. Membership Input Preparation
 
-### 6.1 Island Inventory · 1.14
+### 6.1 Island Inventory · 1.15-rc.563db03c4c55
 
 - Reuse the ID issued in 3.8 for every island. Keep it on image labels, OCR references, source and owner links, pair endpoints and replies. Retained Registry views keep their original IDs even when the sequence has gaps.
 - Check every ID, page, Type, Role, modifier and both source boxes against the verified inventory after OCR rereading. Reject missing or duplicated islands and inconsistent handoffs before requesting Membership.
@@ -338,16 +340,16 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [membership_inventory.py](../agents/membership_inventory.py) · [detection_shared_sources.py](../agents/detection_shared_sources.py) · [handoff checks](../tests/test_membership_inventory.py)
 
-### 6.2 Island Images · 1.13
+### 6.2 Island Images · 1.14-rc.d68f1c8ea416
 
 - Crop the entire BBox for each issued ID, across all three roles. Keep overlapping content in each crop. Leave CoreBBox and page coordinates intact. Do not add margins, draw labels over pixels or enlarge small crops.
 - Reuse the full oriented OCR page at the inventory dimensions. Keep references to its compressed bytes through reread cleanup. If unavailable, convert the BBox to the oriented review raster and round outward. Record which raster and pixel window were used.
 - Decode each source page once per inventory and reuse the images during Membership recompilation. Use Fixed 1536 with Lanczos for the long edge of larger crops.
-- Validate every crop against the original inventory. Send it once unless the island is FIXED with an overview and no open dependency. Label solver views, reference plans, other Supporting Evidence and Document Context separately. Keep the selection of island crops independent of page overview selection.
+- Validate every crop against the original inventory. Send it once unless the island is FIXED with an overview and no open dependency. In joint Membership use the issued Role for every caption, including renders and photographs eligible for comparisons. Retain the original Type in the inventory. Keep the selection of island crops independent of page overview selection.
 
 [membership_images.py](../agents/membership_images.py) · [image checks](../tests/test_membership_images.py)
 
-### 6.3 Island OCR & Dimensions · 1.12
+### 6.3 Island OCR & Dimensions · 1.13-rc.885780fd4535
 
 - Reuse unambiguous spatial OCR links for supplemental comparisons without promoting supporting sources.
 - After a stamp correction, refresh all groups on the affected sheets only. Keep source and annotation order and reuse printed item marks.
@@ -361,15 +363,15 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [membership_ocr.py](../agents/membership_ocr.py) · [drawing text](../agents/detection_view_text.py) · [handoff checks](../tests/test_membership_ocr.py)
 
-### 6.4 Page Context · 1.11
+### 6.4 Page Context · 1.12-rc.2f4c0b139dec
 
 - Include one full-page overview for each sheet with at least one Product View or an eligible non-reference render or photograph. Preserve individual crops for sheets without an overview.
-- Render the oriented page at up to 1024 pixels on the long side. Overlay the original Python island IDs and their BBoxes once. Keep ordered page context next to its crops, and preserve the global inventory.
+- Render the oriented page at up to 1024 pixels on the long side. Overlay the original Python island IDs and their BBoxes once. Send each overview before the crops on that page. Allow open comparisons, projection calls and ownership checks. Keep the global inventory.
 - Express inventory BBoxes in the actual overview frame when available. Retain source pixel coordinates and page dimensions for sheets without an overview. Preserve the original boxes in Python.
 
 [Page rendering](../agents/anthropic_adapter.py) · [Eligibility](../agents/membership_inventory.py) · [Coordinate transforms](../agents/detection_coordinates.py) · [Checks](../tests/test_membership_images.py)
 
-### 6.5 Document Context · 1.10
+### 6.5 Document Context · 1.11-rc.af775f139cdc
 
 - Index every sheet in source order, including sheets with no island or Product View. Preserve island IDs, Type and Role counts and the presence of a 6.4 overview. Reference covers, indexes, plans, schedules and other context by existing IDs. A sheet without a Product View keeps all its islands in the context index with their original Roles.
 - Decode native PDF PageLabels. Compare a sheet mark with complete OCR literals in the same sheet's title_block. Preserve unmatched labels internally and all matches when multiple stamp boxes overlap.
@@ -382,7 +384,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [Document Context](../agents/membership_context.py) · [Provenance](../agents/document_provenance.py) · [Context tests](../tests/test_membership_context.py) · [Signed test assets](../tests/test_document_provenance.py)
 
-### 6.7 Input Volume & Request Planning · 1.11
+### 6.7 Input Volume & Request Planning · 1.12-rc.1f8abb245e73
 
 - Keep each Ownership source link as an object with required string fields `source`, `anchor`, `mark` and `witness`. Allow an empty list. Report malformed links independently and retain valid links and annotation assignments.
 - Keep all selected island crops, reference plans, page overviews and evidence in the same primary Membership request. Discovery batches do not partition the comparison. Include ownership in that answer. Check crop, overview and worklist delivery before sending.
@@ -391,7 +393,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 - For routing use the full non-image byte count plus patches and the response reserve. Below 80% of the 1M context window, stay local. At or above 80% or with missing dimensions, count the prepared input through the provider. Reject a known token overflow including the output reserve. If the count is unavailable record it as unknown and leave final enforcement to the API.
 - Reserve at least the view-based allowance. Take the larger of that and 2,048 plus 96 per issued pair and 48 per source or annotation, capped at the provider output limit.
 - Do not resend the complete Membership request after a malformed or truncated answer. Preserve the failure for diagnosis.
-- Record the local estimate, image count, request bytes, output allowance, count route, provider count when available and timing in the request audit. Keep the canonical request hash separate from the stream body size.
+- Record the local estimate, image count, request bytes, output allowance, count route, provider count when available and timing in the request audit. Keep the canonical request hash separate from the stream body size. Before counting, check the final prompt, schema, evidence digest, page order, image bytes and captions against the source catalog. Refuse a changed request before streaming. Record ordered IDs and image digests in the private receipt, including for empty or truncated responses.
 
 [Membership wire format](../agents/detection_membership_wire.py) · [request construction](../agents/anthropic_adapter.py) · [capacity checks](../tests/test_membership_capacity.py)
 
@@ -412,7 +414,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 - Use one document default for every sheet. A printed suffix affects only the corresponding value. Keep empty views out of scale voting.
 - Convert to exact decimal mm with approximate readings at full value. Retain a suspected joined decimal unless two adjacent positions have independent support.
 
-### 7.3 Dimensional Fingerprint · 1.7
+### 7.3 Dimensional Fingerprint · 1.8-rc.a77a9495ab42
 
 - Include former 7.4 Dimension Weight & Rarity. Count each confirmed document position once, including dimensions outside technical views. Reuse the same table for cross-sheet ranking and calibrated comparisons.
 - Issue stable dimension tokens from source IDs. Shorten each occurrence ID only inside its own fingerprint row and keep full citations across rows. Keep physical repeats separate and alternatives linked. Include empty eligible views.
@@ -423,13 +425,13 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 - Compute the existing scores and features before Membership and reuse them on the same evidence. Keep weights, distance, similarity cutoffs and precision. A score and its source matches count once.
 
-### 7.6 Projection Compatibility · 1.5
+### 7.6 Projection Compatibility · 1.6-rc.20603fc001f1
 
 - Test all three orientations. Require distinct reference glyphs and compatible dimensions to confirm a comparison.
 - Compare eligible views first. A supplementary source can help compare drawings but cannot create or join an item. Keep equal competitors unresolved.
 - Use independent directions for tentative comparisons. Without vectors rely on printed evidence and retain candidates only.
 
-### 7.7 Visual Similarity · 1.4
+### 7.7 Visual Similarity · 1.5-rc.429f4c63f3b7
 
 - Preserve the same-scale outline and horizontal span checks. Retain unique visual support for sparse dimensions. A pixel match alone cannot establish ownership.
 
@@ -439,7 +441,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 - Across sheets use indexed, independent dimensions. Require joint occurrence for rare combinations. Prefer nearer sheets when purely numeric alternatives compete. On adjacent sheets accept a single supported overlap with compatible measured geometry or a unique corroborating view.
 - Keep explicit item captions. Optionally match an unambiguous repeated item field on two sheets to localized elevation references. Preserve geometric nominations on unmarked sheets.
 
-### 7.10 Candidate Pair Queue · 1.4
+### 7.10 Candidate Pair Queue · 1.5-rc.4c125ed8e0cc
 
 - Merge reasons by unordered pair. Keep deterministic Q and X IDs, authored references and third-view IDs. An explicit projection can have zero geometric similarity. Pass the issued Q/X pairs with their comparison features to block 8. No ownership decisions.
 
@@ -447,18 +449,18 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 8. Membership
 
-### 8.1 Membership Prompt · 1.3
+### 8.1 Membership Prompt · 1.4-rc.b8a9681e8af2
 
 - Use one English prompt and one structured inventory. After routing, send required crops, overviews and OCR groups once. Keep FIXED anchors whenever an OPEN pair, witness, projection, owner alternative, shared reading, note or ambiguous reference needs them. Retain the full inventory, document weights and established assignments.
-- Include localized observations, conflicting evidence and provisional links in the issued pair rows. Keep the complete evidence receipt in the private audit. Mark VERIFY IDENTITY, VERIFY SUPPORT and COMPARE explicitly. Each requires a verdict.
+- Include localized observations, conflicting evidence and provisional links in the issued pair rows. Keep the complete evidence receipt in the private audit. Mark VERIFY IDENTITY, VERIFY SUPPORT and COMPARE explicitly. Each requires a verdict. Bind registered occurrence IDs to the correct endpoint and require both crops for every open comparison.
 
-### 8.2 Membership JSON Schema · 1.3
+### 8.2 Membership JSON Schema · 1.4-rc.82a267c4cdc0
 
 - Keep one fixed-size grammar. Return each open pair_id once with its verdict and observations in the same row. Preserve literal field names and reject duplicate keys before parsing.
 - An explicit confirm cites only the supplied proposal for that pair. An unexplained refusal of a proposed link cannot stand in for an assessment. New combined links require two independent criteria.
 - Use one island_actions row per SOLO island with the conditional if_unassigned choice. Account for each SOURCE through ownership, pending review or an explicit unused_sources row. Python accounts for verified administrative CONTEXT. Python applies standalone or unrelated only to islands without established links, assignments or pending review.
 
-### 8.3 Document Structure & Assembly Set · 1.3
+### 8.3 Document Structure & Assembly Set · 1.4-rc.233e65e342d0
 
 - Respect document, sheet, annotation and island scope. Keep original Roles and audit justified exceptions.
 - Resolve marks and captions with their local pointers. Read printed geometry or page pixels. Use scoped references outside the queue to assign existing sources or clarify review. They never create identity edges.
@@ -476,7 +478,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 - Use independent outside spans or an end division registered across one projection set to attach a third view to an existing group.
 - Check a sole elevation against its measured extent, internal divisions, scope and competitors. A nearby section or detail requires registered divisions and a projection set or confirmed parent. Retain consequential ambiguity for review.
 
-### 8.6 Shared Source Ownership · 1.3
+### 8.6 Shared Source Ownership · 1.4-rc.495cf9e200f8
 
 - Assign one or more owners in the same answer. Pass shared sources by existing IDs and preserve independently marked depictions.
 - A shared source can support multiple established groups. It cannot merge them. Preserve all directed comparisons. Consolidate repeated references to one owner and retain different owners.
@@ -486,7 +488,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 - Bind annotations and out-of-inventory OCR notes by scope. Preserve administrative exclusions and undecided assignments.
 
-### 8.8 Membership Output · 1.3
+### 8.8 Membership Output · 1.4-rc.b2f948b4eb5e
 
 - Derive Member only from accepted technical edges and valid assignments. Check pair, island, assignment and evidence coverage separately. Retain answers, Review Required and gaps for verification.
 - Reject omissions, duplicate decisions, invalid assignments and contradictory evidence before assembling the Registry. Keep a scoped pending decision alongside confirmed items. Count pending notes separately from islands. An explicit insufficient pair verdict cannot supply an island status.
