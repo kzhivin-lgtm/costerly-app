@@ -1,5 +1,81 @@
 # Detection Agent benchmark
 
+## Detection 15.2 · isolated staging candidate · 31 December 2026
+
+[verified] Offline integration reproduced the agreed routing B, neighborhood
+and projection rules and ownership C. Base ee4c2f0 failed on valid island
+accounting. The new prompt and fixed schema separate the original Python
+inventory from the provider's open work. The four criteria run once.
+Python derives Member. When an unassigned view cannot stand alone, a
+concrete exclusion is distinct from absence of sufficient evidence.
+Shared marks and projections may explain a count question without joining
+the addressed items.
+
+The 22 adverse controls matched the approved groups, edges, directed
+uses, final statuses and pending IDs. Python answered 265 of 1,410
+comparisons, leaving 1,145 open. The combined results retained 147 groups,
+15 solo placements, 103 distinct source uses, 865 settled and 172 pending
+islands. All passed 8.8. Only five were fully settled. The 73 questions
+include scripted refusals across reconstructed inventories. They are not
+a forecast. The reference key retained 226/243 positives with 0/323
+negative joins. Fifteen links await an owner and two were already missing.
+Additional positive uses concentrate on repeated Floor 06 drawings.
+
+Two archived answers projected onto the new Floor 06 worklist produced
+the same result in local adapter tests. Of 108 comparisons, Python handled
+23 and 85 stayed open. The request asked for 61 conditional actions across
+87 original IDs. Verify the three recovered solo views on sheets 3, 10
+and 14, the sheet 4 count question, 15 groups and 13 distinct source uses.
+Both runs kept 85 settled and two pending IDs. TV Unit kept one object,
+one attached render, six comparisons, 13 settled IDs and five uses.
+Archive round trips used simulated storage and database clients.
+
+Retest on isolated staging with fresh provider responses. Check actual
+items and source coverage against drawings and accepted 14.13, full
+accounting against 15.1, one primary call, live archive retrieval, File
+Review and time per file. Counts above apply to the frozen inventories.
+No live quality or latency claim follows from replay. Private evidence
+is in membership-8/schema-8.2/validation-8.2/integration-15.2.
+
+## Membership 8.1 and 8.2 · local candidate after 15.1 · 31 December 2026
+
+[verified] Keep the controlled handoff for further testing. No release.
+The original Floor 06 response yielded 46/87 valid statuses after all
+108 comparisons. The two literal-key variants exceeded the provider
+grammar budget. The intermediate fixed schema returned all 87 island
+rows but yielded 81 valid statuses. Automatic review blocked the next
+request. The owner then authorized three new requests.
+
+[verified] The final conditional schema passed structural validation
+on all three provider replies. All three failed 8.8 in the local
+adapter. On the same reconstructed Floor 06 input, the two replies
+agreed on 106/108 verdicts. Q046 and Q050 changed. Six and four VERIFY
+rejections respectively had no evidence. Both assigned sources to
+unestablished owners on sheet 6. Both had 86/87 valid statuses.
+TV Unit had 6/6 comparisons and 13/13 statuses but duplicated its
+render assignment to the same anchor. A single offline removal of the
+duplicate preserved Q004 and produced one object. No model retries or
+deployment. See validation-8.2/final-three.json beside the report below.
+
+The four criteria and proposed assembly matched the frozen experiments
+on 22 inventories from five PDFs, 1,410 comparisons per mode. With
+explicit scripted confirmations, 241/243 labeled positives and zero
+of 323 negatives were connected, or 201/243 and zero of 323 without
+vector evidence. There are 844 ungraded pairs. The existing two native
+misses concern sheet 3 plan pairs. Reordered decisions preserved the
+result. Scripted refusals did not create links. The additional f7297302
+case covered 108/108 comparisons and 87/87 islands under controlled
+responses. Six directed assignments resolved to three distinct uses.
+All 253 injected faults stopped. The 521 synthetic controls and 16
+status scenarios reproduced the frozen outputs, including known misses.
+
+The component, Registry and simulated audit path passed on all 23
+inventories. Four full adapter replays used one scripted request each.
+The negative adapter controls blocked missing actions and truncation.
+The browser processing fixture is separate from live File Review.
+See membership-8/schema-8.2/validation-8.2/report.md in the private
+benchmark workspace for measurements and remaining acceptance checks.
+
 ## Detection 15.1 · isolated staging verification · 31 December 2026
 
 The approved candidate combines the three local changes below on top of

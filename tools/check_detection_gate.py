@@ -151,9 +151,14 @@ LINKS = {
     "agents/membership_images.py#build_island_images": {"PixelMap", "_adaptive_side", "_page_image"},
     "agents/membership_input.py#prepare": {
         "worklist", "format_island_ocr", "inventory_line", "format_document_context",
-        "fingerprint_lines", "pair_lines",
+        "fingerprint_lines", "pair_lines", "route", "observations",
     },
-    "agents/membership_decisions.py#resolve": {"separate_conflicts", "is_membership_view", "Membership"},
+    "agents/membership_routing.py#route": {"promote", "separate_conflicts", "_confirmed_proof"},
+    "agents/membership_decisions.py#resolve": {
+        "separate_conflicts", "is_membership_view", "Membership", "reconcile", "require_scope",
+    },
+    "agents/membership_evidence/status.py#reconcile": {"classify", "review", "claims_from", "project"},
+    "agents/membership_evidence/ownership.py#project": {"decisions"},
     "agents/island_discovery.py#discover": {
         "classifier", "assign_types",
         "build_pages",
@@ -344,7 +349,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "15.1"
+        current.get("detection") != "15.2"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

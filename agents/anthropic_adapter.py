@@ -4442,7 +4442,7 @@ def run_anthropic_detection_visual_registry_agent(
             )
         provisional = cache["membership_evidence"]
         review_prompt_with_membership_contract, membership_review_schema = membership_input.contract()
-        review_handoff, issued_pairs, input_audit = membership_input.prepare(
+        review_handoff, membership_route, input_audit = membership_input.prepare(
             catalog=zone_sources, frames=review_coordinate_frames,
             overview_maps=overview_maps(review_coordinate_frame_audit, review_page_context_audit),
             rows=page_readings, notes=sheet_annotations, shown=shown_fact_ids, context=document_context,
@@ -4451,6 +4451,7 @@ def run_anthropic_detection_visual_registry_agent(
             projections=comparisons, queue=candidate_queue, remote=remote_scores,
             references=review_same_page_queue_audit["evidence_references"], provisional=provisional,
         )
+        issued_pairs = membership_route.pair_map
         del originals
     else:
         del originals
@@ -4643,7 +4644,9 @@ def run_anthropic_detection_visual_registry_agent(
     review_retry_reason: str | None = None
     review_raw_text = extract_text_from_claude_response(review_response)
     try:
-        review_raw_payload = json.loads(review_raw_text)
+        review_raw_payload = (
+            membership_input.parse_answer(review_raw_text) if joint_membership else json.loads(review_raw_text)
+        )
     except json.JSONDecodeError as initial_error:
         review_json_error: json.JSONDecodeError | None = initial_error
         retry_budget = membership_retry_budget(review_initial_max_tokens, review_plan["input_tokens"])
@@ -4740,7 +4743,7 @@ def run_anthropic_detection_visual_registry_agent(
             membership = resolve(
                 joint_answer, pairs=issued_pairs, catalog=zone_sources,
                 notes=sheet_annotations, inventory=dimension_inventory_audit, marks=item_marks,
-                provisional=provisional,
+                provisional=provisional, routing=membership_route,
             )
         except (ValueError, TypeError, AttributeError, KeyError) as error:
             review_diagnostics["membership_contract_error"] = type(error).__name__

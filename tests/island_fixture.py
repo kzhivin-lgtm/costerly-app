@@ -38,12 +38,13 @@ def sheet(*cards, p=1, excluded=()):
 
 def solo_membership(group_id):
     return dict(
-        pair_decisions=dict(decisions=[], observations=[]),
+        pair_decisions=[],
         source_ownership=dict(source_links=[], unassigned_notes=[]),
-        island_statuses=dict(member=[], unrelated=[], role_exceptions=[], standalone=[
-            dict(group_id=group_id, item_basis="Complete dimensioned elevation.",
+        role_exceptions=[],
+        island_actions=[
+            dict(group_id=group_id, if_unassigned="standalone", reason="Complete dimensioned elevation.",
                  alternatives_excluded="No other views on this drawing.")
-        ]),
+        ],
         review_required=[],
     )
 

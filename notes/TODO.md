@@ -1679,7 +1679,11 @@ The offline replay below used a different Discovery response.
   database cancellation cause remain unknown. A scripted Floor 06 B
   audit measured 10.34 MB raw, 7.12 MB in drawing_text and 1.27 MB
   compressed. The 14.13 archived audit for B was already 10.60 MB.
-  [Owner approved, verified locally, 15.1 QA pending] The complete
+  [verified, failed audit only] Detection 15.1, f7297302. The failed
+  Registry receipt and its 444,068-byte archive were read back with
+  matching digest, size and RFQ scope. Verify the successful path and
+  File Review after the Membership issue below is resolved.
+  [Owner approved, verified locally] The complete
   Registry audit now uses private immutable gzip storage. SQL receives a
   small receipt with File Review projections and an idempotent event ID.
   Restore checks owner, run, size and digest. Failed runs retain their
@@ -4433,7 +4437,9 @@ mode. Confirming scripted answers preserved the component memberships
 and directed owners. An explicit refusal still cannot act as a link.
 The accepted joint rules remain provisional until model verification.
 See membership-8/input-8.1/joint-membership/integration/report.md.
-[P1 local experiment verified, 15.1 QA pending] Preserve the 1.5 and 7.1
+[P1 local experiment verified, 15.1 QA partial] Floor 06 f7297302 spent
+11.824 s on preparation and 3.598 s on evaluation. A failed run cannot
+establish end-to-end latency. Preserve the 1.5 and 7.1
 source reuse and selective ruler rendering in the candidate. On eight
 Floor 06 inventories local native Membership preparation and assembly
 fell from 25.91 to 12.02 s median. All 22 inventories matched in
@@ -4498,7 +4504,7 @@ solo views. See Stage II in the existing private Membership design.
 The 8.1 prompt was accepted for integration. These findings describe the
 pre-integration studies.
 
-[8.8, P1 approved for integration] The owner accepted the decisions in
+[8.8, integrated, fresh acceptance blocked below] The owner accepted the decisions in
 membership-8/input-8.1/membership-design.md under 8.8.
 One decision per Q/X with evidence, scoped attachments and annotations,
 one accounting per island and focused Review Required questions.
@@ -4506,7 +4512,7 @@ Derive provisional items in Python from the decisions to
 avoid duplicate group lists. Preserve solo and shared-only items.
 Keep coverage errors distinct from negative results.
 
-[8.2, P1 active, first live comparison failed acceptance] See
+[8.2 history, first live comparison failed acceptance] See
 membership-8/schema-8.2/report.md. Anthropic rejected the initial compact
 grammar. The owner approved one additional TV Unit request for the
 revised grouped form. Six completed calls, 285/285 pair IDs per form,
@@ -4527,7 +4533,161 @@ For the integrated block compare the primary call against both former calls
 (13.687 s and 12.099 s total per run). Report verification time and
 end-to-end Detection separately.
 
-[8.1–8.8, P1 active, Detection 15.1 approved for isolated staging]
+[8.1–8.8, P1 active, Detection 15.2 approved for isolated staging]
+Owner closed Standalone, Unrelated and Review Required for integration.
+Use routing B, measured neighborhood, projection support B, documentary
+review evidence and source consistency C. Keep the 14.13 checkpoint.
+On fresh Floor 06 and TV Unit runs verify complete original Q/X and
+island coverage, actual owners and counts, useful review questions,
+one request, private archive read-back, File Review and elapsed time.
+See DETECTION_BENCHMARK.md for the controls and outstanding gaps.
+Live acceptance remains pending. Block 9 requires separate approval.
+
+[15.1 history, first live Floor 06 blocked]
+[verified] On ee4c2f0, Floor 06 f7297302, all 108 pairs were answered,
+but 35 islands were absent and all six Standalone IDs also appeared as
+Member. The sole review had invalid scope. No identity edge survived.
+All six combined verdicts omitted supplemental observations. Both
+duplicate-removal trials still had zero accepted edges. 8.8 correctly
+blocked Registry. The failure archive restored successfully. Keep this
+as a regression case for 8.1 and 8.2. See the private
+membership-8/schema-8.2/coverage-15.1-f7297302.json.
+[Owner approved, P1 active, final contract failed fresh verification]
+Use one self-contained proof per pair, explicit confirmation of supplied
+proposals and Python-derived Member. Apply the single conditional island
+instruction only to remaining islands. Keep the strict 8.8 stop.
+All 22 saved inventories and f7297302 passed controlled component,
+ownership and archive checks. All 253 injected faults stopped. Two
+keyed schemas exceeded provider grammar limits. The first fixed-schema
+response had 108 answers but only 81 valid island statuses out of 87.
+It failed. Retire the no-action variant. The owner subsequently
+authorized three more Haiku calls without retries or deployment.
+[verified] All three returned every issued ID and failed 8.8. The two
+identical Floor 06 inputs yielded 102 and 104 valid comparisons out
+of 108, with 86/87 valid statuses both times. Check unexplained VERIFY
+refusals, the unestablished sheet 6 owners and variable sheet 7 groups.
+TV Unit duplicated its render assignment in Q004 and source_links.
+Removing that duplicate alone in a local control yielded one item.
+[Routing B, integrated in 15.2, offline verification]
+Remove repeated decisions and duplicate ownership. Test Python resolving
+every Q/X once, retaining independently proven links and enforcing all
+group and conflict checks. A proposal alone is insufficient. Ask Haiku
+only for unresolved comparisons, conditional solo decisions and missing
+source assignments. Route evidence-backed challenges to scoped review.
+Use directed pair decisions for queued attachments and source_links only
+outside that scope. Python resolves each source to its actual items once,
+preserves distinct owners and merges evidence for the same use. Compare
+link retention and false joins on the frozen key, sheet 6 owners and TV
+render ownership. Require explanations for disputed proposals.
+[verified] First offline experiment completed. B adds only one round of
+independent measurements to two different members of one fixed group.
+The local graph secured 192/243 known positives vs 158 for A. All 34
+additional observations were on Floor 06 sheets 8 and 13. Open pairs
+fell from 1,179 to 1,145 of 1,410. Controlled replays retained 241/243,
+0/323 false joins and 22/22 complete inventories in both variants.
+Two shared layouts on sheet 3 remain open. A temporary single owner
+cannot settle a relationship while other assignments remain pending.
+On f7297302 B took 17/19 direct proposals and six directed assignments.
+Both saved replies then passed 8.8 and yielded the same 12 groups. A
+stopped on Q077 and Q081 twice. This is offline evidence only.
+Use the frozen B rule from routing-1/routing.py. Do not chain additions,
+count repeated readings twice, or merge competing owners. Approval of B
+does not accept the model's final groups. Fresh reduced-request quality
+remains unknown. Check Q024 (declined) and Q053 (added) separately.
+See membership-8/schema-8.2/validation-8.2/routing-1/report.md.
+[Neighborhood B, integrated in 15.2, offline verification]
+[verified] Both saved replies excluded the same five front elevations
+as incomplete solo depictions. No scoped review covered those five.
+On sheets 10 and 14 the only Product View had a supplied section and
+plan, no same-page pair and no directed assignment. Sheet 3 view 12
+had weak matches. Sheet 4 views 4 and 5 had a disputed pair Q024.
+The conditional Unrelated rule allows inability to stand alone as a
+reason. The resolver checks reason presence, not exclusion evidence.
+[verified] Both saved f7297302 replays with routing B recovered the rear
+run on sheet 3 and the front on 10 from contextual proof. Including the
+nearby section and its registered divisions recovered the front on 14.
+The two mirror walls on 4 remain one count question. Each local adapter
+run retained 12 groups and added three. Strict 8.8 allowed 85 settled plus
+two pending IDs. Controlled refusal tests across 22 inventories passed
+the gate with 15 reviewed solo placements and no observed false ones,
+but 77 questions and only 5/22 fully settled. Fifteen previously positive
+support relations require an owner. No automatic solo or review credit.
+[Owner approved, offline only] Use neighborhood of
+sections and details to inform ambiguous facade decisions. Proximity
+alone admitted four unproved solo items in 30 synthetic cases. Interval
+matching alone admitted two. Joint filtering admitted none of the 21
+negative cases, retained nine positives. Real detail cases still needed.
+[Status trial 2, integrated in 15.2, offline verification]
+Use Review Required for a consequential ambiguity backed by evidence.
+There is no target review rate. Keep disputed IDs, competing outcomes
+and the concrete decision needed. Never hide a missing decision under
+Unrelated. The remaining stress cases are not a live review forecast.
+The 77 controlled questions span 158 technical IDs plus 14 dependent
+sources. Of these questions 62 are from nine reconstructed technical-only
+inventories with unknown types (Apartment 52, HSL 07 seven, Adda three).
+Floor 06 accounts for 15, including eight repeats of the same sheet 9
+scope dispute. TV Unit contributes zero. Do not infer live model load.
+[verified] A repeated the approved neighborhood policy. B assigned five
+previously pending projections to established groups once each. Four
+are repetitions of Floor 06 sheet 4 and one is HSL 07 sheet 5. B and
+C closed 5/12, leaving 72 questions and 167 pending IDs. The ten new
+pair associations are ungraded. The 147 groups, 15 solo placements,
+226 keyed positive relations and all exclusions were identical. Zero
+of 323 negatives joined. The strict gate passed 22/22 with 5/22 fully
+settled. Both saved f7297302 answers retained the sheet 4 count question
+Q024, 85 settled and two pending IDs. No new model calls or deployment.
+C verified item 07 and projection labels on all seven Apartment inputs.
+The opposing walls still need a scope decision. No physical identity
+follows from the shared plan. All 52 focused cases and six invalid
+handoffs behaved as expected. See the report for limits and prior gaps.
+[Owner approved, integrated in 15.2] Retain status trial 2 B. Use C's documentary facts to explain Review Required,
+without the experimental automatic assembly rule. Keep one use per
+source and established component. Never create identity from a shared
+plan. Check new assignments against independent physical cases.
+[Owner request, residual status audit completed]
+[verified] All 72 controlled rows cover 167 pending IDs. Of these rows
+61 come from reconstructed inventories with unknown types. There were
+62 generic question texts and ten with the item 07 evidence. This is
+an adverse conditional-answer test. No live review rate is established.
+[Agent assessment] Retain 25 count or scope questions, perform ordinary
+Membership assessment first for 41, check three Adda queue gaps and
+carry three local C subquestions with item 07 without dropping IDs.
+[verified] Proof for recovered solo items and the resulting Unrelated
+decisions can disagree. Of 22 candidate uses on the controlled data,
+two were assigned and 20 had no owner. Both saved f7297302 replays
+left the same four sources Unrelated, including a corroborating cut.
+Inserting the missing unqueued uses in source_links passed 8.8 and
+retained groups, solo placements and questions. This only verifies
+the mechanical handoff, not automatic ownership or live acceptance.
+[Owner approved C, integrated in 15.2, offline verification]
+[verified] A retained trial 2 B with C documentary explanations. B linked
+the 20 missing sources of solo evidence. Trial 3 C also accounted for
+other localized off-queue calls, adding 42 uses in total for 34 sources.
+The original 147 groups, 15 solo placements, all 226 positive relations
+and all prior pending scopes survived. Zero of 323 negative pairs joined.
+All 22 passed 8.8, five fully settled. Four additional sheet 9 plans
+wait on existing owner decisions. A called facade on sheet 11 generated
+one new material question. The 73 stress questions cover 172 IDs.
+Both archived extra Floor 06 responses kept 15 groups and produced 13
+distinct source uses, including ten additions. The original 108 pairs,
+85 settled statuses and two pending mirror elevations were accounted for.
+TV Unit kept one item, one attached render and five distinct source uses.
+All three local adapter replays passed simulated audit restoration.
+73 focused and 56 inherited checks passed. The ordinary completeness
+gate alone missed ten intentional use omissions. Trial 3 caught all ten.
+[Owner approved] Retain the trial 3 C consistency check. Preserve one assignment
+per source and established owner with the scoped evidence, and all
+directed pair decisions. Keep explicit exclusions and focused questions
+with alternatives. Live reduced-request behavior remains unverified.
+[Owner approved intermediate staging deployment] Require a clean Detection
+Gate and UI release gate. Keep the live acceptance checks above open.
+See membership-8/schema-8.2/validation-8.2/status-3/report.md.
+See membership-8/schema-8.2/validation-8.2/status-2/review-audit/report.md.
+See membership-8/schema-8.2/validation-8.2/status-2/report.md.
+See membership-8/schema-8.2/validation-8.2/status-1/review-origin.csv.
+See membership-8/schema-8.2/validation-8.2/status-1/report.md.
+Do not bypass 8.8. The three-call allowance is spent. See the private
+membership-8/schema-8.2/validation-8.2/report.md.
 Verify the four criteria, provisional assembly, single delivery, 8.8,
 audit recovery and actual groups on Floor 06 and TV Unit. Keep 14.13
 as the accepted checkpoint until fresh results have been reviewed.
@@ -4541,13 +4701,13 @@ statuses were missing, none pending. Twelve source links cannot
 establish ownership in this answer. In offline omission checks, both
 Floor 06 B and TV Unit returned succeeded with zero items despite missing
 statuses. The adapter records coverage gaps without enforcing completion.
-[Owner approved, verified locally, 15.1 QA pending, 8.8] Stop before Registry
+[8.8 verified on the failed 15.1 run, positive case pending] Stop before Registry
 on invalid pair, island, evidence, assignment or note coverage. Preserve
 valid scoped review alongside confirmed items and explicit exclusions.
 All 22 saved queues passed the omission controls. The three saved
 adapter replays rejected absent statuses and retained failure diagnostics
 after one scripted primary call. No model or deployment.
-[P1 active, 8.1 and 8.2, agent proposal pending] The QA response used
+[15.0 history] The QA response used
 only dimensions or structure on 63 pairs with matched measurements.
 The 36 other pairs received a generic response. No supplemental facts.
 The deployed route lacked the localized findings. The local candidate

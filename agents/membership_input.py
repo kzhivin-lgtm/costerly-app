@@ -1,8 +1,8 @@
 """Membership 8.1. Build a single input from the 6.x inventory and 7.10 worklist."""
 
+import json
 from collections import defaultdict
 from functools import lru_cache
-import json
 from pathlib import Path
 
 from agents.membership_context import format_document_context
@@ -20,6 +20,18 @@ def contract():
     )
 
 
+def parse_answer(text):
+    """Reject duplicate JSON keys before they can hide an earlier verdict or disposition."""
+
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise json.JSONDecodeError("Duplicate Membership field", text, 0)
+        return obj
+
+    return json.loads(text, object_pairs_hook=unique)
+
+
 def compact(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
@@ -35,7 +47,7 @@ def worklist(queue):
 def fingerprint_lines(inventory, weights, unit, rows, ledger):
     """Keep the SF ledger and original coordinates in Python. Expose citable occurrence IDs."""
     by_id = {r["fact_id"]: r for r in rows}
-    yield "DIMENSIONAL FINGERPRINT. Document unit " + unit + ". [mm,document count,weight]"
+    yield ("DIMENSIONAL FINGERPRINT. Document unit " + unit + ". [mm,document count,weight]")
     yield compact([[x["mm"], x["count"], round(x["weight"], 6)] for x in weights["values"]])
     yield (
         "By island [outline px,horizontal span px,measurements]. Each measurement is "
@@ -69,18 +81,26 @@ def fingerprint_lines(inventory, weights, unit, rows, ledger):
         yield (
             view["group_id"]
             + " "
-            + compact([view.get("pixel_outline_px"), view.get("pixel_horizontal_span_px"), values])
+            + compact(
+                [
+                    view.get("pixel_outline_px"),
+                    view.get("pixel_horizontal_span_px"),
+                    values,
+                ]
+            )
         )
 
 
 def pair_lines(queue, scores, pairs, evidence):
     yield (
-        "CANDIDATE PAIR QUEUE. Each row is [pair ID,A,B,7.5 score,matched "
+        "CANDIDATE PAIR QUEUE. Each row is [pair ID,A,B,task,7.5 score,matched "
         "[A mm,B mm,repeat count],other evidence]. Compare every row including zero and null scores. "
         "Q is local and X is cross-sheet. For directed support A supports B means B is the owner. "
         "Local observations use document [method,source,target,label], registered [method,A occurrence IDs,"
         "B occurrence IDs], shape and joint [method,witness ID]. Verify provisional technical links and "
-        "support [source,owner,reason] against the drawings. Context is indirect. Check lookalikes, "
+        "support [source,owner,reason] against the drawings. VERIFY IDENTITY tests provisional. "
+        "VERIFY SUPPORT tests the directed support. COMPARE has no proposed answer. "
+        "Context is indirect. Check lookalikes, "
         "partitions and competing owners. Missing observations are neutral. Decide every pair independently."
     )
     for token, pair in pairs.items():
@@ -96,16 +116,35 @@ def pair_lines(queue, scores, pairs, evidence):
             extra["reasons"] = row["reasons"]
         if chain := scored.get("dimension_chain_match"):
             extra["chain"] = {
-                k: chain[k] for k in ("axis", "chain_view", "total_view", "total_mm", "values_mm") if k in chain
+                k: chain[k]
+                for k in ("axis", "chain_view", "total_view", "total_mm", "values_mm")
+                if k in chain
             }
         for key in ("pixel_outline", "pixel_horizontal_span"):
             if key in scored:
                 extra[key] = scored[key]["match"]
-        observed=evidence[token]
+        observed = evidence[token]
+        task = "COMPARE"
+        if "provisional" in observed:
+            task = "VERIFY IDENTITY"
+        elif "support" in observed:
+            task = "VERIFY SUPPORT"
         if "witness_ids" in observed and "witness_ids" in extra:
-            observed=dict(observed,witness_ids=sorted(set(observed["witness_ids"])|set(extra["witness_ids"])))
+            observed = dict(
+                observed,
+                witness_ids=sorted(set(observed["witness_ids"]) | set(extra["witness_ids"])),
+            )
         extra.update(observed)
-        yield compact([token, *pair, scored.get("dimension_similarity_score", row.get("score")), values, extra])
+        yield compact(
+            [
+                token,
+                *pair,
+                task,
+                scored.get("dimension_similarity_score", row.get("score")),
+                values,
+                extra,
+            ]
+        )
 
 
 def prepare(
@@ -129,12 +168,24 @@ def prepare(
     provisional,
 ):
     """Render each evidence section once. Never parse the rendered text back into the catalog."""
+    from agents.membership_routing import route
+
     pairs = worklist(queue)
+    routing = route(pairs, catalog, inventory, provisional)
+    waiting = routing.waiting
+    open_pairs = {t: p for t, p in pairs.items() if t in waiting}
     scores = {
         tuple(sorted((s["group_id_a"], s["group_id_b"]))): s for s in graph["dimension_similarity_candidates"]
     }
     scores.update(remote)
-    lines = ["ISLAND INVENTORY. Bounds in overview pixels if present, otherwise page pixels."]
+    # Keep the two finite worklists adjacent, after the bulk evidence, with one row per ID.
+    administrative = {n["annotation_id"] for n in notes if n.get("administrative")}
+    independent = [n["annotation_id"] for n in notes if n["annotation_id"] not in catalog]
+    islands = [
+        f"ISLAND INVENTORY. {len(catalog)} islands. Send island_actions only for the "
+        f"{len(catalog) - len(routing.members)} rows marked OPEN, in order. "
+        "Bounds in overview pixels if present, otherwise page pixels."
+    ]
     for view in catalog.values():
         page = view["page_number"]
         size = frames[page]["fusion_dimensions"]
@@ -142,7 +193,10 @@ def prepare(
         box = [view["bbox"][k] for k in ("top_left_x", "top_left_y", "bottom_right_x", "bottom_right_y")]
         if page in overview_maps:
             box, dims = overview_maps[page].box(box), overview_maps[page].target
-        lines.append(inventory_line(view, box, dims))
+        flag = "|administrative" if view["group_id"] in administrative else ""
+        state = "FIXED" if view["group_id"] in routing.members else "OPEN"
+        islands.append(inventory_line(view, box, dims) + flag + "|" + state)
+    lines = []
     ocr = format_island_ocr(rows, notes, shown)
     if len(shown) != len(rows):
         raise ValueError("Incomplete or duplicate Membership OCR ledger")
@@ -158,7 +212,9 @@ def prepare(
             + compact({p: [m["mark"] for m in group] for p, group in marks.items()})
         )
     if adjacent:
-        lines.append("Adjacent captions, verify scope " + compact({k: v["text"] for k, v in adjacent.items()}))
+        lines.append(
+            "Adjacent captions, verify scope " + compact({k: v["text"] for k, v in adjacent.items()})
+        )
     lines.extend(
         fingerprint_lines(
             inventory,
@@ -172,7 +228,9 @@ def prepare(
         lines.append("Projection observations. Evidence-only views cannot establish an item.")
         for hint in projections:
             body = {
-                k: v for k, v in hint.items() if k in ("page", "grade", "views", "dimensions", "evidence_only")
+                k: v
+                for k, v in hint.items()
+                if k in ("page", "grade", "views", "dimensions", "evidence_only")
             }
             if hint.get("calls"):
                 body["calls"] = {uid: call[0] for uid, call in hint["calls"].items()}
@@ -181,13 +239,29 @@ def prepare(
         lines.append("Context or support only, no new pair decisions " + compact(references))
     from agents.membership_evidence import observations
 
-    lines.extend(pair_lines(queue, scores, pairs, observations(provisional, pairs)))
+    if routing.members:
+        from agents.membership_evidence.assembly import parts
+
+        groups = parts({u for p in routing.local for u in p}, routing.local)
+        lines.append(
+            "FIXED technical items, each list is one item. No re-evaluation "
+            + compact(sorted(sorted(g) for g in set(groups.values())))
+        )
+        if routing.sources:
+            lines.append("FIXED assignments [source,owner anchor] " + compact(sorted(routing.sources)))
+    lines.extend(islands)
+    lines.append("Non-island note IDs for assignment, exclusion or review: " + compact(independent))
+    lines.append(f"OPEN comparisons for pair_decisions: {len(open_pairs)}.")
+    lines.extend(pair_lines(queue, scores, open_pairs, observations(provisional, pairs, routing=routing)))
     text = "\n".join(lines)
     return (
         text,
-        pairs,
+        routing,
         dict(
             islands=len(catalog),
+            local_decisions=routing.receipt(),
+            open_pairs=len(waiting),
+            open_islands=len(catalog) - len(routing.members),
             ocr_records=len(shown),
             ocr_scopes=len(positions),
             ocr_positions=sum(map(len, positions.values())),

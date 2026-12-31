@@ -121,8 +121,11 @@ def prepare(request):
     system = request.get("system") or ""
     if fmt.get("type") == "json_schema":
         schema = fmt["schema"]
-        # Classification already uses compact [number, type] rows.
-        if island_classification_schema(schema):
+        # Classification uses compact rows. Joint Membership needs its literal field
+        # names in the prompt and the raw reply for duplicate-aware validation.
+        if island_classification_schema(schema) or {"pair_decisions", "island_actions"} <= schema.get(
+            "properties", {}
+        ).keys():
             return request, None
         # Island contracts already use compact, literal page and zone keys.
         # Pass the raw reply to their duplicate-aware parser without re-encoding.

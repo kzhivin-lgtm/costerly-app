@@ -1381,6 +1381,7 @@ def infer(source, observations, mode, geometry=None, detail=None, patches=None):
         got = {e: [z for z in proofs if not set(z["refs"]) & unsafe] for e, proofs in got.items()}
         got = {e: p for e, p in got.items() if p}
     return got, dict(
+        item_fields=code,
         witness=sources,
         derived=saved,
         edits=edits,

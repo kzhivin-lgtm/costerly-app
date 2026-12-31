@@ -1,4 +1,4 @@
-"""Membership 8.3–8.7. Local evidence is provisional until every issued comparison is answered."""
+"""Compute the four criteria once and expose the proof behind each issued comparison."""
 
 from collections import Counter
 from contextlib import nullcontext
@@ -53,15 +53,22 @@ def compute(
             pages.close()
 
 
-def observations(result, pairs):
+def support_proposals(result):
+    """Use the same directed claims for delivery and for an explicit confirmation."""
+    support = {(a, b): reason for a, b, reason in result.graph.get("sources", ())}
+    for u, claim in result.ownership.items():
+        for v in claim["direct"]:
+            support.setdefault((u, v), "one established owner")
+    return support
+
+
+def observations(result, pairs, *, routing=None):
     """Bind all observations to Python-issued IDs. Do not duplicate OCR, measurements or images."""
     if set(pairs.values()) != set(result.rows) or len(pairs) != len(result.rows):
         raise ValueError("Membership evidence does not match the issued queue")
     graph = result.graph
-    support = {(a, b): reason for a, b, reason in graph["sources"]}
-    for u, claim in result.ownership.items():
-        for v in claim["direct"]:
-            support.setdefault((u, v), "one established owner")
+    support = routing.support if routing else support_proposals(result)
+    waiting = routing.waiting if routing else None
     links = set(graph["links"])
     review = {(a, b): q for a, b, q in graph["review"]}
     localized = {(a, b): v["reason"] for a, b, v in graph["localization"]}
@@ -69,6 +76,8 @@ def observations(result, pairs):
     relation = {(a, b): rel for a, b, rel in graph["status"]}
     records = {}
     for token, p in pairs.items():
+        if waiting is not None and token not in waiting:
+            continue
         r = result.rows[p]
         out = {}
         if r["docs"]:

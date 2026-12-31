@@ -109,8 +109,18 @@ def test_localized_documentary_signal_reaches_wire_and_receipt_once():
 
     positive = accepted(answer("ab", [decision("Q001", "a", "b")]))
     assert len(positive.edges) == 1 and positive.coverage["complete"]
+    confirmed = accepted(answer("ab", [decision("Q001", "a", "b", "confirm")]))
+    assert confirmed.coverage["complete"]
+    assert confirmed.edges[0]["evidence_facts"][0]["evidence_type"] == "Documentary Relations"
+    assert confirmed.edges[0]["evidence_facts"][0]["observation"].endswith(fields["Q001"]["document"][0][3])
+    unexplained = accepted(answer([], [decision("Q001", "a", "b", "insufficient_evidence")], unrelated="ab"))
+    with pytest.raises(MembershipCoverageError, match="unexplained_rejection"):
+        require_coverage(unexplained)
     for verdict in ("insufficient_evidence", "incompatible"):
-        negative = accepted(answer([], [decision("Q001", "a", "b", verdict)], unrelated=list("ab")))
+        row = decision("Q001", "a", "b")
+        row.update(verdict=verdict)
+        row["observations"][0]["observation"] = "The label C identifies a section on a different sheet."
+        negative = accepted(answer([], [row], unrelated=list("ab")))
         assert not negative.edges and negative.coverage["complete"]
     with pytest.raises(MembershipCoverageError):
         require_coverage(accepted(answer([], [], unrelated=list("ab"))))
@@ -248,19 +258,19 @@ def test_relabeling_occurrences_cannot_establish_a_second_basis():
         for u, n in zip("ab", (390, 510))
     ]
     for combined in (False, True):
-        msg = decision("Q001", "a", "b")
-        msg.update(
+        msg = decision(
+            "Q001",
+            "a",
+            "b",
+            "same_item_combined" if combined else "same_item",
             source_ids=["a1", "b1"],
             observation="The two widths are 1600 mm.",
             criterion="Dimensional Compatibility" if combined else "Structural Continuity",
-            basis="combined" if combined else "direct",
         )
         payload = answer("ab", [msg])
         if combined:
-            payload["pair_decisions"]["observations"].append(
+            msg["observations"].append(
                 dict(
-                    pair_ids=["Q001"],
-                    view_ids=["a", "b"],
                     criterion="Geometric & Visual Compatibility",
                     observation="Both objects have the same width.",
                     source_ids=["a1", "b1"],
@@ -315,8 +325,9 @@ def test_same_item_requires_a_cited_distinctive_local_pattern_or_a_separate_basi
     local = SimpleNamespace(graph=dict(links=[pair]), rows={pair: dict(dims=dims)}, ownership={})
 
     def check(refs):
-        msg = dict(
-            decision("Q001", *pair),
+        msg = decision(
+            "Q001",
+            *pair,
             criterion="Dimensional Compatibility",
             source_ids=refs,
             observation="The total span and the asymmetric return register in both views.",
@@ -350,22 +361,14 @@ def test_horizontal_opening_retains_contact_order_coordinates_and_pixels():
                 image[row : row + 2, :33] = 1
                 image[row, 44:86] = 1
             for mask in (image, image.T.copy(), np.zeros_like(image)):
-                opened = cv2.morphologyEx(
-                    mask, cv2.MORPH_OPEN, np.ones((1, length), np.uint8)
-                )
+                opened = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((1, length), np.uint8))
                 ref = cv2.connectedComponentsWithStats(opened, connectivity=8)[2][1:]
-                actual = np.asarray(structure.horizontal_runs(mask, length)).reshape(
-                    -1, 5
-                )
+                actual = np.asarray(structure.horizontal_runs(mask, length)).reshape(-1, 5)
                 np.testing.assert_array_equal(actual, ref)
 
 
-@pytest.mark.parametrize(
-    "rotation,curve", [(0, False), (90, False), (180, True), (270, True)]
-)
-def test_page_reuses_path_packet_and_recovers_missing_curve_points(
-    monkeypatch, rotation, curve
-):
+@pytest.mark.parametrize("rotation,curve", [(0, False), (90, False), (180, True), (270, True)])
+def test_page_reuses_path_packet_and_recovers_missing_curve_points(monkeypatch, rotation, curve):
     import pymupdf
 
     from agents.detection_dimension_chains import native_dimension_span_reader
@@ -410,9 +413,7 @@ def test_page_reuses_path_packet_and_recovers_missing_curve_points(
             return original(self, *args, **kwargs)
 
         monkeypatch.setattr(pymupdf.Page, "get_cdrawings", observe)
-        obj = Pages(
-            dims, [], {}, [], True, pdf, {1: (spans.path_packet, spans.symbols)}
-        )
+        obj = Pages(dims, [], {}, [], True, pdf, {1: (spans.path_packet, spans.symbols)})
         assert obj.projection(1, page, 1, set()) == expected
         assert draws == ([0] if curve else [])
         obj.close()
@@ -482,9 +483,7 @@ def test_repeated_layout_protects_mixed_ruler_registration(same_page):
                 "b": [x + offset, y, x + offset + 20, y + 10],
                 "vec": [(0, x, x + 20, y)],
             }
-            for i, (x, y, value) in enumerate(
-                [(5, 30, "400"), (100, 45, "300"), (60, 90, "200")]
-            )
+            for i, (x, y, value) in enumerate([(5, 30, "400"), (100, 45, "300"), (60, 90, "200")])
         ]
 
     left, right = labels("a", 0), labels("b", 50)
@@ -503,3 +502,26 @@ def test_repeated_layout_protects_mixed_ruler_registration(same_page):
     right[-1]["b"][1] -= 20
     right.append({**right[1], "id": "b3"})
     assert not ruler_requests(doc)[0]
+
+
+def test_confirmed_support_has_direction_and_cannot_be_an_identity_or_an_orphan():
+    catalog = {u: dict(page_number=1, role="Product View", representation_kind="plan_view") for u in "abc"}
+    proposed = SimpleNamespace(
+        graph=dict(links=[], sources=[("b", "a", "leader"), ("b", "c", "plan call")]), ownership={}
+    )
+    pairs = dict(Q001=("a", "b"), X1=("b", "c"))
+    data = answer("b", [decision(t, *p, "confirm") for t, p in pairs.items()], solo="ac")
+
+    def run():
+        return resolve(
+            data, pairs=pairs, catalog=catalog, notes=[], inventory=[], marks={}, provisional=proposed
+        )
+
+    result = run()
+    require_coverage(result)
+    assert not result.edges and result.included == {"a", "c"}
+    assert result.coverage["statuses"] == {"a": "Standalone", "b": "Member", "c": "Standalone"}
+    assert {(z["source"], z["anchor"]) for z in result.links} == {("b", "a"), ("b", "c")}
+    data["island_actions"][-1] = answer([], unrelated="c")["island_actions"][0]
+    with pytest.raises(MembershipCoverageError, match="invalid_assignment"):
+        require_coverage(run())

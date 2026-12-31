@@ -1,12 +1,12 @@
 {
-  "detection": "15.1",
+  "detection": "15.2",
   "status": "release",
   "count": 55,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.32",
+      "revision": "1.33",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -31,9 +31,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Bind failed and successful Registry evidence to the RFQ. Archive it privately and acknowledge the small SQL receipt before File Review.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "2875b6d87e6c4b43b6facc484f5ebfbfbea65e83d3bd574df3386fa76864ffff"
+      "note": "Select Detection 15.2 on isolated staging. Protect full audit persistence for the conditional Membership response.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "243c5717c1d30ea514188ff502539d94150da6e43f6d5ff0560d7beb747c5d4e"
     },
     "1.2": {
       "name": "Original",
@@ -308,7 +308,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.22",
+      "revision": "1.23",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -329,9 +329,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "note": "Preserve Discovery entry. The shared Membership path now enforces 8.8 before publishing the Registry.",
-      "sha256": "7154da89c9fb0ca8b5b3016e2717252061c8224fc44f3503d302e2c562c03438"
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "note": "Preserve Discovery entry on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "sha256": "27b58763d1ac8f7390fb22f0b4f986625d2fb8c7260f170390909de39add9fee"
     },
     "3.2": {
       "name": "Page inputs",
@@ -442,7 +442,7 @@
     },
     "3.7": {
       "name": "Discovery contract",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/schemas/island_discovery.json",
         "agents/island_inventory.py#contract",
@@ -460,9 +460,9 @@
         "4.1",
         "4.5"
       ],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Remove the dimension_unit field and unused responses. Keep normalization in 7.2.",
-      "sha256": "ff18e5c665908ed7e7e898f3b5a3c1ae2a7006d36a288983fc14ab2905cbc580"
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "note": "Preserve Discovery contract on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "sha256": "93880b1421800bbc4dc9e5a3f84e2ce6bb6de0132e6786c0c0d82107f4d80e70"
     },
     "3.8": {
       "name": "Island IDs and handoff",
@@ -733,7 +733,7 @@
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.12",
+      "revision": "1.13",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -792,13 +792,13 @@
         "7.8",
         "8.3"
       ],
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "note": "Preserve Island Inventory. The shared Membership path now enforces 8.8 before publishing the Registry.",
-      "sha256": "7d6a238e8bbb83202bf284def28c0d9cdd9a766fe0608225f638600a52a594f9"
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "note": "Preserve Island Inventory on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "sha256": "a28e57d419c123c1f0bdd944ca00791e1d8a4f0a565978208be523f2021cbc3a"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.11",
+      "revision": "1.12",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -812,13 +812,13 @@
         "6.7",
         "8.1"
       ],
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "note": "Preserve Island Images. The shared Membership path now enforces 8.8 before publishing the Registry.",
-      "sha256": "2be957049dd7b11d06f7547b6ce341d325e5b4c86287a8bfa49e4f5ff460cbc4"
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "note": "Preserve Island Images on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "sha256": "3f72062e92b53feca053750d67cc059109c852d926762a5ab6c51a4096f19087"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -848,13 +848,13 @@
         "8.1",
         "8.7"
       ],
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "note": "Preserve Island OCR & Dimensions. The shared Membership path now enforces 8.8 before publishing the Registry.",
-      "sha256": "d2e1b15eb8276a6b5b15e91abccec1dd45b821a48a5678e639c365f19801dba9"
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "note": "Preserve Island OCR & Dimensions on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "sha256": "fdaf52ba5f226987460e1cdf74403ca4b1537b2bfd1cac9d81d1f08d5fc05915"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -871,9 +871,9 @@
         "6.7",
         "8.1"
       ],
-      "note": "Preserve Page Context. The shared Membership path now enforces 8.8 before publishing the Registry.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "f91349358588cd24bd700be35aa1e5b54b56c60f2b9e2b13eebff39403c44f2a"
+      "note": "Preserve Page Context on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "d7514fea48e0815aa4eb4ea321b6c0094d1d91a162261b57837698eaf96903b9"
     },
     "6.5": {
       "name": "Document Context",
@@ -888,14 +888,14 @@
         "6.7",
         "8.3"
       ],
-      "revision": "1.8",
-      "sha256": "b1b5e0154495154fe0c3a978abdb03bb6a3a5d33b78e0ae63e90add514186435",
-      "note": "Preserve Document Context. The shared Membership path now enforces 8.8 before publishing the Registry.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending."
+      "revision": "1.9",
+      "sha256": "a46e81a00785c1c464699d593d154cfe8591112e3658f14f8ba7411b261d6652",
+      "note": "Preserve Document Context on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -931,9 +931,9 @@
       "consumers": [
         "8.1"
       ],
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "note": "Preserve Input Volume & Request Planning. The shared Membership path now enforces 8.8 before publishing the Registry.",
-      "sha256": "6f8b2728bcc147dca3a9b2df5b9dc83169a4c76778fb05596a36a051b3782101"
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "note": "Preserve Input Volume & Request Planning on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "sha256": "c10a7e6a6d7fb999fcc62d7a0261e27e4ea053d9dff0d6ccfa8b20de1e935fa5"
     },
     "7.1": {
       "name": "Dimension Selection",
@@ -975,7 +975,7 @@
     },
     "7.3": {
       "name": "Dimensional Fingerprint",
-      "revision": "1.5",
+      "revision": "1.6",
       "components": [
         "agents/dimension_fingerprint.py",
         "use_cases/cycle_facts/references.py#dimension_token",
@@ -992,9 +992,9 @@
         "7.8",
         "8.1"
       ],
-      "note": "Share the per-page command source with Membership without adding raw geometry to the emitted Fingerprint.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "1faa12f7cb41e180151911921470bdd2b00b67c0c598635b262dba8c54a5ee33"
+      "note": "Preserve Dimensional Fingerprint on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "621fc51bd7bd599131b7f9809b3dd03380a00f546673d6c9991c1a8ffbafa319"
     },
     "7.5": {
       "name": "Geometric Similarity",
@@ -1014,7 +1014,7 @@
     },
     "7.6": {
       "name": "Projection Compatibility",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/detection_projections.py",
         "agents/projection_geometry.py",
@@ -1026,13 +1026,13 @@
         "7.10",
         "8.1"
       ],
-      "note": "Preserve Projection Compatibility. The shared Membership path now enforces 8.8 before publishing the Registry.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "ab7a8e10ee02c2794fb82d243c57a9ad86b1cd634d142f897e4e36e3345ac2e2"
+      "note": "Preserve Projection Compatibility on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "1456c0d501a606b3b8e2f735b7521600353536239c3a91f4064caa4368d52f83"
     },
     "7.7": {
       "name": "Visual Similarity",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/detection_pixel_outlines.py",
         "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph",
@@ -1042,9 +1042,9 @@
         "7.10",
         "8.1"
       ],
-      "note": "Preserve Visual Similarity. The shared Membership path now enforces 8.8 before publishing the Registry.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "19f8826daa8d0a5c8040d399e6c1492ffd15b690d4a96231a8d79fa6c3e3f499"
+      "note": "Preserve Visual Similarity on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "c35a2c8c7c82d505971315cdf79a96ff6f0c067eabce153f7deb3c80a666802e"
     },
     "7.8": {
       "name": "Candidate Pairs",
@@ -1066,7 +1066,7 @@
     },
     "7.10": {
       "name": "Candidate Pair Queue",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/candidate_queue.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1078,13 +1078,13 @@
         "6.7",
         "8.1"
       ],
-      "note": "Preserve Candidate Pair Queue. The shared Membership path now enforces 8.8 before publishing the Registry.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "82c2b66856af4ebc2b5f119f762a436c277d3b6cda0caeefc3c54901ff73c9ef"
+      "note": "Preserve Candidate Pair Queue on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "aeec67196bf4f7711e9fc4ee5f0aaf73afe1be7fe6ce06e3a2c7ee06c5b9374b"
     },
     "8.1": {
       "name": "Membership Prompt",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/prompts/membership.md",
         "agents/membership_input.py",
@@ -1092,34 +1092,40 @@
         "agents/detection_agent.py#run_detection_agent",
         "agents/membership_evidence/__init__.py",
         "agents/membership_evidence/pipeline.py",
-        "tests/test_membership_evidence.py"
+        "tests/test_membership_evidence.py",
+        "agents/membership_routing.py",
+        "tests/test_membership_resolution.py"
       ],
       "consumers": [
         "8.2",
         "8.3"
       ],
-      "note": "Supply localized observations and provisional assembly once in each issued comparison. Retain the approved English instructions.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "8890446d5b2ab2393330961cd399363365c10f46da3e8d086a2acb0acc72235c"
+      "note": "Separate fixed owners from the two open worklists. Show the full inventory once and issue each unsettled comparison and conditional instruction once.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "e807d571bd936935dff653d4d090700a55610b33c9eb9dd0087c1a83d6d65576"
     },
     "8.2": {
       "name": "Membership JSON Schema",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/schemas/membership.json",
-        "agents/compact_json.py#layout",
-        "tests/test_detection15.py"
+        "tests/test_detection15.py",
+        "agents/compact_json.py#prepare",
+        "agents/membership_input.py#parse_answer",
+        "tests/island_fixture.py#solo_membership",
+        "agents/membership_routing.py",
+        "tests/test_membership_resolution.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Keep the provider schema unchanged. Add an adapter test for schema-shaped responses with omitted statuses.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "874d57a59bc40dd2d7e047a56ea151ff74b9e8ffa5d032a5a4c0a6a50648ad0a"
+      "note": "Use literal fields and a fixed grammar for inline evidence and conditional actions. Reject duplicate keys and unknown or repeated IDs.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "8995a60e4d5134fe3716bcfdb2512fe0c92f915e504d5c793a07a22632e8eb02"
     },
     "8.3": {
       "name": "Document Structure & Assembly Set",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/membership_input.py",
         "agents/membership_decisions.py",
@@ -1127,19 +1133,22 @@
         "agents/membership_evidence/pages.py",
         "agents/membership_evidence/pipeline.py",
         "agents/membership_evidence/documentary.py",
-        "tests/test_membership_evidence.py"
+        "tests/test_membership_evidence.py",
+        "agents/membership_evidence/status.py",
+        "agents/membership_evidence/solo.py",
+        "tests/test_membership_resolution.py"
       ],
       "consumers": [
         "8.4",
         "8.5"
       ],
-      "note": "Reuse the 7.1 symbol index and private path commands. Recover missing glyph curves from the original page.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "7acbde36e9e0dd068745ecad5b12c1b588d821cd40354122ce1331f494ed32f1"
+      "note": "Keep original Roles and item scope. Use localized documentary evidence to explain count disputes without joining views via their shared plan.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "7f9f9603f0d1f62fc1542db0b9eb1a2049a0b91b565574874e7068efe7fb0c5b"
     },
     "8.4": {
       "name": "Technical View Grouping",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/membership_decisions.py",
         "agents/schemas/detection_registry_schema.py#derive_detection_proof_components",
@@ -1151,36 +1160,43 @@
         "agents/membership_evidence/structure.py",
         "agents/membership_evidence/assembly.py",
         "agents/membership_evidence/pipeline.py",
-        "tests/test_membership_evidence.py"
+        "tests/test_membership_evidence.py",
+        "agents/membership_routing.py",
+        "agents/membership_evidence/solo.py",
+        "tests/test_membership_resolution.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Use the active visual features once. Preserve the physical grid for raster-only pages, unresolved rulers and repeated layouts. Register dimensions and assemble verified contacts before one parallel expansion.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "f09e2c7ef329e02adf0905e3d91bb45cfd2be7fca3b10e59651b6b53b018ee5e"
+      "note": "Resolve independent proofs in Python. Admit a single round of unique additions from independent observations of two members. Keep disputed paths open.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "124561a438b51007cd0af6d27926a24cc6c91fc718c1074343751dca002035da"
     },
     "8.5": {
       "name": "Supporting Evidence Assignment",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#normalize_detection_v711_presentation_render_decisions",
         "agents/membership_evidence/documentary.py",
         "agents/membership_evidence/assembly.py",
-        "tests/test_membership_evidence.py"
+        "tests/test_membership_evidence.py",
+        "agents/membership_evidence/status.py",
+        "agents/membership_evidence/solo.py",
+        "agents/membership_evidence/ownership.py",
+        "tests/test_membership_resolution.py"
       ],
       "consumers": [
         "8.6",
         "8.7"
       ],
-      "note": "Localize directed support separately from technical identity and retain all owners.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "52c792f637b7e208bf752e34e358a96f83cd7e84839b352f0d2fb06eba3cb468"
+      "note": "Use registered subdivisions, scope and neighboring evidence to distinguish complete single views from ambiguous depictions. Verify complementary projection support.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "dd28d0a8aa890277a7dd1f203f15ca483d108445967838c886b1a3d16ff72705"
     },
     "8.6": {
       "name": "Shared Source Ownership",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_shared_sources.py#freeze_source_links",
@@ -1188,34 +1204,39 @@
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/membership_evidence/assembly.py",
         "agents/membership_evidence/pipeline.py",
-        "tests/test_membership_evidence.py"
+        "tests/test_membership_evidence.py",
+        "agents/membership_evidence/ownership.py",
+        "agents/membership_evidence/status.py",
+        "tests/test_membership_resolution.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Restrict shared sources to established owners. No source bridges two items.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "0cd61f8dbd93bedeba4b19d4aa2ccc737add39ab634a78a9219b4b7d2327d7f5"
+      "note": "Preserve established owners. Reconcile directed assignments, grounded solo witnesses and localized references without bridging items or repeating a render assignment.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "9ea92766f03d22b2e89b4044c7f3ff3aa04fccad6b16298ca81cc6826f04f31e"
     },
     "8.7": {
       "name": "Annotation Assignment",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_view_text.py#bind_sheet_annotations",
         "agents/membership_evidence/documentary.py",
-        "tests/test_membership_evidence.py"
+        "tests/test_membership_evidence.py",
+        "agents/membership_evidence/ownership.py",
+        "tests/test_membership_resolution.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Preserve scoped documentary witnesses and the one-pass annotation contract.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "a7e86560d93a12dc710aac7d7f5cce76833421f224f5249278a95baaeafedd0e"
+      "note": "Preserve administrative exclusions and independent notes, and keep unresolved assignments attached to their cited review.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "d3adf2e857e626afdde81445fdb93bed640a981d7889b300bf690d72fb8f07c5"
     },
     "8.8": {
       "name": "Membership Output",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1223,12 +1244,16 @@
         "tests/test_detection15_audit.py",
         "agents/membership_evidence/__init__.py",
         "agents/membership_evidence/pipeline.py",
-        "tests/test_membership_evidence.py"
+        "tests/test_membership_evidence.py",
+        "agents/membership_routing.py",
+        "agents/membership_evidence/status.py",
+        "agents/membership_evidence/ownership.py",
+        "tests/test_membership_resolution.py"
       ],
       "consumers": [],
-      "note": "Enforce complete issued pair, island, evidence and assignment accounting before Registry. Distinguish scoped pending review from an omission.",
-      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
-      "sha256": "edc312300f6eb00056deedba1fc95ee209b1a50afaf1ba1f6cd97ff19250cbcc"
+      "note": "Require full original queue coverage, disjoint final and pending IDs, retained established groups, and a valid owner or scoped review for item-specific proof.",
+      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
+      "sha256": "0a2623f112a1bfc794d8dab7e17cc90074046828e8505ae53818a74a4440d8ef"
     }
   },
   "removed": {}

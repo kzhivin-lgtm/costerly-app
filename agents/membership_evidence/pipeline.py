@@ -26,6 +26,9 @@ class Evidence:
     tasks: dict
     native: bool = False
     timings: dict | None = None
+    doc: dict | None = None
+    readings: tuple | list = ()
+    item_fields: dict | None = None
 
 
 def dimension_pairs(doc, pages):
@@ -58,7 +61,12 @@ def dimension_pairs(doc, pages):
 def observe_tile(tile, box, paths, mode):
     if not tile.size:
         # A crop clipped to the page boundary has no observable contacts.
-        return [], dict(clean=[], marks=[[], []]), [[], []], dict(st=[[], []], contacts=[[], []])
+        return (
+            [],
+            dict(clean=[], marks=[[], []]),
+            [[], []],
+            dict(st=[[], []], contacts=[[], []]),
+        )
     raw, cleaned, rails = visual.observe(tile, box, paths)
     return (
         raw,
@@ -94,7 +102,7 @@ def evaluate(doc, source, readings, pages):
     tech = set(doc["technical"])
     roles = {g["group_id"]: g["role"] for g in source["groups"]}
     tri = [set(t) for t in doc["tri"]] if pages.native else []
-    found, _ = documentary.infer(
+    found, documentary_data = documentary.infer(
         source,
         readings,
         "vector" if pages.native else "bitmap",
@@ -119,7 +127,9 @@ def evaluate(doc, source, readings, pages):
     )
     regions = {u: features[u][3] for u in ids}
     _, witnesses = structure.study(
-        (queue, groups, regions, pages.rules, links, calls), lambda u: pages.tile(groups[u]), pages.gray
+        (queue, groups, regions, pages.rules, links, calls),
+        lambda u: pages.tile(groups[u]),
+        pages.gray,
     )
     rows = {}
     details = {}
@@ -159,9 +169,7 @@ def evaluate(doc, source, readings, pages):
             if u in groups and t["page_number"] == groups[u]["p"]:
                 ocr[u].add(str(t["text"]).strip())
     base = assembly.multiview(tech, roles, rows, tri, outside)
-    assigned, _ = assembly.allocate(
-        tech, assembly.parts(tech, base["seeds"]), base["queue"], base["islands"]
-    )
+    assigned, _ = assembly.allocate(tech, assembly.parts(tech, base["seeds"]), base["queue"], base["islands"])
     view = assembly.Source(pages, groups, readings)
     view.tokens = ocr
     view.rules = pages.rules
@@ -169,4 +177,14 @@ def evaluate(doc, source, readings, pages):
         (tech, rows, tri, outside, groups, doc["q"], ocr, pages.native, base), view
     )
     graph["status"] = assembly.preserved(tech, base, graph, dict(assigned=assigned))
-    return Evidence(rows, outside, graph, assigned, details, base["islands"])
+    return Evidence(
+        rows,
+        outside,
+        graph,
+        assigned,
+        details,
+        base["islands"],
+        doc=doc,
+        readings=readings,
+        item_fields=documentary_data["item_fields"],
+    )

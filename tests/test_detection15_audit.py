@@ -19,7 +19,7 @@ def test_full_pair_return_cannot_replace_island_accounting():
     names = dict.fromkeys(keys, "front_elevation")
     pairs = {f"Q{i:03}": (keys[i], keys[i+1]) for i in range(75)}
     pairs.update({f"X{i+1}": (keys[i], keys[-1-i]) for i in range(24)})
-    rows = [dict(decision(t, *p, "insufficient_evidence"), criterion="none", source_ids=[], observation="")
+    rows = [decision(t, *p, "insufficient_evidence")
             for t, p in pairs.items()]
     data = answer([], rows)
     data["review_required"] = [dict(affected_ids=keys, pending_ids=[], source_ids=[],
@@ -37,7 +37,7 @@ def test_full_pair_return_cannot_replace_island_accounting():
 def test_confirmed_subset_survives_scoped_review_without_double_counting_pending_notes():
     names = dict.fromkeys("abc", "front_elevation")
     pairs = dict(Q001=("a", "b"))
-    data = answer("ab", [decision("Q001", "a", "b")])
+    data = answer("abc", [decision("Q001", "a", "b")])
     data["review_required"] = [dict(affected_ids=["b", "c", "note"], pending_ids=["c", "note"],
                                     source_ids=["b", "c"], alternatives="A section or a second product",
                                     question="Does the note apply to the second depiction?")]
@@ -61,8 +61,8 @@ def test_confirmed_subset_survives_scoped_review_without_double_counting_pending
         require_coverage(check())
 
 
-def test_coverage_rejects_unresolved_only_missing_pairs_and_unowned_members():
-    data = answer([])
+def test_coverage_rejects_unresolved_only_missing_pairs_and_unowned_sources():
+    data = answer("a")
     data["review_required"] = [dict(affected_ids=["a"], pending_ids=["a"], source_ids=["a"],
                                     question="Is this depiction complete?", alternatives="Whole or part")]
     with pytest.raises(MembershipCoverageError, match="pending_without_confirmed_item"):
@@ -70,8 +70,9 @@ def test_coverage_rejects_unresolved_only_missing_pairs_and_unowned_members():
     kinds = dict(a="front_elevation", b="section")
     with pytest.raises(MembershipCoverageError, match="missing_pair"):
         require_coverage(resolve_fixture(answer([], unrelated="ab"), dict(X1=("a", "b")), kinds))
-    with pytest.raises(MembershipCoverageError, match="member_without_owner"):
-        require_coverage(resolve_fixture(answer("b", solo="a"), {}, kinds))
+    source = dict(source="b", anchor="missing", mark="", witness="Section without a valid owner.")
+    with pytest.raises(MembershipCoverageError, match="invalid_assignment"):
+        require_coverage(resolve_fixture(answer("b", solo="a", links=[source]), {}, kinds))
 
 
 def registry_event():

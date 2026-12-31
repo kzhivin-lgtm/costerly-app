@@ -5,6 +5,15 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 15.2 · 31 December 2026 · isolated staging candidate
+
+[Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)
+
+- Give Python the proven part of the original queue. Ask Haiku once for the remaining comparisons, conditional actions and source assignments. Preserve all issued IDs.
+- Reconcile Standalone, Unrelated and Review Required with measured projections, documentary scope and existing owners. Protect distinct shared uses. Review remains separate from final statuses.
+- Reject incomplete work, contradictory links and unaccounted item-specific evidence before Registry. Keep the original provider answer and separate local decisions in the private audit.
+- Retain Labor 14.3. The accepted Detection checkpoint remains 14.13 pending live review.
+
 ## Detection 15.1 · 31 December 2026 · isolated staging candidate
 
 [Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)
