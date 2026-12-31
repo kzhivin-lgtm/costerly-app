@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Answer the OPEN worklists once. Omit FIXED rows. Use the exact supplied keys.",
+  "description": "Return each requested decision once. Python verifies exact sets of issued IDs.",
   "additionalProperties": false,
   "properties": {
     "pair_decisions": {
@@ -181,7 +181,7 @@
           "alternatives_excluded"
         ]
       },
-      "description": "One conditional instruction per OPEN inventory ID, in order. Skip FIXED rows. Python applies it ONLY if that island has no confirmed identity, assignment or pending review."
+      "description": "One conditional action per SOLO ID only."
     },
     "role_exceptions": {
       "type": "array",
@@ -267,6 +267,30 @@
           "question"
         ]
       }
+    },
+    "unused_sources": {
+      "description": "Only SOURCE IDs without assigned owners or pending review. Explain non-assignment.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "alternatives_excluded": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_id",
+          "reason",
+          "alternatives_excluded"
+        ],
+        "type": "object"
+      },
+      "type": "array"
     }
   },
   "required": [
@@ -274,6 +298,7 @@
     "source_ownership",
     "island_actions",
     "role_exceptions",
-    "review_required"
+    "review_required",
+    "unused_sources"
   ]
 }

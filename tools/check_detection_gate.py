@@ -149,7 +149,10 @@ LINKS = {
     "agents/island_inventory.py#registry_projection": {"island_metadata"},
     "agents/detection_ordinary_membership.py#run_ordinary_membership": {"build_island_images", "frozen_crops"},
     "agents/membership_images.py#build_island_images": {"PixelMap", "_adaptive_side", "_page_image"},
+    "agents/membership_delivery.py#prepare_delivery": {"compact_readings", "ambiguous_sheets", "printed_items", "Delivery"},
+    "agents/membership_delivery.py#compact_readings": {"convert_stamp", "dim_ok"},
     "agents/membership_input.py#prepare": {
+        "prepare_delivery", "index_readings",
         "worklist", "format_island_ocr", "inventory_line", "format_document_context",
         "fingerprint_lines", "pair_lines", "route", "observations",
     },
@@ -349,7 +352,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "15.2"
+        current.get("detection") != "15.3"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

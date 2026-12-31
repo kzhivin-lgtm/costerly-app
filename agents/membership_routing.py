@@ -3,6 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import combinations, product
+from typing import TYPE_CHECKING
 
 from agents.membership_decisions import _confirmed_proof, separate_conflicts
 from agents.membership_evidence import support_proposals
@@ -10,6 +11,9 @@ from agents.membership_evidence.assembly import parts, separate
 from agents.membership_evidence.structure import edge
 from agents.membership_inventory import is_membership_view
 from agents.schemas.detection_registry_schema import requires_technical_attachment
+
+if TYPE_CHECKING:
+    from agents.membership_delivery import Delivery
 
 
 @dataclass
@@ -22,6 +26,7 @@ class Route:
     profiles: dict
     support: dict
     proofs: dict
+    delivery: "Delivery | None" = None
 
     @property
     def local(self):

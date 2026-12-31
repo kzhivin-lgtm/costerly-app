@@ -1,13 +1,15 @@
 """Membership 8.1. Build a single input from the 6.x inventory and 7.10 worklist."""
 
 import json
+import re
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 
 from agents.membership_context import format_document_context
+from agents.membership_delivery import prepare_delivery
 from agents.membership_inventory import inventory_line
-from agents.membership_ocr import format_island_ocr
+from agents.membership_ocr import format_island_ocr, index_readings
 
 ROOT = Path(__file__).parent
 
@@ -53,14 +55,20 @@ def fingerprint_lines(inventory, weights, unit, rows, ledger):
         "By island [outline px,horizontal span px,measurements]. Each measurement is "
         "[occurrence ID,mm,optional axis and limits in page PDF points]. "
         "Compare ratios and corresponding axes after rotation or scale changes. Use the occurrence or island ID as source. "
-        "Printed readings are in ISLAND OCR. Position and source mappings stay with Python."
+        "Exact source numbers may be represented by their normalized measurement alone. Position and source mappings stay with Python. Dnnn is local to this island. Cite the full <group_id>-Dnnn outside the row."
     )
     for view in inventory:
         values = []
+        seen = set()
         for item in view["occurrences"]:
             if item.get("value_mm") is None:
                 continue
-            value = [item["occurrence_id"], item["value_mm"]]
+            oid = item["occurrence_id"]
+            suffix = oid.removeprefix(view["group_id"] + "-")
+            if suffix == oid or not re.fullmatch(r"D\d+", suffix) or suffix in seen:
+                raise ValueError("Invalid scoped Membership occurrence ID")
+            seen.add(suffix)
+            value = [suffix, item["value_mm"]]
             axes = {
                 by_id[f]["dimension_axis"]
                 for f in item["source_fact_ids"]
@@ -108,7 +116,9 @@ def pair_lines(queue, scores, pairs, evidence):
         scored = scores.get(pair, {})
         if token.startswith("Q") and not scored:
             raise ValueError("Missing local pair measurements for " + token)
-        values = [[v["left_mm"], v["right_mm"], v["matched_occurrences"]] for v in scored.get("features", ())]
+        values = [
+            [v["left_mm"], v["right_mm"], v["matched_occurrences"]] for v in scored.get("features", ())
+        ]
         if scored and scored["group_id_a"] != pair[0]:
             values = [[b, a, n] for a, b, n in values]
         extra = {key: row[key] for key in ("author_mark", "plan", "elevation", "witness_ids") if key in row}
@@ -175,15 +185,40 @@ def prepare(
     waiting = routing.waiting
     open_pairs = {t: p for t, p in pairs.items() if t in waiting}
     scores = {
-        tuple(sorted((s["group_id_a"], s["group_id_b"]))): s for s in graph["dimension_similarity_candidates"]
+        tuple(sorted((s["group_id_a"], s["group_id_b"]))): s
+        for s in graph["dimension_similarity_candidates"]
     }
     scores.update(remote)
     # Keep the two finite worklists adjacent, after the bulk evidence, with one row per ID.
     administrative = {n["annotation_id"] for n in notes if n.get("administrative")}
     independent = [n["annotation_id"] for n in notes if n["annotation_id"] not in catalog]
+    from agents.membership_evidence import observations
+
+    evidence = observations(provisional, pairs, routing=routing)
+    indexed = index_readings(rows)
+    if len({row["fact_id"] for row in rows}) != len(rows):
+        raise ValueError("Duplicate Membership OCR ID")
+    plan, titles, items, omit = prepare_delivery(
+        cat=catalog,
+        notes=notes,
+        indexed=indexed,
+        inventory=inventory,
+        unit=graph["effective_document_dimension_unit"],
+        context=context,
+        ev=provisional,
+        routing=routing,
+        open_pairs=open_pairs,
+        observations=evidence,
+        queue=queue,
+        overview=overview_maps,
+        references=references,
+        projections=projections,
+        adjacent=adjacent,
+        marks=marks,
+    )
+    routing.delivery = plan
     islands = [
-        f"ISLAND INVENTORY. {len(catalog)} islands. Send island_actions only for the "
-        f"{len(catalog) - len(routing.members)} rows marked OPEN, in order. "
+        f"ISLAND INVENTORY. {len(catalog)} islands. SOLO {len(plan.solo)}, SOURCE {len(plan.sources)}. "
         "Bounds in overview pixels if present, otherwise page pixels."
     ]
     for view in catalog.values():
@@ -194,36 +229,34 @@ def prepare(
         if page in overview_maps:
             box, dims = overview_maps[page].box(box), overview_maps[page].target
         flag = "|administrative" if view["group_id"] in administrative else ""
-        state = "FIXED" if view["group_id"] in routing.members else "OPEN"
+        state = plan.task(view["group_id"])
         islands.append(inventory_line(view, box, dims) + flag + "|" + state)
     lines = []
-    ocr = format_island_ocr(rows, notes, shown)
-    if len(shown) != len(rows):
-        raise ValueError("Incomplete or duplicate Membership OCR ledger")
+    ocr = format_island_ocr(rows, notes, shown, indexed=indexed, omit=omit)
+    if shown | omit != {row["fact_id"] for row in rows}:
+        raise ValueError("Incomplete Membership OCR ledger")
     positions = defaultdict(set)
     for row in rows:
-        pos = row["ocr_position"]
-        positions[row["page_number"], pos["scope"], row["ocr_kind"]].add(pos["index"])
+        if row["fact_id"] in shown:
+            pos = row["ocr_position"]
+            positions[row["page_number"], pos["scope"], row["ocr_kind"]].add(pos["index"])
     lines.append(ocr)
-    lines.append(format_document_context(context))
-    if marks:
-        lines.append(
-            "Candidate item numbers by sheet. Verify exact print in the crop "
-            + compact({p: [m["mark"] for m in group] for p, group in marks.items()})
-        )
+    lines.append(format_document_context(context, titles=titles, items=items))
     if adjacent:
         lines.append(
             "Adjacent captions, verify scope " + compact({k: v["text"] for k, v in adjacent.items()})
         )
+    visible = [v for v in inventory if v["group_id"] in plan.full]
     lines.extend(
         fingerprint_lines(
-            inventory,
+            visible,
             graph["document_dimension_weights"],
             graph["effective_document_dimension_unit"],
             rows,
             ledger,
         )
     )
+    projections = [z for z in projections if plan.full.intersection(z["views"])]
     if projections:
         lines.append("Projection observations. Evidence-only views cannot establish an item.")
         for hint in projections:
@@ -235,10 +268,13 @@ def prepare(
             if hint.get("calls"):
                 body["calls"] = {uid: call[0] for uid, call in hint["calls"].items()}
             lines.append(compact(body))
+    references = [
+        z
+        for z in references
+        if set(z[:2]) <= plan.full and not (z[2] == "aligned" and plan.context.intersection(z[:2]))
+    ]
     if references:
         lines.append("Context or support only, no new pair decisions " + compact(references))
-    from agents.membership_evidence import observations
-
     if routing.members:
         from agents.membership_evidence.assembly import parts
 
@@ -249,10 +285,14 @@ def prepare(
         )
         if routing.sources:
             lines.append("FIXED assignments [source,owner anchor] " + compact(sorted(routing.sources)))
+    if routing.members - plan.full:
+        lines.append(
+            "FIXED views without a crop are summarized above. Use the page overview and printed identifiers for scope. Flag unresolved conflicts for review."
+        )
     lines.extend(islands)
     lines.append("Non-island note IDs for assignment, exclusion or review: " + compact(independent))
     lines.append(f"OPEN comparisons for pair_decisions: {len(open_pairs)}.")
-    lines.extend(pair_lines(queue, scores, open_pairs, observations(provisional, pairs, routing=routing)))
+    lines.extend(pair_lines(queue, scores, open_pairs, evidence))
     text = "\n".join(lines)
     return (
         text,
@@ -261,7 +301,14 @@ def prepare(
             islands=len(catalog),
             local_decisions=routing.receipt(),
             open_pairs=len(waiting),
-            open_islands=len(catalog) - len(routing.members),
+            open_islands=len(plan.solo) + len(plan.sources),
+            solo=len(plan.solo),
+            sources=len(plan.sources),
+            context_ids=sorted(plan.context),
+            summarized_ids=sorted(catalog.keys() - plan.full),
+            fingerprint_rows=len(visible),
+            measurements=sum(o.get("value_mm") is not None for v in visible for o in v["occurrences"]),
+            ocr_inventory=len(rows),
             ocr_records=len(shown),
             ocr_scopes=len(positions),
             ocr_positions=sum(map(len, positions.values())),

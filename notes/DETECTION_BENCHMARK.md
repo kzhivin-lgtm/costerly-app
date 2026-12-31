@@ -1,5 +1,62 @@
 # Detection Agent benchmark
 
+## Detection 15.3 · isolated staging candidate · 31 December 2026
+
+[verified offline] Starting from 7340840, the application matched the
+guarded experiment on 22 controls and incident 8f1692b5 for the selected
+crop IDs, OCR arrays, measurements, projection sets, task partition and
+open queue. For the controls, 1,410 comparisons, 865 final statuses,
+172 pending islands, groups and distinct source uses matched the baseline.
+The inputs cover repeated runs of several documents. Scripted note and
+status replies test the contract and do not establish prediction quality.
+
+[verified offline] On 8f1692b5 the rebuilt request had 84 island images,
+13 overviews, 4,045 OCR positions and 917 measurements. The local routing
+preserved 19 comparisons, leaving 75 OPEN pairs. The inventory held
+21 FIXED, 14 CONTEXT, 12 SOLO and 40 SOURCE. The stored incomplete answer
+still failed. With explicit scripted decisions the ordinary adapter
+reached Registry on one primary call with 94 pairs, 84 statuses and
+three pending islands. All 127 single-row omissions failed 8.8.
+The earlier experiments estimated roughly 226k input tokens for this
+request. Obtain measured usage, response completeness, item quality,
+audit read-back and File Review from new owner runs before acceptance.
+
+[Evidence selection](../agents/membership_delivery.py) · [Contract checks](../tests/test_membership_delivery.py)
+
+## Membership 8.2 · required IDs after 15.2 · provider rejection
+
+[verified] Live acceptance remains blocked. Floor 06 8f1692b5 on
+7340840 stopped before File Review. 19 local decisions and 75 Haiku
+verdicts covered the full queue. Zero of 66 OPEN conditional actions
+arrived. Six OPEN views gained Member through comparisons. That left
+60 of 87 islands without status and three missing note records. All
+three were part of that inventory. The restored archive reproduced the
+failure before reconciliation C.
+
+The local live trial reused the source PDF, archived islands, evidence,
+OCR and worklists. Recreated image payloads differed by 798 bytes.
+The API rejected individual and grouped ID keys with HTTP 400 before
+generation. Ordered letters with separate evidence passed the schema
+but failed 8.8. Haiku gave all 75 comparisons insufficient_evidence
+without explaining Q018 or Q050, and returned 66 conditional standalone
+choices with a single reason about lettering. The adapter accepted
+92/94 comparisons and 21/87 statuses. Reject this design.
+
+The next local candidate requires the original literal IDs in the two
+record fields. Island actions contain their own reasons. Proofs are
+bound to exact pair IDs. The 22 controls and both stored 15.1 responses
+retained their edges, owners and disposition results. Each omitted ID,
+duplicate substitution, unknown ID and absent island reason was rejected
+on the 8f1692b5 worklists. This establishes local behavior only.
+
+[verified] The additional one-shot Haiku 5.5 test on 8f1692b5 used the
+same messages, including the 100 images and OCR. The exact candidate
+request matched the offline digest. The provider returned HTTP 400,
+"Schema is too complex.", after 17.236 s. Reject the literal-pattern
+candidate. No inference result, 8.8 measurement, retry or deployment.
+The previous 92/94 and 21/87 figures apply only to the ordered codes.
+See the private membership-8/schema-8.2/validation-8.2/required-ids/ report.
+
 ## Detection 15.2 · isolated staging candidate · 31 December 2026
 
 [verified] Offline integration reproduced the agreed routing B, neighborhood

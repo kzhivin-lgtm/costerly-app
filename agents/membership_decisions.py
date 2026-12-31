@@ -461,7 +461,22 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
     separate_conflicts(identity, conflicts, issue)
     members = {k for pair in identity for k in pair}
     explicit = set()
-    resolved = _dispositions(actions, ids - fixed, eligible, members | supporting | pending, issue, explicit)
+    plan = routing.delivery if routing else None
+    accounted = members | supporting | pending
+    if plan is None:
+        resolved = _dispositions(actions, ids - fixed, eligible, accounted, issue, explicit)
+    else:
+        if "unused_sources" not in payload:
+            issue("missing_source_worklist", "unused_sources")
+        disputed = {row["group_id"] for row in payload["role_exceptions"]}
+        for key in sorted(plan.context & (accounted | disputed)):
+            issue("disputed_context", key)
+        resolved = _dispositions(actions, plan.solo, eligible, accounted, issue, explicit)
+        # Only an explicit exclusion can close an unused source. Pending or
+        # assigned sources have already been accounted for and cannot recur.
+        exclusions = [dict(row, if_unassigned="unrelated") for row in payload.get("unused_sources", ())]
+        resolved.update(_dispositions(exclusions, plan.sources - accounted, set(), set(), issue, explicit))
+        resolved.update(dict.fromkeys(plan.context, "Unrelated"))
     if routing is not None and not routing.local <= identity.keys():
         from agents.membership_evidence.assembly import parts
 

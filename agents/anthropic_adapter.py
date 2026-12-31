@@ -4570,6 +4570,8 @@ def run_anthropic_detection_visual_registry_agent(
             membership_review_schema["required"].remove("presentation_render_decisions")
             del membership_review_schema["properties"]["presentation_render_decisions"]
     review_crops = membership_image_inventory(island_images, review_groups, view_ids)
+    if joint_membership:
+        review_crops = [c for c in review_crops if c["group_id"] in membership_route.delivery.full]
     check_membership_capacity(review_model, images=len(review_crops) + len(review_page_context_images))
     review_content = build_detection_v5_membership_content_blocks(
         user_text=review_handoff,
@@ -4578,7 +4580,7 @@ def run_anthropic_detection_visual_registry_agent(
     )
     review_initial_max_tokens = select_detection_v645_membership_output_max_tokens(len(membership_crops))
     if joint_membership:
-        membership_input.check_delivery(review_content, review_crops, review_page_context_images, zone_sources)
+        membership_input.check_delivery(review_content, review_crops, review_page_context_images, membership_route.delivery.full)
         # Include per-pair evidence and the island ledger in the reserve. Never re-send the document on truncation.
         review_initial_max_tokens = min(MAX_RESPONSE_TOKENS, max(
             review_initial_max_tokens, 2048 + 96 * len(issued_pairs) + 48 * (len(zone_sources) + len(sheet_annotations))

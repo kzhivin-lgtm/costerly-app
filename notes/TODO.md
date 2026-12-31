@@ -4533,15 +4533,139 @@ For the integrated block compare the primary call against both former calls
 (13.687 s and 12.099 s total per run). Report verification time and
 end-to-end Detection separately.
 
-[8.1–8.8, P1 active, Detection 15.2 approved for isolated staging]
+[8.1–8.8, history, Detection 15.2 failed live acceptance]
 Owner closed Standalone, Unrelated and Review Required for integration.
 Use routing B, measured neighborhood, projection support B, documentary
 review evidence and source consistency C. Keep the 14.13 checkpoint.
+[verified] Floor 06 8f1692b5 on 7340840 failed before Registry and File
+Review. Python fixed 19 pairs. Haiku answered 75/75 but returned zero
+of 66 OPEN island actions and no ownership or note rows. The wire schema
+accepted the empty arrays. The call ended normally at 2,756 of 16,112
+output tokens. 8.8 blocked 60 missing final statuses, including six
+Product Views. Six additional OPEN islands gained Member from pairs.
+All three missing notes were among the 66. Reconciliation C was never
+reached. Archive read-back and local replay confirmed all 69 errors.
+Owner approved mandatory OPEN IDs in 8.2 and a local live model trial
+on 8f1692b5. [verified] Two schemas with ID keys exceeded the provider
+grammar limit before inference. The third enforced one letter per
+decision. Haiku produced 75 insufficient_evidence and 66 conditional
+standalone codes with only one reason. The unchanged 8.8 gate accepted
+92/94 comparisons and 21/87 statuses. Reject this format.
+Local replacement requires the literal IDs with each verdict and the
+conditional explanation in the same island record. Keep 8.8 strict
+and never infer Unrelated or Review from absence. [verified] 22 saved
+controls and two previous Floor 06 replies retained their results.
+All 489 negative controls blocked. [verified] The owner authorized
+one additional request for the inline format on 8f1692b5. The API
+rejected the schema with HTTP 400, "Schema is too complex." No model
+answer reached 8.8. Coverage is unknown. No retry or deployment.
+Reject this candidate. The approved 15.3 experiment below retains fixed
+record fields with Python validation and a narrower worklist.
+Private evidence in membership-8/schema-8.2/validation-8.2/required-ids/.
 On fresh Floor 06 and TV Unit runs verify complete original Q/X and
 island coverage, actual owners and counts, useful review questions,
 one request, private archive read-back, File Review and elapsed time.
 See DETECTION_BENCHMARK.md for the controls and outstanding gaps.
-Live acceptance remains pending. Block 9 requires separate approval.
+Block 9 requires separate approval.
+
+[Detection 15.3 Membership, P1 active, isolated staging approved, live retest pending]
+Plan from 15.2 (7340840). Keep the four criteria, existing routing and
+the entire original inventory and queue. Change the input and decision
+contract. The owner approved guarded selection and isolated staging only.
+Keep Labor 14.3 and the production revision unchanged. No new paid model call.
+
+[verified offline, partial] The isolated adapter passed the 8.8 accounting
+gate on 22 controlled inventories with 1,410 comparisons, 865 statuses
+and 172 pending islands. Groups and owner uses matched the control.
+Independent note answers were synthetic. The median estimated input
+reduction per request was 3.18%. Two replays produced identical results.
+The incident 8f1692b5 retains 94/94 comparisons. Only 41/87 statuses
+are established on the saved failed answer, including 14 administrative
+contexts. Missing actions and three missing notes still block 8.8.
+The new worklist asks for 12 solo decisions and 40 source dispositions.
+Estimated input drops from the recorded 257,835 to about 230,353.
+Keep qualified readings such as H=60, do not turn adjacent column
+headers into field values, and preserve mixed technical evidence.
+All crops remained needed under the tested dependency rules.
+692 checks and 82 existing tests passed. The contract probe with
+scripted dispositions covered 84 statuses and three pending islands.
+This first experiment used no new provider call or staging release.
+Retest with a fresh owner run before accepting Membership.
+See membership-8/schema-8.2/validation-8.2/experiment-15.3/report.md.
+
+6.5 Document Context. Test the structured stamp handoff first.
+Prepare optional printed sheet numbers and titles, item numbers and names,
+projection labels and explicit references once in Python. Reuse existing
+OCR, sheet matches, item fields and projection evidence. Keep source IDs,
+printed forms, page and item scope distinct. Omit absent fields. Retain
+original crops, coordinates and readings for audit and Document Identity.
+Test the input change offline. Send resolved fields once in
+place of administrative stamp text and crops. Preserve technical notes,
+shared evidence and ambiguous fragments. Keep explicit 8.8 accounting for
+every ID. Compare saved Floor 06, TV Unit and Apartment inputs for missed
+fields, wrong associations, pair coverage and size per request. No new
+model call or reactivation of 6.6. Separate from the 8.2 response failure.
+
+6.3 and 7.3. Suppress repeated OCR dimensions in the Haiku request only
+when the fingerprint carries the required evidence. Keep uncertain and
+ambiguous readings, qualifiers, original positions and source mappings.
+Within a fingerprint row send the occurrence suffix once per measurement.
+Restore the original ID from the island and suffix, verify exact round trips
+and retain unambiguous cross-island references. Keep the full Python ledger.
+No change to dimension weights or rarity.
+
+8.1, 8.2 and assembly. Route before selecting evidence. Python settles
+proven groups and directed uses. Build one request for remaining comparisons,
+ownership, ambiguous roles, conditional solo decisions and review. Keep fixed
+anchors, witnesses, projection sets and competing owners where needed. A
+FIXED flag alone cannot justify omitting a crop. Preserve explicit ownership
+or exclusion for non-solo sources. Python accounts for verified administrative
+context. Require a response for every assigned task. A missing answer
+must never default to Unrelated. Python reconciles owners, groups, statuses
+and review, then 8.8 checks all original IDs, pairs and notes.
+
+Regression case 8f1692b5. In 15.2 Python handled 13 independent, four group
+and two directed comparisons. Of 21 FIXED islands 16 still occur in OPEN
+pairs. Only 12 of 66 OPEN IDs qualify for a Standalone question. Derive
+eligibility from the input. Verify 94/94 comparisons, 87/87 islands and
+all notes accounted for. Test against 22 saved inventories and synthetic
+cases. Compare lost links, wrong owners, false joins, input volume and
+time per document. Distinguish offline results from live schema acceptance,
+response completeness and actual File Review. Run Detection Gate before
+an approved staging release.
+
+[verified, P1 retest, 15.3 evidence selection] Isolating
+routing from OCR, title and ID compression left the OCR and Fingerprint
+sections and all image selections unchanged on 23/23 inputs. The task
+lists changed. Retain original IDs in Python. Build the Haiku evidence
+list from unresolved comparisons, solo and source tasks, then follow
+only the references needed to decide them. The existing presence of a
+projection, an alignment or a resolved use is insufficient on its own.
+Check Floor 06 run 8f1692b5 sheet 6. Its three FIXED views have no OPEN
+comparison, unresolved island or independent note on that sheet. Verify
+possible cross-sheet uses before substituting the fixed group summary.
+Keep all needed anchors, all 94 pair decisions and 87 island outcomes.
+
+[verified offline, second experiment] Direct open tasks alone hid two
+owner anchors used by saved controls and flagged 32 IDs across 13 inputs.
+Reject that variant. Guarded selection preserved all checked dependencies
+and controlled outcomes on 22 inputs. It omitted 12 crops, 152 OCR positions
+and 96 measurements across four Floor 06 inventories. No change on 18.
+On 8f1692b5 it kept the N29B callout, sheet overview and fixed uses but
+omitted three sheet 6 crops, 38 positions and 24 measurements. Estimated
+input fell from 230,353 to 226,269. 588 checks passed. A scripted answer
+covered 84 statuses and three pending IDs. The original failed response
+still covers 41/87. Fresh answer quality and live 8.8 are untested.
+Owner approved the guarded variant for 15.3. The application reproduced
+the selected requests on all 23 cases. Controlled 8.8 replay retained
+groups, ownership, statuses and pending IDs on all 22 controls. With a
+scripted answer the adapter reached Registry on 8f1692b5 and rejected
+all 127 one-row omissions. No fresh provider response yet.
+Next, check the new Floor 06 and TV Unit runs individually. Confirm one
+primary request, all issued decisions and source assignments, item
+scope and pending reviews, saved audit, File Review, input tokens and
+elapsed time. Reject further cuts that lose a possible owner or witness.
+See membership-8/schema-8.2/validation-8.2/experiment-15.3/task-selection/report.md.
 
 [15.1 history, first live Floor 06 blocked]
 [verified] On ee4c2f0, Floor 06 f7297302, all 108 pairs were answered,

@@ -5,6 +5,15 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 15.3 · 31 December 2026 · isolated staging candidate
+
+[Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)
+
+- Select evidence after Python routing. Retain comparison endpoints, witnesses, possible owners, page context and the complete original ledger.
+- Send verified title fields, exact measurements once and scoped occurrence suffixes. Keep technical and ambiguous readings.
+- Request conditional choices only for SOLO. Account for SOURCE by ownership, pending review or an explicit exclusion. Keep 8.8 strict on all issued IDs.
+- Labor remains 14.3. Fresh model and File Review acceptance are pending. Rollback target for isolated staging is the 15.2 code at 7340840.
+
 ## Detection 15.2 · 31 December 2026 · isolated staging candidate
 
 [Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)

@@ -39,6 +39,7 @@ def sheet(*cards, p=1, excluded=()):
 def solo_membership(group_id):
     return dict(
         pair_decisions=[],
+        unused_sources=[],
         source_ownership=dict(source_links=[], unassigned_notes=[]),
         role_exceptions=[],
         island_actions=[

@@ -17,6 +17,7 @@ from island_fixture import card, image, mock_response, run, sheet
 def answer(covered, decisions=(), solo=(), unrelated=(), links=()):
     return dict(
         pair_decisions=list(decisions),
+        unused_sources=[],
         source_ownership=dict(source_links=list(links), unassigned_notes=[]),
         island_actions=[
             *[
@@ -158,13 +159,15 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, om
         assert text.count('"Q001"') == 1 and text.count('"Grain"') == 1
         assert request["system"][0]["text"] == contract()[0]
         assert "pair_decisions" in request["output_config"]["format"]["schema"]["properties"]
+        assert "SOLO 2, SOURCE 1." in text
+        assert re.search(rf"^{note}\|.*\|SOURCE$", text, re.M)
         if omit_statuses:
             return mock_response(
                 answer([], [decision("Q001", first, second, "insufficient_evidence")]), request["model"]
             )
         return mock_response(
             answer(
-                [first, second, note],
+                [first, second],
                 [decision("Q001", first, second)],
                 links=[dict(source=note, anchor=first, mark="", witness="Grain note points at the edge.")],
             ),
