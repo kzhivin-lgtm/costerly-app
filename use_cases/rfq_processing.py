@@ -823,15 +823,18 @@ def process_uploaded_rfq(
             ),
         )
     except DetectionVisualRegistryValidationError as exc:
+        failed_run_id = getattr(comparison, "run_id", None) or f"run_{uuid4().hex}"
+        exc.usage_event.update(company_id=company_id, run_id=failed_run_id)
+        model_calls.bind(rfq_run_id=failed_run_id)
         if comparison:
             comparison.finish(ocr_package, [])
         try:
             insert_agent_usage_event(client, exc.usage_event)
         except Exception as telemetry_exc:
-            print(
-                "[Detection] Could not persist visual-registry validation audit: "
-                f"{telemetry_exc}"
-            )
+            print(f"[Detection] Validation audit failed run={failed_run_id} cause={type(telemetry_exc).__name__}")
+            raise DetectionVisualRegistryValidationError(
+                f"{exc} The validation audit could not be saved.", usage_event=exc.usage_event
+            ) from telemetry_exc
         raise
     except Exception:
         if comparison:

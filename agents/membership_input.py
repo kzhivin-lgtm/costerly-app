@@ -73,11 +73,15 @@ def fingerprint_lines(inventory, weights, unit, rows, ledger):
         )
 
 
-def pair_lines(queue, scores, pairs):
+def pair_lines(queue, scores, pairs, evidence):
     yield (
         "CANDIDATE PAIR QUEUE. Each row is [pair ID,A,B,7.5 score,matched "
         "[A mm,B mm,repeat count],other evidence]. Compare every row including zero and null scores. "
-        "Q is local and X is cross-sheet. For directed support A supports B means B is the owner."
+        "Q is local and X is cross-sheet. For directed support A supports B means B is the owner. "
+        "Local observations use document [method,source,target,label], registered [method,A occurrence IDs,"
+        "B occurrence IDs], shape and joint [method,witness ID]. Verify provisional technical links and "
+        "support [source,owner,reason] against the drawings. Context is indirect. Check lookalikes, "
+        "partitions and competing owners. Missing observations are neutral. Decide every pair independently."
     )
     for token, pair in pairs.items():
         row = queue.pairs[pair]
@@ -97,6 +101,10 @@ def pair_lines(queue, scores, pairs):
         for key in ("pixel_outline", "pixel_horizontal_span"):
             if key in scored:
                 extra[key] = scored[key]["match"]
+        observed=evidence[token]
+        if "witness_ids" in observed and "witness_ids" in extra:
+            observed=dict(observed,witness_ids=sorted(set(observed["witness_ids"])|set(extra["witness_ids"])))
+        extra.update(observed)
         yield compact([token, *pair, scored.get("dimension_similarity_score", row.get("score")), values, extra])
 
 
@@ -118,6 +126,7 @@ def prepare(
     queue,
     remote,
     references,
+    provisional,
 ):
     """Render each evidence section once. Never parse the rendered text back into the catalog."""
     pairs = worklist(queue)
@@ -170,7 +179,9 @@ def prepare(
             lines.append(compact(body))
     if references:
         lines.append("Context or support only, no new pair decisions " + compact(references))
-    lines.extend(pair_lines(queue, scores, pairs))
+    from agents.membership_evidence import observations
+
+    lines.extend(pair_lines(queue, scores, pairs, observations(provisional, pairs)))
     text = "\n".join(lines)
     return (
         text,

@@ -3,7 +3,7 @@
 import itertools
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from math import hypot, log1p
 
@@ -571,6 +571,7 @@ class DimensionInventory:
     supplemental: dict
     projection_marks: dict
     page_scales: dict
+    projection_sources: dict = field(default_factory=dict, repr=False, compare=False)
 
     def project(self, frames, outlines, widths):
         result = []
@@ -677,4 +678,5 @@ def prepare_dimensions(
             p: (geo.width / sizes[p][0], geo.height / sizes[p][1])
             for p, geo in pages.items()
         },
+        {p: (geo.path_packet, geo.symbols) for p, geo in pages.items() if getattr(geo, "path_packet", None)},
     )

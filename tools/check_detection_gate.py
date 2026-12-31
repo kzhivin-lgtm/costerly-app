@@ -344,7 +344,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "15.0"
+        current.get("detection") != "15.1"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

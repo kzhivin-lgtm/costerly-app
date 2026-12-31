@@ -1,5 +1,5 @@
 import pytest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from io import BytesIO
 
 from PIL import Image
@@ -564,7 +564,8 @@ def test_detection_audit_is_persisted_synchronously_and_must_succeed(monkeypatch
         )
 
 
-def test_processing_persists_visual_registry_validation_audit_before_reraising(monkeypatch):
+@pytest.mark.parametrize("audit_offline", [False, True])
+def test_processing_persists_visual_registry_validation_audit_before_reraising(monkeypatch, audit_offline):
     failure_event = {
         "company_id": "001", "run_id": None, "file_name": "drawing.pdf",
         "agent_name": "detection", "operation": "rfq_detection_visual_registry",
@@ -589,19 +590,25 @@ def test_processing_persists_visual_registry_validation_audit_before_reraising(m
             DetectionVisualRegistryValidationError("Detection could not verify every page", usage_event=failure_event)
         ),
     )
-    monkeypatch.setattr(
-        "use_cases.rfq_processing.insert_agent_usage_event",
-        lambda _client, event: persisted.append(event),
-    )
+    comparison = MagicMock(run_id="run_abc123", dimension_pages={})
+    monkeypatch.setattr("use_cases.rfq_processing.OCRComparison.for_document", lambda *_args: comparison)
+    def persist(_client, event):
+        persisted.append(event)
+        if audit_offline:
+            raise TimeoutError("private backend details")
+    monkeypatch.setattr("use_cases.rfq_processing.insert_agent_usage_event", persist)
 
     published: list[dict] = []
     monkeypatch.setattr("use_cases.rfq_processing.upsert_rfq_detection_result", lambda _db, result: published.append(result))
-    with pytest.raises(DetectionVisualRegistryValidationError, match="could not verify every page"):
+    with pytest.raises(DetectionVisualRegistryValidationError, match="could not verify every page") as error:
         process_uploaded_rfq(
             file_name="drawing.pdf", file_bytes=b"pdf", company_id="001",
         )
 
     assert persisted == [failure_event]
+    assert failure_event["company_id"] == "001" and failure_event["run_id"] == comparison.run_id
+    assert ("audit could not be saved" in str(error.value)) == audit_offline
+    assert "private backend details" not in str(error.value)
     assert published == []
 
 

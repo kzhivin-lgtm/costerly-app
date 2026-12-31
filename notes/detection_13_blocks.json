@@ -1,31 +1,39 @@
 {
-  "detection": "15.0",
+  "detection": "15.1",
   "status": "release",
   "count": 55,
   "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.31",
+      "revision": "1.32",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
         "use_cases/rfq_processing.py#_initial_pdf_page_count",
         "use_cases/rfq_processing.py#process_uploaded_rfq",
         "use_cases/rfq_processing.py#assign_server_run_id",
-        "db/detection_audit.py#_RETRY_CODES",
-        "db/detection_audit.py#persist_usage_event",
         "use_cases/rfq_processing.py#_persist_rfq_diagnostics",
         "observability/model_calls.py",
-        "observability/model_archive.py"
+        "observability/model_archive.py",
+        "db/detection_audit.py",
+        "use_cases/usage_archive.py",
+        "db/repositories.py#insert_agent_usage_events",
+        "db/repositories.py#insert_agent_usage_event",
+        "db/repositories.py#fetch_agent_usage_events",
+        "use_cases/rfq_processing.py#_persist_detection_audit_before_file_review",
+        "use_cases/estimation_parts_check_runtime.py#_source_event",
+        "tests/test_detection15_audit.py",
+        "tests/test_detection_1011_contract.py#test_registry_write_uses_one_identity_and_never_echoes_evidence",
+        "tests/test_detection_registry_evidence.py#test_processing_persists_visual_registry_validation_audit_before_reraising"
       ],
       "consumers": [
         "1.2",
         "1.3"
       ],
-      "note": "Select Detection 15.0 for the QA runtime with Labor 14.3. Keep the production route unchanged.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "f2c56af8ad63ba04db008ed28978df51d73e27c3f072f77f4d2275967144492c"
+      "note": "Bind failed and successful Registry evidence to the RFQ. Archive it privately and acknowledge the small SQL receipt before File Review.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "2875b6d87e6c4b43b6facc484f5ebfbfbea65e83d3bd574df3386fa76864ffff"
     },
     "1.2": {
       "name": "Original",
@@ -273,7 +281,7 @@
     },
     "2.9": {
       "name": "Coverage and transfer",
-      "revision": "1.12",
+      "revision": "1.13",
       "components": [
         "agents/detection_coverage.py",
         "agents/ocr_comparison.py",
@@ -287,19 +295,20 @@
         "use_cases/ocr_archive.py",
         "db/repositories.py#fetch_latest_ocr_result",
         "use_cases/project_recalculation.py#_read_reviewed_inputs",
-        "tests/test_detection1346.py"
+        "tests/test_detection1346.py",
+        "use_cases/usage_archive.py"
       ],
       "consumers": [
         "3.1",
         "3.2"
       ],
-      "note": "Reuse primary facts for pairing. Reissue on late selection or recovered coordinates.",
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "sha256": "7c71a6439b6297dbf10d8d764389f3ea12c565ad3622ead36c8e0696aa0512c5"
+      "note": "Share the verified archive codec with the Registry. Preserve the previous OCR bytes and read path.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "9580b340e81fb232752efc5a975e1137e905db5644825ad983a218791f4b2117"
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.21",
+      "revision": "1.22",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -320,9 +329,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "note": "Preserve the Discovery input and prompt. Connect its frozen inventory to the joint Membership route.",
-      "sha256": "7ee9db54a929642dea4d5f20b685f5b460e68cd9d4aaa6b219f4b1f5270e4564"
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "note": "Preserve Discovery entry. The shared Membership path now enforces 8.8 before publishing the Registry.",
+      "sha256": "7154da89c9fb0ca8b5b3016e2717252061c8224fc44f3503d302e2c562c03438"
     },
     "3.2": {
       "name": "Page inputs",
@@ -724,7 +733,7 @@
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.11",
+      "revision": "1.12",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -783,13 +792,13 @@
         "7.8",
         "8.3"
       ],
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "note": "Consume the structured catalog directly for full island accounting.",
-      "sha256": "4759a3fcae2b031e685d0a7bdd03b4c218971b2c7356cd2d4081c53ff8272c74"
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "note": "Preserve Island Inventory. The shared Membership path now enforces 8.8 before publishing the Registry.",
+      "sha256": "7d6a238e8bbb83202bf284def28c0d9cdd9a766fe0608225f638600a52a594f9"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -803,13 +812,13 @@
         "6.7",
         "8.1"
       ],
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "note": "Require one labeled image per island in the single joint delivery.",
-      "sha256": "c6994da2b95ed07dde1b5a296c136c251dc4dcd0e5b88db57240ccd92718dca3"
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "note": "Preserve Island Images. The shared Membership path now enforces 8.8 before publishing the Registry.",
+      "sha256": "2be957049dd7b11d06f7547b6ce341d325e5b4c86287a8bfa49e4f5ff460cbc4"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -839,13 +848,13 @@
         "8.1",
         "8.7"
       ],
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "note": "Reuse format_island_ocr and its position receipt. Keep the SF ledger in Python and identify notes by scope.",
-      "sha256": "4ec777bcf8ed30a5b09fff6b672e947018098cdbcc9b4d3eae0eab6784aaf259"
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "note": "Preserve Island OCR & Dimensions. The shared Membership path now enforces 8.8 before publishing the Registry.",
+      "sha256": "d2e1b15eb8276a6b5b15e91abccec1dd45b821a48a5678e639c365f19801dba9"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -862,9 +871,9 @@
         "6.7",
         "8.1"
       ],
-      "note": "Reuse the page context and validate each overview is delivered once.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "3a2296cd06111cebc3fb66980fe8b155ed7ce8970793a269de5fb32dbce2be16"
+      "note": "Preserve Page Context. The shared Membership path now enforces 8.8 before publishing the Registry.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "f91349358588cd24bd700be35aa1e5b54b56c60f2b9e2b13eebff39403c44f2a"
     },
     "6.5": {
       "name": "Document Context",
@@ -879,14 +888,14 @@
         "6.7",
         "8.3"
       ],
-      "revision": "1.7",
-      "sha256": "02bedb538c28cbe83598de860afaac5a5a279070469788722cf057491df0b2a9",
-      "note": "Pass document context once with the mandatory worklist and no separate ownership call.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending."
+      "revision": "1.8",
+      "sha256": "b1b5e0154495154fe0c3a978abdb03bb6a3a5d33b78e0ae63e90add514186435",
+      "note": "Preserve Document Context. The shared Membership path now enforces 8.8 before publishing the Registry.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -922,13 +931,13 @@
       "consumers": [
         "8.1"
       ],
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "note": "Plan after final serialization. Include room for per-pair evidence, statuses and notes. Do not resend truncated joint responses.",
-      "sha256": "4794973ea1b08155e0edeb284df0efa90dd438316e62be9ce94849b2bd2e3ab2"
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "note": "Preserve Input Volume & Request Planning. The shared Membership path now enforces 8.8 before publishing the Registry.",
+      "sha256": "6f8b2728bcc147dca3a9b2df5b9dc83169a4c76778fb05596a36a051b3782101"
     },
     "7.1": {
       "name": "Dimension Selection",
-      "revision": "1.3",
+      "revision": "1.4",
       "components": [
         "agents/dimension_selection.py",
         "agents/dimension_geometry.py",
@@ -944,9 +953,9 @@
         "7.3",
         "7.6"
       ],
-      "note": "Disambiguate overlapping technical and supporting boxes only with two independent values, both axes, disjoint cores and compatible available vectors.",
-      "approval": "Owner closed block 7 on 30 December 2026, approved guarded 7.1 overlap, retained 7.5 and 7.7, accepted combined 7.8 and 7.9 with queue B in 7.10, and requested staging after Detection Gate.",
-      "sha256": "62b2f83ae86a5b79ce02df76aef31fa295d30bf4ba6196c4a256ab172dee5ffa"
+      "note": "Retain one private reference to the verified 1.5 path packet alongside its projection enclosures.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "577a6afffcabc51c6b0fc25af56aedd57711eb16513ab6607599a5915086dae1"
     },
     "7.2": {
       "name": "Dimension Normalization",
@@ -966,7 +975,7 @@
     },
     "7.3": {
       "name": "Dimensional Fingerprint",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/dimension_fingerprint.py",
         "use_cases/cycle_facts/references.py#dimension_token",
@@ -983,9 +992,9 @@
         "7.8",
         "8.1"
       ],
-      "note": "Project the existing fingerprint in the final evidence frame before the request. Preserve original occurrence links in Python.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "fa42d1fd986ef01734ab996e23a37f1c070933179168902a42330c1d5b982706"
+      "note": "Share the per-page command source with Membership without adding raw geometry to the emitted Fingerprint.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "1faa12f7cb41e180151911921470bdd2b00b67c0c598635b262dba8c54a5ee33"
     },
     "7.5": {
       "name": "Geometric Similarity",
@@ -1005,7 +1014,7 @@
     },
     "7.6": {
       "name": "Projection Compatibility",
-      "revision": "1.2",
+      "revision": "1.3",
       "components": [
         "agents/detection_projections.py",
         "agents/projection_geometry.py",
@@ -1017,13 +1026,13 @@
         "7.10",
         "8.1"
       ],
-      "note": "Give projection candidates and their supplemental scope to the joint task.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "a17e1bdca66b4379baced5b5ee0e97430a9791b75efb8be487702eeda36b0bb6"
+      "note": "Preserve Projection Compatibility. The shared Membership path now enforces 8.8 before publishing the Registry.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "ab7a8e10ee02c2794fb82d243c57a9ad86b1cd634d142f897e4e36e3345ac2e2"
     },
     "7.7": {
       "name": "Visual Similarity",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/detection_pixel_outlines.py",
         "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph",
@@ -1033,9 +1042,9 @@
         "7.10",
         "8.1"
       ],
-      "note": "Expose the existing outline and span checks to Membership without treating them as identity.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "ceb49043bc48d1630e5c06c802007cb5aba58b7d7cee632bb55aa2984e7b2051"
+      "note": "Preserve Visual Similarity. The shared Membership path now enforces 8.8 before publishing the Registry.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "19f8826daa8d0a5c8040d399e6c1492ffd15b690d4a96231a8d79fa6c3e3f499"
     },
     "7.8": {
       "name": "Candidate Pairs",
@@ -1057,7 +1066,7 @@
     },
     "7.10": {
       "name": "Candidate Pair Queue",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/candidate_queue.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1069,30 +1078,33 @@
         "6.7",
         "8.1"
       ],
-      "note": "Use all the Q and X IDs directly. Check endpoints once and account for each returned comparison.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "c3fd48fe9f1d4ccbabf445bc921f18fc7fef8dacc220fd27e3695100be17c218"
+      "note": "Preserve Candidate Pair Queue. The shared Membership path now enforces 8.8 before publishing the Registry.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "82c2b66856af4ebc2b5f119f762a436c277d3b6cda0caeefc3c54901ff73c9ef"
     },
     "8.1": {
       "name": "Membership Prompt",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/prompts/membership.md",
         "agents/membership_input.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
-        "agents/detection_agent.py#run_detection_agent"
+        "agents/detection_agent.py#run_detection_agent",
+        "agents/membership_evidence/__init__.py",
+        "agents/membership_evidence/pipeline.py",
+        "tests/test_membership_evidence.py"
       ],
       "consumers": [
         "8.2",
         "8.3"
       ],
-      "note": "Use the accepted English prompt and one structured inventory. Deliver each crop, overview, OCR group and pair once.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "1bd30f5167b0e2259722711768ab56f807ea834ec071e568254b7f3c7485234c"
+      "note": "Supply localized observations and provisional assembly once in each issued comparison. Retain the approved English instructions.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "8890446d5b2ab2393330961cd399363365c10f46da3e8d086a2acb0acc72235c"
     },
     "8.2": {
       "name": "Membership JSON Schema",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/schemas/membership.json",
         "agents/compact_json.py#layout",
@@ -1101,96 +1113,122 @@
       "consumers": [
         "8.8"
       ],
-      "note": "Use one verdict per issued pair with inline criterion, witness and source references. Carry additional observations separately.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "8431f939a881e520e7aab3ad45a5f559be10c7185e918b3da90efa7c03121cb0"
+      "note": "Keep the provider schema unchanged. Add an adapter test for schema-shaped responses with omitted statuses.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "874d57a59bc40dd2d7e047a56ea151ff74b9e8ffa5d032a5a4c0a6a50648ad0a"
     },
     "8.3": {
       "name": "Document Structure & Assembly Set",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/membership_input.py",
-        "agents/membership_decisions.py"
+        "agents/membership_decisions.py",
+        "agents/membership_evidence/inputs.py",
+        "agents/membership_evidence/pages.py",
+        "agents/membership_evidence/pipeline.py",
+        "agents/membership_evidence/documentary.py",
+        "tests/test_membership_evidence.py"
       ],
       "consumers": [
         "8.4",
         "8.5"
       ],
-      "note": "Respect document, sheet, annotation and island scope. Keep original Roles and audit justified exceptions.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "bb82b732227c800545ba8f8b9f533f43a5cb6e43982e85d51ee7c683ca129c87"
+      "note": "Reuse the 7.1 symbol index and private path commands. Recover missing glyph curves from the original page.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "7acbde36e9e0dd068745ecad5b12c1b588d821cd40354122ce1331f494ed32f1"
     },
     "8.4": {
       "name": "Technical View Grouping",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/membership_decisions.py",
-        "agents/schemas/detection_registry_schema.py#derive_detection_proof_components"
+        "agents/schemas/detection_registry_schema.py#derive_detection_proof_components",
+        "agents/membership_evidence/measurements.py",
+        "agents/membership_evidence/registration.py",
+        "agents/membership_evidence/axes.py",
+        "agents/membership_evidence/limits.py",
+        "agents/membership_evidence/visual.py",
+        "agents/membership_evidence/structure.py",
+        "agents/membership_evidence/assembly.py",
+        "agents/membership_evidence/pipeline.py",
+        "tests/test_membership_evidence.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Form provisional components only from supported technical identity edges. Withhold conflicting paths without inferring a direct link.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "c59d567034a56e4fea5aaa49a8c912ad72f06bb33c41f7e82fb3179316b8a133"
+      "note": "Use the active visual features once. Preserve the physical grid for raster-only pages, unresolved rulers and repeated layouts. Register dimensions and assemble verified contacts before one parallel expansion.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "f09e2c7ef329e02adf0905e3d91bb45cfd2be7fca3b10e59651b6b53b018ee5e"
     },
     "8.5": {
       "name": "Supporting Evidence Assignment",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/membership_decisions.py",
-        "agents/anthropic_adapter.py#normalize_detection_v711_presentation_render_decisions"
+        "agents/anthropic_adapter.py#normalize_detection_v711_presentation_render_decisions",
+        "agents/membership_evidence/documentary.py",
+        "agents/membership_evidence/assembly.py",
+        "tests/test_membership_evidence.py"
       ],
       "consumers": [
         "8.6",
         "8.7"
       ],
-      "note": "Treat directed support, including renders, separately from technical identity. Preserve supported single and shared assignments.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "53b2cf833094146fb53b771fbbd6ee0b9fdfda8a01efae1328cac5ea3970e95d"
+      "note": "Localize directed support separately from technical identity and retain all owners.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "52c792f637b7e208bf752e34e358a96f83cd7e84839b352f0d2fb06eba3cb468"
     },
     "8.6": {
       "name": "Shared Source Ownership",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_shared_sources.py#freeze_source_links",
         "agents/detection_ordinary_membership.py#run_ordinary_membership",
-        "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent"
+        "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
+        "agents/membership_evidence/assembly.py",
+        "agents/membership_evidence/pipeline.py",
+        "tests/test_membership_evidence.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Assign one or more owners in the same answer. Pass shared sources by existing IDs and preserve independently marked depictions.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "c4dd103e0dd739ab8d7e431978f56997c2c069b94e8837df9da45c05b61fada9"
+      "note": "Restrict shared sources to established owners. No source bridges two items.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "0cd61f8dbd93bedeba4b19d4aa2ccc737add39ab634a78a9219b4b7d2327d7f5"
     },
     "8.7": {
       "name": "Annotation Assignment",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/membership_decisions.py",
-        "agents/detection_view_text.py#bind_sheet_annotations"
+        "agents/detection_view_text.py#bind_sheet_annotations",
+        "agents/membership_evidence/documentary.py",
+        "tests/test_membership_evidence.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Bind annotations and out-of-inventory OCR notes by scope. Preserve administrative exclusions and undecided assignments.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "7d33dca17d193b39c79d4f2fcb27e433e0d398f7b979c659d244938df13ee62d"
+      "note": "Preserve scoped documentary witnesses and the one-pass annotation contract.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "a7e86560d93a12dc710aac7d7f5cce76833421f224f5249278a95baaeafedd0e"
     },
     "8.8": {
       "name": "Membership Output",
-      "revision": "1.0",
+      "revision": "1.1",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
-        "tests/test_detection15.py"
+        "tests/test_detection15.py",
+        "tests/test_detection15_audit.py",
+        "agents/membership_evidence/__init__.py",
+        "agents/membership_evidence/pipeline.py",
+        "tests/test_membership_evidence.py"
       ],
       "consumers": [],
-      "note": "Check pair, island, assignment and evidence coverage separately. Retain answers, Review Required and gaps for verification.",
-      "approval": "Owner approved Detection 15.0 on isolated staging with one Membership request, compact 6.3 OCR, explicit decisions and shared source ownership in block 8. Live model acceptance pending.",
-      "sha256": "912b0810741a12c781a937f7a0fb1b2cd38f499259c60f833a483737efdbf38c"
+      "note": "Enforce complete issued pair, island, evidence and assignment accounting before Registry. Distinguish scoped pending review from an omission.",
+      "approval": "Owner approved Detection 15.1 on isolated staging with four criteria, provisional grouping, page reuse, private audit storage and enforced 8.8 coverage. Live acceptance pending.",
+      "sha256": "edc312300f6eb00056deedba1fc95ee209b1a50afaf1ba1f6cd97ff19250cbcc"
     }
   },
   "removed": {}

@@ -4,6 +4,7 @@ from observability import model_calls
 from agents import compact_json, document_scale
 from agents.membership_inventory import ROLES, inventory_line, is_membership_view, validate_inventory
 from agents.membership_images import build_island_images
+from agents.membership_decisions import MembershipCoverageError, require_coverage
 from agents.candidate_queue import CandidatePairQueue, finalize_detection_same_page_membership_queue
 from agents.membership_context import build_document_context, format_document_context
 import base64
@@ -4281,7 +4282,6 @@ def run_anthropic_detection_visual_registry_agent(
         coordinate_frames=review_coordinate_frames,
         originals=originals, islands=report["islands"], source_facts=source_facts,
     )
-    del originals
     # Object eligibility is independent of the complete image inventory.
     object_views = [row for row in review_groups if is_membership_view(row)]
     view_ids = {row["group_id"] for row in object_views}
@@ -4431,7 +4431,16 @@ def run_anthropic_detection_visual_registry_agent(
     pair_mode = False
     ownership_call = None
     if joint_membership:
-        from agents import membership_input
+        from agents import membership_input, membership_evidence
+        if "membership_evidence" not in cache:
+            cache["membership_evidence"] = membership_evidence.compute(
+                catalog=zone_sources, technical=technical_ids, queue=candidate_queue,
+                graph=dimension_graph_audit, inventory=dimension_inventory_audit, dimensions=dimensions,
+                readings=page_readings, projections=comparisons, frames=review_coordinate_frames,
+                images=page_images, originals=originals, strokes=evidence.get("vector_line_segments") or (),
+                content=file_bytes,
+            )
+        provisional = cache["membership_evidence"]
         review_prompt_with_membership_contract, membership_review_schema = membership_input.contract()
         review_handoff, issued_pairs, input_audit = membership_input.prepare(
             catalog=zone_sources, frames=review_coordinate_frames,
@@ -4440,9 +4449,11 @@ def run_anthropic_detection_visual_registry_agent(
             marks=item_marks, adjacent=adjacent, inventory=dimension_inventory_audit, ledger=dimensions.ledger,
             graph=dimension_graph_audit,
             projections=comparisons, queue=candidate_queue, remote=remote_scores,
-            references=review_same_page_queue_audit["evidence_references"],
+            references=review_same_page_queue_audit["evidence_references"], provisional=provisional,
         )
+        del originals
     else:
+        del originals
         review_prompt = load_detection_v5_review_prompt()
         review_handoff = format_detection_v5_review_handoff(
             visual_groups=review_groups,
@@ -4726,8 +4737,11 @@ def run_anthropic_detection_visual_registry_agent(
         try:
             if review_response.stop_reason != "end_turn":
                 raise ValueError("Incomplete Membership answer")
-            membership = resolve(joint_answer, pairs=issued_pairs, catalog=zone_sources,
-                                 notes=sheet_annotations, inventory=dimension_inventory_audit, marks=item_marks)
+            membership = resolve(
+                joint_answer, pairs=issued_pairs, catalog=zone_sources,
+                notes=sheet_annotations, inventory=dimension_inventory_audit, marks=item_marks,
+                provisional=provisional,
+            )
         except (ValueError, TypeError, AttributeError, KeyError) as error:
             review_diagnostics["membership_contract_error"] = type(error).__name__
             review_raw_payload = None
@@ -4924,6 +4938,7 @@ def run_anthropic_detection_visual_registry_agent(
     registry_decision_audit = copy.deepcopy(payload)
     if membership:
         diagnostics["membership_input"] = {**input_audit, "pairs": issued_pairs}
+        diagnostics["membership_evidence"] = membership_evidence.receipt(provisional, issued_pairs)
         diagnostics["membership_decisions"] = joint_answer
         diagnostics["membership_coverage"] = membership.coverage
     discarded_non_object_groups: list[dict[str, Any]] = []
@@ -4949,7 +4964,10 @@ def run_anthropic_detection_visual_registry_agent(
     registry_graph_review_required_object_ids: list[str] = []
     classified_visual_groups: list[dict[str, Any]] = []
     v5_merge_audit: dict[str, Any] = {}
+    candidate_region_audit = []
     try:
+        if membership:
+            require_coverage(membership)
         if isinstance(payload, dict):
             payload, classification_decisions = _validate_and_apply_visual_registry_classifications(
                 payload, page_frames=review_coordinate_frames
@@ -5504,6 +5522,9 @@ def run_anthropic_detection_visual_registry_agent(
                 "attempt_label": "visual_registry_validation_failed",
             }
         )
+        if isinstance(exc, MembershipCoverageError):
+            failure_diagnostics.update(validation_stage="membership_coverage",
+                                       attempt_label="membership_coverage_failed")
         if isinstance(exc, DetectionRegistrySchemaError) and exc.details:
             failure_diagnostics["validation_details"] = exc.details
         failure_usage = build_agent_usage_event(

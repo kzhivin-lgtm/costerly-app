@@ -21,6 +21,29 @@ class Membership:
     coverage: dict
 
 
+class MembershipCoverageError(ValueError):
+    """The issued worklist was not accounted for. Never publish a partial inference as complete."""
+
+
+def require_coverage(membership):
+    """Allow scoped review alongside confirmed items, never implicit exclusions."""
+    coverage = membership.coverage
+    reasons = Counter(e["reason"] for e in coverage["errors"])
+    if coverage["pending_ids"] and not (membership.included or membership.links):
+        reasons["pending_without_confirmed_item"] += 1
+    if (
+        reasons
+        or coverage["answered_pairs"] != coverage["issued_pairs"]
+        or len(coverage["statuses"]) + coverage["pending_islands"] != coverage["issued_islands"]
+    ):
+        summary = ", ".join(f"{reason}={count}" for reason, count in reasons.most_common(4))
+        raise MembershipCoverageError(
+            f"Membership 8.8 incomplete. Pairs {coverage['answered_pairs']}/{coverage['issued_pairs']}, "
+            f"island statuses {len(coverage['statuses'])}/{coverage['issued_islands']}, "
+            f"islands pending review {coverage['pending_islands']}. {summary}"
+        )
+
+
 def _distances(adjacency, start):
     distances = {start: 0}
     queue = deque([start])
@@ -81,7 +104,18 @@ def expand_once(identity, questions, eligible, issue):
             identity[pair] = proof
 
 
-def resolve(payload, *, pairs, catalog, notes, inventory, marks):
+def _registered_pattern(pair, observations, provisional):
+    """Accept only an independently assembled pattern whose exact spans the model cited."""
+    if provisional is None or pair not in provisional.graph["links"]:
+        return False
+    from agents.membership_evidence.assembly import pattern
+
+    ids = {k for claim in observations for k in claim["source_ids"]}
+    matches = [m for m in provisional.rows[pair]["dims"] if all(set(side) <= ids for side in m["ids"])]
+    return pattern(matches)
+
+
+def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=None):
     """A missing answer is a coverage gap. Never manufacture a negative or a singleton."""
     errors = []
 
@@ -92,7 +126,9 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks):
     products = {k for k, g in catalog.items() if is_membership_view(g)}
     renders = {k for k in products if requires_technical_attachment(catalog[k]["representation_kind"])}
     technical = products - renders
-    eligible = {k for k in technical if catalog[k]["representation_kind"] not in {"section", "cross_section"}}
+    eligible = {
+        k for k in technical if catalog[k]["representation_kind"] not in {"section", "cross_section"}
+    }
     annotations = {x["annotation_id"]: x for x in notes}
     independent = set(annotations) - ids
     occ = {
@@ -122,7 +158,10 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks):
         ):
             issue("invalid_review", question["affected_ids"])
             continue
-        pending.update(question["pending_ids"])
+        for key in question["pending_ids"]:
+            if key in pending:
+                issue("duplicate_pending", key)
+            pending.add(key)
     stated = [(k, "Member") for k in status["member"]]
     solo = set()
     for row in status["standalone"]:
@@ -184,6 +223,20 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks):
             else:
                 supplemental[token].append(obs)
 
+    # Localized joins can distinguish otherwise identical measurement profiles.
+    # Suggestions never create an answer, replace a refusal or bypass proof and status checks.
+    graph = provisional.graph if provisional else {}
+    localized = set(graph.get("opposed_profiles", ())) | {
+        (a, b) for a, b, evidence in graph.get("localization", ()) if evidence
+    }
+    localized.intersection_update(graph.get("links", ()))
+    support_only = {tuple(sorted((a, b))) for a, b, _ in graph.get("sources", ())}
+    support_only.update(graph.get("common_layout", ()))
+    if provisional:
+        support_only.update(
+            tuple(sorted((u, v))) for u, claim in provisional.ownership.items() for v in claim["direct"]
+        )
+    review = {(a, b) for a, b, _ in graph.get("review", ())}
     identity, conflicts, cross, dependent = {}, set(), {}, {}
     directed = []
     valid = set()
@@ -220,8 +273,19 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks):
                 continue
             obs = [row, *supplemental[token]]
             criteria = {x["criterion"] for x in obs}
-            if any(occ[k] not in pair for k in row["source_ids"] if k in occ):
+            if any(occ[k] not in pair for claim in obs for k in claim["source_ids"] if k in occ):
                 issue("foreign_dimension", token)
+                continue
+            if any(
+                claim["criterion"] != "Dimensional Compatibility"
+                and all(k in occ for k in claim["source_ids"])
+                for claim in obs
+            ):
+                # Quoting the same occurrences under two labels supplies one measurement.
+                issue("measurement_only_evidence", token)
+                continue
+            if pair in support_only and pair not in graph["links"]:
+                issue("support_cannot_establish_identity", token)
                 continue
             if row["basis"] == "none" or (
                 row["basis"] == "combined"
@@ -230,13 +294,17 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks):
                 issue("insufficient_independent_proof", token)
                 continue
             if (
-                profiles.get(u)
-                and profiles[u] == profiles.get(v)
+                (pair in review or (profiles.get(u) and profiles[u] == profiles.get(v)))
+                and pair not in localized
                 and criteria <= {"Dimensional Compatibility", "Geometric & Visual Compatibility"}
             ):
                 issue("indistinguishable_profiles", token)
                 continue
-            if criteria == {"Dimensional Compatibility"} and row["basis"] != "group":
+            if (
+                criteria == {"Dimensional Compatibility"}
+                and row["basis"] != "group"
+                and not _registered_pattern(pair, obs, provisional)
+            ):
                 issue("measurements_alone", token)
                 continue
             target = dependent if row["basis"] == "group" else identity
@@ -260,7 +328,12 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks):
     separate_conflicts(identity, conflicts, issue)
     included = set()
     for key in solo:
-        if key not in eligible or key in incomplete or key in supporting or resolved.get(key) != "Standalone":
+        if (
+            key not in eligible
+            or key in incomplete
+            or key in supporting
+            or resolved.get(key) != "Standalone"
+        ):
             issue("unproved_standalone", key)
         else:
             included.add(key)
@@ -361,7 +434,12 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks):
             if key not in pending:
                 issue("missing_note", key)
             note_rows.append(
-                dict(annotation_id=key, view_ids=[], disposition="pending", reason="Pending source assignment")
+                dict(
+                    annotation_id=key,
+                    view_ids=[],
+                    disposition="pending",
+                    reason="Pending source assignment",
+                )
             )
     for key, entries in assigned.items():
         if key in annotations:
@@ -397,6 +475,7 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks):
         answered_pairs=len(valid),
         issued_islands=len(ids),
         statuses=resolved,
+        pending_islands=len(pending & ids),
         pending_ids=sorted(pending),
         errors=errors,
         complete=not errors and not pending,

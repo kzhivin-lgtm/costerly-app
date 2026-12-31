@@ -1670,7 +1670,26 @@ The offline replay below used a different Discovery response.
   Discovery, with separate verification, rereading and saving signals.
   Python and controlled progress checks passed. Retest on an actual
   full-length run, including failures. No fix shipped.
-- **P1, active, Floor 06 save and File Review.** [verified locally,
+- **P1, active, Floor 06 save and File Review.**
+  [verified] Detection 15.0, 31 Dec 2026, 9c5aa461. The Registry audit
+  failed before the RFQ and cards were written. 57014 at 08:44:45 UTC,
+  then 520 twice, then 521 checking the event ID. Other runtime requests
+  timed out. Two readbacks found no Registry audit, RFQ or cards.
+  The exact error sequence reproduced offline. Actual failed bytes and
+  database cancellation cause remain unknown. A scripted Floor 06 B
+  audit measured 10.34 MB raw, 7.12 MB in drawing_text and 1.27 MB
+  compressed. The 14.13 archived audit for B was already 10.60 MB.
+  [Owner approved, verified locally, 15.1 QA pending] The complete
+  Registry audit now uses private immutable gzip storage. SQL receives a
+  small receipt with File Review projections and an idempotent event ID.
+  Restore checks owner, run, size and digest. Failed runs retain their
+  own audit. Only successful events can qualify as published evidence.
+  Legacy inline evidence remains readable.
+  Two Floor 06 inputs and TV Unit round-tripped offline. The simulated
+  57014/520/520/521 outage left one recoverable archive, no false
+  acknowledgement and no publication. Confirm successful writes and
+  private read-back on an authorized staging run.
+  [verified locally,
   13.4.6] Owner approved a private gzip archive plus a small ledger
   reference. Reuse content-addressed Storage. Validate owner, digest
   and run on retrieval and accept old inline events. Track archive
@@ -4318,14 +4337,14 @@ on the corrected key. The remaining seven issued and one outside miss
 repeat Floor 06 sheet 8 with no number after the elevation heading.
 All nine unmapped Apartment sheet 12 calls lack source islands.
 
-[P1 pending integration of the accepted design] Use C with the 7.8 plan,
+[P1 integrated locally, fresh verification pending] Use C with the 7.8 plan,
 scoped marks, verified caption owners and pointer references. Prefer
 existing vectors with page pixels as fallback. Keep direct evidence
 separate from identity. Check source coverage in one live run,
 missing source regions and the cost of reusing raster crops on scans.
 Retest the isolated repeated-symbol miss. Test support-only delivery for
 the 55 Floor 06 observations and explicit cross-sheet nominations for
-Apartment 02 before any queue change. No deployment or runtime edits.
+Apartment 02 before any queue change. The issued queue is unchanged.
 [P1 completed, owner closed Dimensional Compatibility for integration]
 Experiment 1 complete offline. Retest before integration. Across 21 saved
 inputs and 582 provisional measurement controls, A/B/C had 340/139/47,
@@ -4365,11 +4384,11 @@ matched native occurrence and source IDs. Reviewed controls now give
 one source was used earlier. All 68 new pixel cases passed. The previous
 100 retained one false pair in both modes. All 361 X pairs unchanged.
 Owner closed the criterion after the raster experiment.
-[P1 pending integration] Retain C2, cross-sheet scale and turns,
+[P1 integrated locally, fresh verification pending] Retain C2, cross-sheet scale and turns,
 shared-line checks, document repetition and raster recovery. Preserve
 the queue, approximate readings, source positions, units, 2% tolerance
 and weights. Reused evidence contributes once. Keep one-axis support
-distinct from identity. No runtime or deployment changes.
+distinct from identity.
 [P2 pending verification] Follow up on an independent scan, the extra
 masked HSL 07 1280 interval, missing nominations, the 458 reading and LED
 annotations. Keep the 36/28 sheet 13 alternatives for the item review.
@@ -4382,8 +4401,8 @@ support only unless identity is independently established. Preserve all
 issued pairs and the raster fallback. The third study restored all six
 lost Floor 06 sheet 15 comparisons and supported Apartment 03 on all seven
 inventories. No labeled false pairs, seven additional contextual matches
-and four new synthetic false hits on identical visible twins. Integration
-and fresh acceptance pending. Retest fitted partial returns and short axes
+and four new synthetic false hits on identical visible twins. Integrated
+locally, fresh acceptance pending. Retest fitted partial returns and short axes
 on sheet 13. Avoid double counting TV Unit dimensional evidence.
 See membership-8/input-8.1/geometric-visual/third/report.md.
 [P1, Structural Continuity, accepted for integration] One archived group
@@ -4401,12 +4420,46 @@ two ungraded HSL 07 pairs. It preserved the 14 correct and 28 rejected
 alternatives and recovered three shelf pairs from pixels. All 69 synthetic
 checks passed in both modes after revising support and arrow checks and
 testing both rail ends. C2 supplies the fourth observation in the
-accepted assembly design. Runtime integration and acceptance pending.
+accepted assembly design. Integrated locally, fresh acceptance pending.
 Retest sheet 14 raster and ambiguous repeated dividers on independent drawings.
 See membership-8/input-8.1/structural-continuity/second/report.md.
 
-[P1, Membership 8.3–8.7 design completed, integration pending] The owner
+[P1, Membership 8.3–8.7 integrated in 15.1, live acceptance pending] The owner
 accepted assembly with all four criteria after the final offline replay.
+[verified locally] The working candidate computes all four observations
+from source evidence before the single request. Comparison with the
+frozen decisions covered all 1,410 Q/X pairs on 22 inventories in each
+mode. Confirming scripted answers preserved the component memberships
+and directed owners. An explicit refusal still cannot act as a link.
+The accepted joint rules remain provisional until model verification.
+See membership-8/input-8.1/joint-membership/integration/report.md.
+[P1 local experiment verified, 15.1 QA pending] Preserve the 1.5 and 7.1
+source reuse and selective ruler rendering in the candidate. On eight
+Floor 06 inventories local native Membership preparation and assembly
+fell from 25.91 to 12.02 s median. All 22 inventories matched in
+each mode, including the order of registered sources. The two original
+loaded adapter timings are not a QA delta. Confirm elapsed time, memory,
+model verdicts and audit persistence under normal load when approved.
+Keep calibrated bitmap extraction and the two-page gray cache for now.
+Retest variation in bitmap symbol tracing on HSL 07 and an independent
+drawing before optimizing that path. See the private
+membership-8/input-8.1/joint-membership/optimization/report.md.
+[P2 pending verification] For the four native sheet 8 inputs, the exact
+coordinate check differs by up to 5.20 px between RGB and monochrome
+rasters. No changed decisions. Retest contact stability near the matching
+tolerance on independent drawings before changing the rendering path.
+[verified, 4ff68003] The deployed joint route includes the instructions,
+block 7 signals and generic graph rules. The four accepted localized
+evidence algorithms and joint physical checks were absent there. The 22
+queue fixtures used explicit exclusions. The three adapter fixtures used
+scripted solo views. Neither reproduced the physical comparison ledger.
+In a synthetic check against the deployed schema and resolver a dimension
+statement labeled Structural Continuity passed without a joint. Two
+paraphrases of the same measurements under different criteria passed as
+combined evidence. Measure independence against the underlying facts.
+Compare each issued pair with the frozen criterion outputs, directed
+support and joint grouping before claiming parity. Track native and
+raster paths separately. See the private schema-8.2/report.md audit.
 Replayed 1,410 pairs on 22 inventories.
 Any signal as identity connected 64 incompatible pairs. Scoped groups,
 one parallel expansion and attaching sources whose targets already form
@@ -4474,7 +4527,46 @@ For the integrated block compare the primary call against both former calls
 (13.687 s and 12.099 s total per run). Report verification time and
 end-to-end Detection separately.
 
-[8.1–8.8, P1 active, owner authorized 15.0 on isolated staging]
+[8.1–8.8, P1 active, Detection 15.1 approved for isolated staging]
+Verify the four criteria, provisional assembly, single delivery, 8.8,
+audit recovery and actual groups on Floor 06 and TV Unit. Keep 14.13
+as the accepted checkpoint until fresh results have been reviewed.
+
+[15.0 history, first live Floor 06 failed]
+[verified] 31 Dec, 9c5aa461. A single primary call finished in 31.713 s
+with 257,982 input and 8,038 output tokens. Keep single delivery. The
+archive decoded on QA had 325 unique headers, 75 Q and 24 X, each
+answered once. All 99 received insufficient_evidence. All 89 island
+statuses were missing, none pending. Twelve source links cannot
+establish ownership in this answer. In offline omission checks, both
+Floor 06 B and TV Unit returned succeeded with zero items despite missing
+statuses. The adapter records coverage gaps without enforcing completion.
+[Owner approved, verified locally, 15.1 QA pending, 8.8] Stop before Registry
+on invalid pair, island, evidence, assignment or note coverage. Preserve
+valid scoped review alongside confirmed items and explicit exclusions.
+All 22 saved queues passed the omission controls. The three saved
+adapter replays rejected absent statuses and retained failure diagnostics
+after one scripted primary call. No model or deployment.
+[P1 active, 8.1 and 8.2, agent proposal pending] The QA response used
+only dimensions or structure on 63 pairs with matched measurements.
+The 36 other pairs received a generic response. No supplemental facts.
+The deployed route lacked the localized findings. The local candidate
+supplies them in the existing pair rows. The approved English prompt
+and response schema are unchanged. If fresh output falls short, test one
+receipt per issued pair with supporting and conflicting facts ahead of
+the verdict, reuse verified references and account for every island.
+Keep one request and require an independent basis for identity. Compare
+frozen reviewed positives, negatives and source assignments before any
+new paid trial. See membership-8/schema-8.2/report.md. The independent
+persistence incident remains under Floor 06 save and File Review.
+
+[verified] On 31 December 2026, Cloudflare Pages QA and Railway QA
+served 4ff68003a1443cb768ed0862448d11580ba5df11. The initial sign-in
+screen loaded without requests to the production app or Core.
+Detection Gate and UI release gate passed. See the private per-run
+evidence in membership-8/schema-8.2/delivery-15.0.json. No new model
+requests were issued during integration or deployment.
+
 One response now includes 8.6 shared source ownership, scoped annotations,
 individual Q/X decisions, evidence and island accounting. The production
 route remains unchanged. Offline replay checked delivery on both Floor 06
@@ -6430,7 +6522,20 @@ Preserve the assertion. No change to auth or the gate is approved.
 
 **pending, P2, предложение агента, не утверждённое изменение UI.** В Labor7.2.6 первая CI Navigation упала в checkLateProjectNaming на немедленном inputValue после Last Estimate: пусто вместо Object1. Сохранённые screenshot/state уже показывают правильное имя; clean local полный gate и один неизменённый CI retry прошли. [likely] Assertion/render race, product root cause ещё не доказана. Outcome предложения: синхронизировать проверку с существующим завершением перехода, сохранив строгую проверку имени, фокуса, цены и one terminal read; без произвольных sleep, ослабления deadlines или mask real UI latency. Повторять текущий релиз ради этого не требуется. Исходная ошибка и hash artifact сохранены в [протоколе7.2.6](LABOR_V7_2_6_BLOCK_SOURCES_2026_12_09.md).
 
+### UI release gate reliability
+
+[P2, agent observation, deferred until recurrence] On Detection 15.0,
+GitHub job 163667351848 timed out waiting for a new tab after Ctrl-click
+on APPROVE. The fixture journal showed zero approval writes. The same
+test passed twice locally and on a GitHub retry with the same commit,
+assertions and timeout. If repeated, capture the tab event and target
+readiness before changing the test or interaction. Cause unknown.
+
 ### Разобрать отдельную legacy Workers Builds интеграцию
+
+[verified] Detection 15.0 at 4ff68003. Legacy Workers checks
+163642005554 and 163673801986 failed. Cloudflare Pages QA 163674945931
+and Railway QA deployment 8973151823 succeeded. Investigation remains deferred.
 
 [verified] Detection 14.13 at 809014ae. Legacy Workers checks 163291188018 and 163296282066 failed. Pages QA and Railway QA succeeded. Investigation remains deferred.
 

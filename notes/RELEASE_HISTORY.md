@@ -5,6 +5,15 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 15.1 · 31 December 2026 · isolated staging candidate
+
+[Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)
+
+- Supply Documentary Relations, Dimensional Compatibility, Geometric & Visual Compatibility and Structural Continuity on the issued Q/X worklist. Assemble provisional groups and directed source assignments before the single Membership request. Retain explicit verdicts and Python IDs.
+- Reuse page commands, symbols and view features. Render calibrated rulers when required to preserve registration. Preserve the complete evidence receipt.
+- Enforce 8.8 coverage before Registry. Keep explicit pending review distinct from omitted answers. Archive the full Registry audit privately, including failures, and require a small acknowledged database receipt before File Review.
+- Retain Labor 14.3. Verify live coverage, audit read-back, item groups and elapsed time on staging before acceptance.
+
 ## Detection 15.0 · 31 December 2026 · isolated staging candidate
 
 [Feature catalog](detection_13_features.md) · [Offline evidence](DETECTION_BENCHMARK.md)

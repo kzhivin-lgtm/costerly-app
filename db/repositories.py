@@ -6,7 +6,7 @@ import pandas as pd
 from postgrest.types import ReturnMethod
 from supabase import Client
 
-from db.detection_audit import persist_usage_event, usage_row
+from db.detection_audit import persist_usage_event, prepare_usage_row
 
 
 def fetch_table(
@@ -420,7 +420,7 @@ def insert_estimation_failure_trace(
 def insert_agent_usage_events(client: Client, usage_events: list[dict]) -> None:
     """Insert runtime diagnostics in one request using the current DB schema."""
     if usage_events:
-        rows = [usage_row(event) for event in usage_events]
+        rows = [prepare_usage_row(client, event) for event in usage_events]
         client.table("agent_usage_events").insert(rows, returning=ReturnMethod.minimal).execute()
 
 

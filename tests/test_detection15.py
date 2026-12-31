@@ -3,6 +3,8 @@
 from functools import partial
 import re
 
+import pytest
+
 from agents import anthropic_adapter as adapter
 from agents.detection_ordinary_membership import run_ordinary_membership
 from agents.detection_page_fusion import rectangle
@@ -102,7 +104,8 @@ def test_unissued_ids_and_unsupported_measurement_do_not_join():
     assert not r.edges and not r.coverage["complete"]
 
 
-def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch):
+@pytest.mark.parametrize("omit_statuses", [False, True])
+def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, omit_statuses):
     drawings = [
         sheet(card(b=(5, 1, 120, 88)), card(b=(145, 1, 260, 88)), card("text_notes", (1, 94, 390, 180)))
     ]
@@ -133,6 +136,10 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch):
         assert text.count('"Q001"') == 1 and text.count('"Grain"') == 1
         assert request["system"][0]["text"] == contract()[0]
         assert "pair_decisions" in request["output_config"]["format"]["schema"]["properties"]
+        if omit_statuses:
+            return mock_response(
+                answer([], [decision("Q001", first, second, "insufficient_evidence")]), request["model"]
+            )
         return mock_response(
             answer(
                 [first, second, note],
@@ -154,6 +161,16 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch):
         joint_membership=True,
         verified_inventory={"result": (projection, coverage, report)},
     )
+    if omit_statuses:
+        with pytest.raises(adapter.DetectionVisualRegistryValidationError, match="island statuses 0/3") as err:
+            run_ordinary_membership(registry, file_bytes=b"", ocr_package=package, stage_callback=None)
+        usage = err.value.usage_event
+        raw = usage["raw_usage"]
+        assert sent == ["primary"] and usage["status"] == "failed"
+        assert raw["validation_stage"] == "membership_coverage"
+        assert raw["membership_coverage"]["answered_pairs"] == 1
+        assert raw["membership_decisions"]["pair_decisions"]["decisions"][0]["pair_id"] == "Q001"
+        return
     _, output, usage = run_ordinary_membership(
         registry, file_bytes=b"", ocr_package=package, stage_callback=None
     )
@@ -162,6 +179,7 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch):
     assert raw["membership_coverage"]["complete"], raw["membership_coverage"]
     assert raw["membership_contract"] == "joint_membership"
     assert raw["membership_input"]["ocr_records"] == len(facts)
+    assert set(raw["membership_evidence"]["by_pair"]) == {"Q001"}
     assert raw["drawing_text"]["annotation_bindings"][0]["object_ids"] == ["object-001"]
     assert [set(obj["visual_group_ids"]) for obj in output["objects"]] == [{first, second}]
 

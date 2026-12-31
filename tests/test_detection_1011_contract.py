@@ -123,10 +123,11 @@ def test_same_box_different_identity_requires_issued_owner():
 ])
 def test_registry_write_uses_one_identity_and_never_echoes_evidence(monkeypatch, failures, committed, expected_success):
     from types import SimpleNamespace
+    from unittest.mock import MagicMock
     import json
     import httpx
     from postgrest import SyncPostgrestClient
-    from db.detection_audit import DetectionAuditSaveError
+    from db.detection_audit import DetectionAuditSaveError, restore_registry_usage
     from use_cases.rfq_processing import _persist_detection_audit_before_file_review
 
     monkeypatch.setattr("db.detection_audit.time.sleep", lambda delay: None)
@@ -145,7 +146,13 @@ def test_registry_write_uses_one_identity_and_never_echoes_evidence(monkeypatch,
         assert {"return=minimal", "resolution=ignore-duplicates"} <= set(request.headers["prefer"].split(","))
         row = json.loads(request.content)
         assert "duration_seconds" not in row
-        assert row["raw_usage"] == {**audit, "duration_seconds": 2.5, "file_review_has_views": False}
+        assert "views" not in row["raw_usage"] and "literal" not in request.content.decode()
+        assert row["raw_usage"]["duration_seconds"] == 2.5
+        assert row["raw_usage"]["file_review_has_views"] is False
+        bucket = client.storage.from_.return_value
+        bucket.download.return_value = bucket.upload.call_args.args[1]
+        restored = restore_registry_usage(client, row["raw_usage"], company_id="test-company", run_id="test-run")
+        assert restored == {**audit, "duration_seconds": 2.5, "file_review_has_views": False}
         keys.append(row["id"])
         issue = failures[len(keys)-1] if len(keys) <= len(failures) else None
         if issue is None or (issue == "lost" and committed):
@@ -160,7 +167,7 @@ def test_registry_write_uses_one_identity_and_never_echoes_evidence(monkeypatch,
         return httpx.Response(201)
     with httpx.Client(base_url="https://database.invalid", transport=httpx.MockTransport(dispatch)) as http:
         pg = SyncPostgrestClient("https://database.invalid", http_client=http)
-        client = SimpleNamespace(table=pg.from_)
+        client = SimpleNamespace(table=pg.from_, storage=MagicMock())
         if expected_success:
             _persist_detection_audit_before_file_review(client=client, usage_events=[event])
             assert len(saved) == 1
@@ -169,6 +176,9 @@ def test_registry_write_uses_one_identity_and_never_echoes_evidence(monkeypatch,
                 _persist_detection_audit_before_file_review(client=client, usage_events=[event])
             assert failure.value.diagnostics["error_code"] == failures[-1]
             assert failure.value.diagnostics["write_attempts"] == len(failures)
+            assert failure.value.diagnostics["event_id"] == keys[0]
+            assert len(failure.value.diagnostics["archive_sha256"]) == 64
+    client.storage.from_.return_value.upload.assert_called_once()
     assert len(set(keys)) == 1
     assert len(keys) == min(3, len(failures) + int(expected_success))
     assert event["raw_usage"] == audit

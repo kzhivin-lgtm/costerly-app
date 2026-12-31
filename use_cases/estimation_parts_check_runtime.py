@@ -49,6 +49,7 @@ def _reports(client, company_id, run_id, estimate_id):
 
 
 def _source_event(client, company_id, run_id, *, before=None):
+    from db.detection_audit import restore_registry_usage
     query = (client.table("agent_usage_events").select("id,company_id,run_id,raw_usage")
             .eq("company_id", company_id).eq("run_id", run_id).eq("status", "succeeded")
             .eq("operation", "rfq_detection_visual_registry"))
@@ -56,9 +57,9 @@ def _source_event(client, company_id, run_id, *, before=None):
         query=query.lte('created_at',before)
     rows=query.order("created_at", desc=True).limit(12).execute().data or []
     for row in rows:
-        audit = row.get("raw_usage") or {}
-        if isinstance(audit, dict) and audit.get("view_evidence_packages"):
-            return row
+        audit = restore_registry_usage(client, row.get("raw_usage"), company_id=company_id, run_id=run_id)
+        if audit.get("view_evidence_packages"):
+            return {**row, "raw_usage": audit}
     if before is None:
         from use_cases.project_version_restore import restored_calculation_context
         context=restored_calculation_context(client,company_id=company_id,run_id=run_id)

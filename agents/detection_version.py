@@ -1,7 +1,7 @@
 """One Detection input and island contract, independent of downstream settings."""
 import os
 
-VERSION = "15.0"
+VERSION = "15.1"
 DETECTION_13 = True
 # Membership and Calculation still have their own deployed compatibility settings.
 JOINT_MEMBERSHIP = os.environ.get("COSTERLY_DETECTION_VERSION") == VERSION

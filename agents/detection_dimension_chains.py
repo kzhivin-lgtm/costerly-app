@@ -5,7 +5,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cache
 from math import hypot
@@ -35,6 +35,8 @@ class PageDimensionSpans:
     endpoints: tuple[tuple[DimensionSpan, str], ...] = ()
     levels: tuple[tuple[int, float, float, float, float], ...] = ()
     symbols: tuple[tuple[str, tuple[float, float, float, float]], ...] = ()
+    # Private, already captured PDF commands. Never serialize these into the inventory or model input.
+    path_packet: bytes | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -117,7 +119,7 @@ def _native_dimension_spans(drawings: list[dict[str, Any]], transform: Callable)
     return tuple(sorted(spans, key=lambda span: (span.axis, span.start, span.end)))
 
 
-def _page_spans(width, height, matrix, drawings):
+def _page_spans(width, height, matrix, drawings, *, packet=None):
     from agents.dimension_geometry import auxiliary_geometry
     from agents.projection_markers import enclosures
 
@@ -129,7 +131,7 @@ def _page_spans(width, height, matrix, drawings):
 
     spans = _native_dimension_spans(drawings, transform)
     endpoints, levels = auxiliary_geometry(drawings, transform, spans)
-    return PageDimensionSpans(width, height, spans, endpoints, levels, enclosures(drawings, transform))
+    return PageDimensionSpans(width, height, spans, endpoints, levels, enclosures(drawings, transform), packet)
 
 
 def native_dimension_span_reader(file_bytes: bytes, *, packets=None) -> Callable[[int], PageDimensionSpans | None]:
@@ -142,7 +144,7 @@ def native_dimension_span_reader(file_bytes: bytes, *, packets=None) -> Callable
                 return None
             try:
                 width, height, matrix, data = packet
-                return _page_spans(width, height, matrix, list(parse_bytes(data)))
+                return _page_spans(width, height, matrix, list(parse_bytes(data)), packet=data)
             except PACKET_ERRORS:
                 pass  # Re-read just this page from the original PDF.
         try:

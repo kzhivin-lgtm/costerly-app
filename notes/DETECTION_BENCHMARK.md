@@ -1,5 +1,112 @@
 # Detection Agent benchmark
 
+## Detection 15.1 · isolated staging verification · 31 December 2026
+
+The approved candidate combines the three local changes below on top of
+4ff68003. The baseline for the performance comparison is the unoptimized
+integration. For product quality also use the accepted 14.13 checkpoint.
+On Floor 06 and TV Unit, check that every issued pair and island is
+accounted for, compare decisions to the four local criteria and inspect
+the actual groups and directed owners. Verify a single primary request,
+the private archive, matching SQL receipt, File Review and elapsed time
+per file. Do not infer fresh recognition quality from scripted answers.
+
+## Detection 15.0 · Membership performance experiment · 31 December 2026
+
+[verified locally] Keep the optimization candidate. The comparison used
+the integrated local four-criterion route as its baseline. The earlier
+41.54 s and 55.41 s observations included concurrent local activity.
+Most of that time was page preparation. The measured share attributable
+to concurrent activity is unknown. There was no deployment.
+
+| Per-inventory median in seconds | Before | After |
+| --- | ---: | ---: |
+| Floor 06 with native observations (8) | 25.91 | 12.02 |
+| Floor 06 with paths and triples removed (8) | 21.44 | 19.50 |
+| Apartment with native observations (7) | 9.09 | 3.88 |
+| HSL 07 with native observations (1) | 21.79 | 13.45 |
+| TV Unit with native observations (5) | 0.55 | 0.55 |
+| Adda with native observations (1) | 0.75 | 0.39 |
+
+Timing covers fresh page observations, provisional grouping and its
+four criteria. It excludes upstream recognition, the provider and storage.
+On eight native Floor 06 inventories extra renders fell from 104 to 21
+and PDF drawing reads from 104 to 8. The bounded cache still decodes
+some OCR frames again. The HSL 07 bitmap path varied across three samples
+(15.20, 18.43, 17.32 s). Retest symbol tracing before claiming a bitmap speedup.
+
+The original raster alone lost the 20 mm ruler on sheet 4. The first
+selective variant also changed evidence order in the Apartment and missed
+an HSL 07 chain of 1,280 mm. Keep calibrated rasters for unresolved
+aligned labels, repeated views with pixel measurements and bitmap input.
+The final candidate matched all 1,410 ordered pair records, evidence,
+ownership and graphs per mode across 22 inventories. All 521 controls
+reproduced prior outputs. Verification used scripted responses only.
+See membership-8/input-8.1/joint-membership/optimization/report.md.
+
+## Detection 15.0 · local Membership integration · 31 December 2026
+
+[verified locally] The candidate adds the four localized criteria and
+the provisional assembly before the single 8.1 request. The 8.2 response
+contract is unchanged. Every issued pair still requires a verdict.
+The deployed 4ff68003 run below predates this change.
+
+| Frozen comparison | Native | Paths and projection triples removed |
+| --- | ---: | ---: |
+| Pair decisions matching the experiment | 1,410/1,410 | 1,410/1,410 |
+| Compatible links recovered | 241/243 | 201/243 |
+| Connections among labeled incompatible pairs | 0/323 | 0/323 |
+| Ungraded connected pairs | 243/844 | 226/844 |
+| Target links on Floor 06 sheet 7 | 4/4 | 4/4 |
+
+The 22 inventories cover five documents. Four native sheet 8 cases
+show intermediate contact shifts up to 5.20 px when using the original
+RGB raster. All pair decisions and directed owners were preserved.
+The two native misses concern shared layouts on Floor 06 sheet 3.
+All synthetic suites reproduced the experiments, including their
+limitations. Two formerly joined copies and their positive twins
+now require review. Controlled responses preserved the components
+and directed ownership in both modes. Explicit insufficient answers
+created no edges. A new live run is needed for model quality, page
+preparation cost and storage. No deployment or paid requests.
+See the private membership-8/input-8.1/joint-membership/integration/report.md.
+
+## Detection 15.0 · audit and 8.8 local candidate · 31 December 2026
+
+[verified] Staging run 9c5aa461 failed. The model returned 99/99
+insufficient_evidence and 0/89 statuses with no pending islands. The
+deployed adapter recorded errors but accepted the result. The later SQL
+write failed independently. The database cancellation cause is unknown.
+
+[verified locally] The candidate rejects incomplete Membership before
+Registry assembly. Offline tests exercised 22 frozen queues, 1,049 Q and
+361 X. A separate synthetic 99-pair response with 89 omitted statuses
+passed the provider schema and failed 8.8. On each of the following inputs
+a complete scripted answer passed, then omission of all statuses failed.
+No real inference took place. Both cases used one scripted primary call.
+
+| Saved input | Pairs | Missing statuses blocked | Full audit bytes | Private gzip bytes | SQL raw_usage receipt bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Floor 06 A | 124 | 91 | 9,756,328 | 1,199,710 | 805 |
+| Floor 06 B | 155 | 97 | 10,344,057 | 1,272,133 | 809 |
+| TV Unit | 6 | 13 | 216,402 | 30,524 | 796 |
+
+The three complete scripted audits and three prior inline 14.13 audits
+round-tripped with exact JSON equality. Sizes above refer to the 15.0
+scripted complete responses. Storage and PostgreSQL were simulated.
+The 57014/520/520/521 outage test retained a recoverable private archive
+and withheld publication without an acknowledged receipt. Integrity,
+isolation, duplicate IDs, scoped pending decisions and explicit exclusions
+have separate regression cases. Retest real persistence before acceptance.
+
+[verified] In the staging request 63 comparisons had matched dimensions.
+The response used Dimensional Compatibility for 60 and Structural
+Continuity for three. The remaining 36 rows had no matched dimensions and
+received a generic absence claim. No second criterion was returned.
+The two strong projection triples had three Q comparisons each. None
+received supplemental observations. The subsequent local candidate
+supplies those observations before the verdict. Provider use is untested.
+
 ## Detection 15.0 · offline delivery · 31 December 2026
 
 [verified] One primary Membership request per saved input. Separate 8.6
@@ -22,9 +129,9 @@ and elapsed time separately for each new live job.
 [verified] The 22 archived queues retained their endpoints. Scripted
 responses exercised explicit insufficient evidence, missing, duplicate and
 unknown pair IDs. The local Detection Gate covered 55 subblocks.
-[unknown] Live schema acceptance, pair accuracy, item count and supporting
-assignments still need fresh staging jobs. Retest shared plans and the TV
-Unit render before accepting block 8.
+[verified] The first staging request completed with a schema-valid answer
+that failed semantic coverage. See the incident above. Retest shared
+plans and the TV Unit render before accepting block 8.
 
 ## Detection 14.13 · TV Unit on isolated staging · 30 December 2026
 
