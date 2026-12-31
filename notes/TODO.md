@@ -4588,27 +4588,50 @@ covers open tasks and the 6.4 page order is restored. Check the exact
 request digest before streaming. Use the final serialized request,
 original IDs, evidence and benchmark on every replay. On 22 controls
 and three Floor 06 reconstructions the SDK body matched the verified
-envelope. The candidate has no live acceptance. Keep the distinction
-between assigned source metadata and physical ground truth.
+envelope. Keep the distinction between assigned source metadata and
+physical ground truth.
+
+[verified live, P1 active] A separately approved single call on e4553e1c
+used the checked d2a7423 envelope with low effort. No retries or deployment.
+90/90 IDs, 84/84 COMPARE without observations, no accepted additions.
+Q043 and Q050 missed. 8.8 failed at 115/116 pairs and 42/89 statuses.
+No SOLO or SOURCE task was resolved. The normal adapter reproduced the
+coverage from the same answer. That control used the earlier 15.3
+prompt and schema, which allowed insufficient_evidence with no
+observations on COMPARE. Only B/C used the observation contract then.
 
 [retest] Both authorized e4553e1c observation requests were consumed.
 B missed one SOLO and one SOURCE. C hit the output budget without text.
 Neither request specified staging's low effort. Do not infer an effort
 effect or accept quality from those calls. The owner deferred effort
 experiments until delivery is verified. No further paid call or release
-is authorized. Next, compare one approved live envelope with its saved
-receipt and confirm 8.8 independently before tuning anything else.
+is authorized. Retain the final HTTP envelope check on each experiment.
 
-[open, P1] Align 8.1, 8.2, routing,
-identity, ownership, status reconciliation and 8.8. Require observable
-evidence for each comparison. Separate a neutral missing direct link
-from a hard conflict. Derive review only for a material disputed
-assignment or decision. Keep missing responses as coverage errors.
-Verify the two missed sheet 7 links, five partition negatives, all 36
-sources, alternatives, evidence scope, unique questions, pending
-islands and Registry handoff. Preserve proven groups and directed uses.
-Compare blind and proposed positives before attributing the failure
-to model capability. Keep quality and completion distinct from delivery.
+[verified offline, integrated locally] The owner approved the full B/C
+contract. The routed prompt, schema, resolver and HTTP receipt now use
+the same observation format and mandatory SOLO and SOURCE rows. The
+fingerprint header directs measurement citations to the issued pair.
+Keep the neutral no_direct_link distinct from incompatible and preserve
+scoped review as an explicit decision. All 22 controlled assemblies and
+137 individual omission checks passed. These controls do not establish
+the quality of new model decisions.
+
+[verified live, P1 active] One further approved low-effort call used the
+integrated contract on the reconstructed e4553e1c case. Every issued ID
+returned, with an additional FIXED ID in sources. The ordinary adapter
+and resolver both rejected the response. 116 answered comparisons,
+76 of 89 statuses, no pending, zero new accepted links. Q043 and Q050
+remained unconnected. Four proposed cross-partition joins were blocked.
+Keep delivery and rejection checks. No acceptance or deployment.
+See the integrated contract entry in DETECTION_BENCHMARK.md.
+
+[proposal, P1] Evaluate the provider's evidence separately from its
+verdict on the saved response. Check which of the 14 positive proposals
+can satisfy the existing direction, partition, independent-proof and
+owner constraints before changing the model task. Require consistent
+dispositions for every issued island, preserve Python groups and
+directed uses, and verify Registry handoff before acceptance.
+No further paid calls, contract changes or release authorized.
 
 [15.3 pre-release history]
 Plan from 15.2 (7340840). Keep the four criteria, existing routing and

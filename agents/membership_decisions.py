@@ -1,7 +1,6 @@
 """Membership 8.3 through 8.8. Validate issued references before forming provisional items."""
 
 from collections import Counter, defaultdict, deque
-from copy import deepcopy
 from dataclasses import dataclass
 
 from agents.membership_inventory import is_membership_view
@@ -171,41 +170,69 @@ def _confirmed_proof(pair, provisional, support):
     return "same_item", claims
 
 
-def _dispositions(rows, ids, eligible, covered, issue, explicit):
-    """Apply a single conditional instruction only after the identity graph is settled."""
-    stated = {}
+def _issued_rows(rows, expected, issue):
     counts = Counter(row["group_id"] for row in rows)
-    for key in sorted(counts.keys() | ids):
-        if key not in ids or counts[key] > 1:
+    allowed = set(expected)
+    for key in sorted(allowed | counts.keys()):
+        if key not in allowed or counts[key] > 1:
             issue("unknown_or_duplicate_island", key)
         elif not counts[key]:
             issue("missing_island", key)
+    if counts == Counter(expected) and [row["group_id"] for row in rows] != expected:
+        issue("island_order", expected)
     for row in rows:
-        key, action = row["group_id"], row["if_unassigned"]
-        reason, excluded = row["reason"].strip(), row["alternatives_excluded"].strip()
-        if key not in ids or counts[key] != 1:
+        key = row["group_id"]
+        if key not in allowed or counts[key] != 1:
             continue
-        if key in covered:
+        if not row["finding"].strip():
+            issue("missing_finding", key)
             continue
-        if action == "standalone":
-            if key in eligible and reason and excluded:
-                stated[key] = "Standalone"
-            else:
-                issue("invalid_standalone", key)
-        elif action == "unrelated":
-            if reason:
-                stated[key] = "Unrelated"
-                if excluded:
-                    explicit.add(key)
-            else:
-                issue("unexplained_exclusion", key)
-        else:
-            issue("invalid_disposition", key)
-    return stated
+        yield row
+
+
+def _observations(row, pair, islands, provisional):
+    """The pair ID cites both endpoints and their registered occurrences. Extra IDs are islands."""
+    result = []
+    for fact in [row["first"], *row["other"]]:
+        extra = fact["witness_ids"]
+        text = fact["observation"].strip()
+        if (
+            not text
+            or text.casefold().strip(". ") in {"no evidence", "no direct link", "insufficient evidence"}
+            or len(set(extra)) != len(extra)
+            or not set(extra) <= islands - set(pair)
+        ):
+            return []
+        refs = list(pair) + extra
+        if fact["criterion"] == "Dimensional Compatibility" and provisional is not None:
+            for match in provisional.rows[pair]["dims"]:
+                refs.extend(k for side in match["ids"] for k in side)
+        result.append(
+            dict(criterion=fact["criterion"], observation=text, source_ids=list(dict.fromkeys(refs)))
+        )
+    return result
+
+
+def _question(row):
+    key = row["group_id"]
+    return dict(
+        affected_ids=[key],
+        source_ids=[key],
+        pending_ids=[key],
+        question=row["finding"].strip(),
+        alternatives=row["alternatives"].strip(),
+    )
 
 
 def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=None, routing=None):
     """A missing answer is a coverage gap. Never manufacture a negative or a singleton."""
+    from agents.membership_input import response_validator, work_order
+
+    violation = next(response_validator().iter_errors(payload), None)
+    if violation:
+        raise MembershipCoverageError(
+            f"Membership schema mismatch at {violation.json_path}: {violation.validator}"
+        )
     errors = []
 
     def issue(code, key):
@@ -233,33 +260,41 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
             for v in inventory
         }
     )
-    actions = payload["island_actions"]
-    ownership = payload["source_ownership"]
+    fixed = routing.members if routing else set()
+    plan = routing.delivery if routing else None
+    if plan is None:
+        from agents.membership_delivery import Delivery
+
+        plan = Delivery(eligible - fixed, ids - fixed - eligible, set(), ids)
+    solo_order, source_order = work_order(catalog, plan, [k for k in annotations if k in independent])
+    rows = {
+        row["group_id"]: row
+        for name, order in (("solo", solo_order), ("sources", source_order))
+        for row in _issued_rows(payload[name], order, issue)
+    }
+    questions = []
     pending = set()
-    questions = deepcopy(payload["review_required"])
-    for question in questions:
-        affected = set(question["affected_ids"])
-        if (
-            not affected
-            or not affected <= sources | pairs.keys()
-            or not set(question["source_ids"]) <= sources
-            or not set(question["pending_ids"]) <= affected & (ids | independent)
-            or not question["question"].strip()
-            or not question["alternatives"].strip()
-        ):
-            issue("invalid_review", question["affected_ids"])
-            continue
-        for key in question["pending_ids"]:
-            if key in pending:
-                issue("duplicate_pending", key)
+    extras = []
+    for key, row in rows.items():
+        if row["status"] != "Member" and row["extra_owners"]:
+            issue("owner_status_conflict", key)
+        if row["status"] == "Need Review":
+            if not row["alternatives"].strip() or row["alternatives"].strip() == row["finding"].strip():
+                issue("invalid_review", key)
+                continue
             pending.add(key)
+            questions.append(_question(row))
+        if row["status"] == "Member":
+            extras.extend(dict(owner, source=key) for owner in row["extra_owners"])
+    seen_roles = set()
     for exception in payload["role_exceptions"]:
         key = exception["group_id"]
         if (
             key not in ids
+            or key in seen_roles
             or not exception["reason"].strip()
             or not exception["source_ids"]
-            or not set(exception["source_ids"]) <= sources
+            or not set(exception["source_ids"]) <= ids
             or exception["proposed_role"] == catalog[key].get("role")
         ):
             issue("invalid_role_exception", key)
@@ -268,23 +303,27 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
             technical.discard(key)
         elif key not in eligible:
             # Keep the frozen inventory and queue. Promotion needs verification of missing comparisons.
-            issue("role_requires_review", key)
+            if key not in pending:
+                issue("role_requires_review", key)
+        seen_roles.add(key)
 
     answers = payload["pair_decisions"]
-    fixed = set()
+    waiting = routing.waiting if routing else set(pairs)
+    expected_order = [token for token in pairs if token in waiting]
+    received = [row["pair_id"] for row in answers]
+    if Counter(received) == Counter(expected_order) and received != expected_order:
+        issue("pair_order", received)
+    local_tokens = set(pairs) - waiting
     added = set()
     if routing is not None:
         if routing.pair_map != pairs or provisional is None:
             raise MembershipCoverageError("Missing/changed Membership routing")
         # Exactly one decision per original key. Duplicate or unsolicited confirmations
         # are caught by the same checks as all other decisions.
-        fixed = routing.members
         added = {u for p in routing.added for u in p} - {u for p in routing.core for u in p}
         handled = routing.handled
         answers = answers + [
-            dict(pair_id=token, verdict="confirm", observations=[])
-            for token, p in pairs.items()
-            if p in handled
+            dict(pair_id=token, verdict="confirm") for token, p in pairs.items() if p in handled
         ]
     returned = Counter(row["pair_id"] for row in answers)
     incomplete = set()
@@ -309,6 +348,8 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
     support_only = {tuple(sorted(p)) for p in support} | set(graph.get("common_layout", ()))
     review = {(a, b) for a, b, _ in graph.get("review", ())}
     identity, conflicts, cross, dependent = {}, set(), {}, {}
+    if provisional:
+        conflicts.update(p for p, v in getattr(provisional, "rows", {}).items() if v.get("partition"))
     directed = []
     available = set()
     valid = set()
@@ -317,13 +358,10 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
         if token not in pairs or returned[token] != 1:
             continue
         u, v = pair = pairs[token]
-        obs = row["observations"]
-        if (
-            verdict == "insufficient_evidence"
-            and not obs
-            and (pair in graph.get("links", ()) or pair in support or pair[::-1] in support)
-        ):
-            issue("unexplained_rejection", token)
+        is_local = token in local_tokens
+        obs = [] if is_local else _observations(row, pair, ids, provisional)
+        if not is_local and not obs:
+            issue("missing_or_invalid_evidence", token)
             incomplete.update(pair)
             continue
         if verdict == "same_item_group" and added.intersection(pair):
@@ -331,14 +369,24 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
             incomplete.update(pair)
             continue
         if verdict == "confirm":
-            if obs:
-                issue("ambiguous_confirmation", token)
-                incomplete.update(pair)
-                continue
             if routing and pair in routing.proofs:
                 verdict, obs = routing.proofs[pair]
             else:
                 verdict, obs = _confirmed_proof(pair, provisional, support)
+            if not is_local and obs:
+                # Preserve the exact proposed proof and the independent check without upgrading its strength.
+                obs = [dict(x) for x in obs]
+                obs[0]["observation"] += " | " + " ".join(
+                    x["observation"] for x in [row["first"], *row["other"]]
+                )
+                obs[0]["source_ids"] = list(
+                    dict.fromkeys(
+                        [
+                            *obs[0]["source_ids"],
+                            *(w for x in [row["first"], *row["other"]] for w in x["witness_ids"]),
+                        ]
+                    )
+                )
         if (
             verdict
             not in {
@@ -348,9 +396,9 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
                 "a_supports_b",
                 "b_supports_a",
                 "incompatible",
-                "insufficient_evidence",
+                "no_direct_link",
             }
-            or (verdict != "insufficient_evidence" and not obs)
+            or not obs
             or any(
                 not x["source_ids"]
                 or not set(x["source_ids"]) <= sources
@@ -382,16 +430,20 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
                 verdict={
                     "same_item": "same",
                     "incompatible": "different",
-                    "insufficient_evidence": "unresolved",
+                    "no_direct_link": "no_direct_link",
                 }.get(verdict, "reference"),
                 response_status="answered",
                 witness=witness,
             )
-        if verdict == "insufficient_evidence":
+        if verdict == "no_direct_link":
             available.add(pair)
         elif verdict == "incompatible":
             conflicts.add(pair)
         elif verdict == "same_item":
+            if pair in conflicts:
+                issue("partition_conflict", token)
+                incomplete.update(pair)
+                continue
             if not set(pair) <= technical:
                 issue("identity_status_conflict", token)
                 incomplete.update(pair)
@@ -438,20 +490,13 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
 
     # A support assignment never acts as an identity bridge, including a shared technical plan.
     proposed = directed.copy()
-    queued = {(r["source"], r["anchor"]): r for r in directed}
-    repeats = set()
-    for r in ownership["source_links"]:
-        use = r["source"], r["anchor"]
-        if routing is not None and use[1] and tuple(sorted(use)) in provisional.rows:
-            if use in repeats or use not in queued or r["mark"].strip() or not r["witness"].strip():
-                issue("invalid_pair_assignment", use)
-                continue
-            repeats.add(use)
-            if r["witness"].strip() != queued[use]["witness"]:
-                queued[use]["witness"] += " | " + r["witness"].strip()
-        else:
-            proposed.append(r)
-    supporting = {item["source"] for item in proposed if item["source"] in ids}
+    for entry in extras:
+        source, anchor = entry["source"], entry["anchor"]
+        if anchor and tuple(sorted((source, anchor))) in pairs.values():
+            issue("invalid_pair_assignment", (source, anchor))
+            continue
+        proposed.append(entry)
+    supporting = {item["source"] for item in proposed}
     for edges in (identity, dependent):
         for pair in list(edges):
             if supporting.intersection(pair):
@@ -461,22 +506,55 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
     separate_conflicts(identity, conflicts, issue)
     members = {k for pair in identity for k in pair}
     explicit = set()
-    plan = routing.delivery if routing else None
-    accounted = members | supporting | pending
-    if plan is None:
-        resolved = _dispositions(actions, ids - fixed, eligible, accounted, issue, explicit)
-    else:
-        if "unused_sources" not in payload:
-            issue("missing_source_worklist", "unused_sources")
-        disputed = {row["group_id"] for row in payload["role_exceptions"]}
-        for key in sorted(plan.context & (accounted | disputed)):
-            issue("disputed_context", key)
-        resolved = _dispositions(actions, plan.solo, eligible, accounted, issue, explicit)
-        # Only an explicit exclusion can close an unused source. Pending or
-        # assigned sources have already been accounted for and cannot recur.
-        exclusions = [dict(row, if_unassigned="unrelated") for row in payload.get("unused_sources", ())]
-        resolved.update(_dispositions(exclusions, plan.sources - accounted, set(), set(), issue, explicit))
-        resolved.update(dict.fromkeys(plan.context, "Unrelated"))
+    accounted = members | supporting
+    for key in sorted(plan.context & (accounted | seen_roles)):
+        issue("disputed_context", key)
+    resolved = dict.fromkeys(plan.context, "Unrelated")
+    unassigned = {}
+    unbound_members = set()
+    for key, row in rows.items():
+        status = row["status"]
+        if key in accounted:
+            if status != "Member":
+                issue("contradictory_status", key)
+            continue
+        if status == "Member":
+            if key not in plan.solo or key not in eligible:
+                issue("member_without_owner", key)
+            elif not row["alternatives"].strip():
+                # A Member without a direct link can still be a proven third projection.
+                # It must never silently turn into a single-view product.
+                unbound_members.add(key)
+            elif row["alternatives"].strip() == row["finding"].strip():
+                issue("unproved_standalone", key)
+            else:
+                # Internal assembly shape only. The public island status remains Member.
+                resolved[key] = "Standalone"
+        elif status == "Unrelated":
+            if key in independent:
+                unassigned[key] = dict(reason=row["finding"])
+            else:
+                resolved[key] = "Unrelated"
+                explicit.add(key)
+    disputes = set()
+    for q in payload["extra_questions"]:
+        affected = set(q["affected_ids"])
+        signature = frozenset(affected), " ".join(q["question"].casefold().split())
+        if (
+            not affected
+            or not affected <= ids
+            or not q["source_ids"]
+            or not set(q["source_ids"]) <= ids
+            or not affected.intersection(accounted | {u for u in eligible if resolved.get(u) == "Standalone"})
+            or affected.intersection(pending)
+            or not q["question"].strip()
+            or not q["alternatives"].strip()
+            or signature in disputes
+        ):
+            issue("invalid_review", q["affected_ids"])
+            continue
+        disputes.add(signature)
+        questions.append(dict(q, pending_ids=[]))
     if routing is not None and not routing.local <= identity.keys():
         from agents.membership_evidence.assembly import parts
 
@@ -503,8 +581,11 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
             pending,
             questions,
             explicit,
-            {r["group_id"] for r in payload["role_exceptions"]},
+            seen_roles,
+            unbound_members,
         )
+    for key in sorted(unbound_members - {link["source"] for link in proposed}):
+        issue("unproved_standalone", key)
     solo = {k for k, state in resolved.items() if state == "Standalone"}
     for key in sorted(solo & incomplete):
         issue("unproved_standalone", key)
@@ -539,7 +620,10 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
         included.update((u, v))
 
     assigned = defaultdict(list)
-    seen = set()
+    from agents.membership_evidence.assembly import parts
+
+    groups = parts(included, identity)
+    seen, uses = set(), set()
     for entry in proposed:
         s, target = entry["source"], entry["anchor"]
         mark = entry["mark"].strip()
@@ -548,7 +632,7 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
             or s in pending
             or target == s
             or not entry["witness"].strip()
-            or (target and target not in included)
+            or (target and (target not in included or mark))
             or annotations.get(s, {}).get("administrative")
             or (
                 not target
@@ -563,24 +647,16 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
             issue("invalid_assignment", s)
             continue
         key = s, target or ("mark", mark)
+        use = (s, groups[target]) if target else key
+        if use in uses and entry in extras:
+            issue("duplicate_owner", s)
+            continue
+        uses.add(use)
         if key in seen:
             issue("duplicate_owner", s)
             continue
         seen.add(key)
         assigned[s].append(entry)
-    unassigned = {}
-    for row in ownership["unassigned_notes"]:
-        key = row["annotation_id"]
-        if (
-            key not in independent
-            or key in unassigned
-            or key in assigned
-            or key in pending
-            or not row["reason"].strip()
-        ):
-            issue("invalid_note_scope", key)
-            continue
-        unassigned[key] = row
     note_rows, links, render_rows = [], [], []
     for key, note in annotations.items():
         owners = assigned.get(key, [])
@@ -657,7 +733,10 @@ def resolve(payload, *, pairs, catalog, notes, inventory, marks, provisional=Non
             require_scope(claims, groups, assigned, resolved, questions, admin)
         except MembershipCoverageError as error:
             issue("missing_scope", str(error))
+    for key in solo & resolved.keys():
+        resolved[key] = "Member"
     coverage = dict(
+        single_view_ids=sorted(solo & included),
         issued_pairs=len(pairs),
         answered_pairs=len(valid),
         issued_islands=len(ids),

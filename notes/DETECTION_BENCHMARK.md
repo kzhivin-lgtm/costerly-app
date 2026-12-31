@@ -1,5 +1,62 @@
 # Detection Agent benchmark
 
+## Detection 15.3 · e4553e1c · integrated observation contract
+
+[verified] Delivery passed. Live Membership failed 8.8. Keep the request
+checks and reject product acceptance. This is a local candidate based on
+d2a7423. No retry or deployment.
+
+The provider received the approved B/C system text and schema with the
+ordered SOLO and SOURCE lists, literal keys and low effort. The only
+change in the evidence text relative to d2a7423 corrected the obsolete
+measurement citation instruction. The same reconstructed reading set,
+86 crops, 13 overviews, 965 values, 90 OPEN comparisons and 26 Python
+decisions were used. The actual outgoing HTTP body matched the local
+capture including the stream flag. The historical staging body cannot
+be reconstructed byte for byte.
+
+[verified offline] 55 blocks, 1,264 tests and three gate tests passed.
+On 22 persisted inputs, controlled decisions in the new format preserved
+147 item groups, 103 directed uses and all 1,410 pair records. Explicit
+Member can retain a third projection with an independent registered
+proof. The resolver rejected every individual omission from the 90,
+11 and 36 tasks on e4553e1c, and the saved old and incomplete responses.
+
+[verified live] A single Haiku 5.5 call used 225,220 input and 13,246 output
+tokens in 56.554 seconds and finished with end_turn. The JSON schema
+passed. Each of 90 pair observations named both endpoints. All 11 SOLO and
+36 SOURCE IDs returned, plus a forbidden SOURCE for FIXED sheet-12-view-2.
+All eight same_item_combined decisions lacked a second criterion. Four
+also crossed known partitions. Three directed uses lacked valid anchors,
+one identity claim conflicted with a fixed source and two group claims
+were already connected. Q043 and Q050 both reported the matching 600 and
+700 mm values and returned no_direct_link. The partial graph retained
+the same 23/28 compatible and 0/24 incompatible connections as before.
+The 64 ungraded comparisons carry no quality verdict.
+
+The direct resolver and ordinary adapter agreed on the unchanged reply.
+116/116 answered is a coverage count. Only the 26 prior Python links
+survived. 76/89 statuses, no pending review, no Registry. The shared
+answer grammar enforces required fields. Python separately rejects
+unsupported decisions, wrong IDs, duplicate owners and missing tasks.
+See benchmarks/detection/membership-8/schema-8.2/validation-8.2/
+integration-15.3/observations-e4553e1c/contract-low/report.md.
+
+## Detection 15.3 · e4553e1c · one live low-effort check on d2a7423
+
+[verified] The outbound request matched the checked local envelope at
+the HTTP boundary. Haiku 5.5 returned end_turn in 30.821 seconds with
+226,445 input and 3,508 output tokens. No retry or deployment.
+The schema passed with 90/90 distinct OPEN IDs. All 84 COMPARE rows
+returned insufficient_evidence without observations, including Q043
+and Q050. No model link survived. The saved answer failed the ordinary
+8.8 adapter identically to the direct resolver. Q029 lacked an explanation,
+Q066 lacked an established group and three directed uses were invalid.
+115/116 pairs, 42/89 statuses, zero pending. All 11 SOLO and 36 SOURCE
+dispositions were missing. Registry did not run. Keep delivery checks,
+reject Membership acceptance. See live-low.json and live-low-pairs.csv
+in observations-e4553e1c. No inference about other effort levels.
+
 ## Detection 15.3 · Membership delivery · local candidate
 
 [verified] The 15.1, 15.2 and 15.3 Floor 06 staging audits recorded

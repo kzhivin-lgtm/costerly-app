@@ -6,7 +6,7 @@
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.34",
+      "revision": "1.35-rc.91758e82e475",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -31,9 +31,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Select Detection 15.3 on isolated staging only. Preserve previous releases and the original evidence ledger.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "ceaddd378b1da93d58894f6127d5d4cc1be0dd3ef49d9642ebbd06e28cef7523"
+      "note": "Preserve the literal joint answer keys through shared JSON compaction. Keep other compaction rules unchanged.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "91758e82e4757f87de6105f1e130c47db3613062b5a8d3ff7782c83aba226af2"
     },
     "1.2": {
       "name": "Original",
@@ -308,7 +308,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.25-rc.0dcf92cfc5f0",
+      "revision": "1.25-rc.ccd3c9bcddd9",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -329,9 +329,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
       "note": "Preserve the catalog in the shared adapter. The Membership image label must follow the issued role.",
-      "sha256": "0dcf92cfc5f00e2e39c1c56817a2cadd0644c6cbfcf628b8130d7826855d245b"
+      "sha256": "ccd3c9bcddd970f87077b53bb749263edb872efeba1dcd471c43d4bc1fc48aed"
     },
     "3.2": {
       "name": "Page inputs",
@@ -442,7 +442,7 @@
     },
     "3.7": {
       "name": "Discovery contract",
-      "revision": "1.10",
+      "revision": "1.11-rc.7d42a49f71c1",
       "components": [
         "agents/schemas/island_discovery.json",
         "agents/island_inventory.py#contract",
@@ -460,9 +460,9 @@
         "4.1",
         "4.5"
       ],
-      "approval": "Owner approved Detection 15.2 on isolated staging with routing B, registered neighborhood, projection support, documentary review and ownership C. Live acceptance pending.",
-      "note": "Preserve Discovery contract on the shared adapter. Route only open Membership comparisons and account for all original IDs before Registry.",
-      "sha256": "93880b1421800bbc4dc9e5a3f84e2ce6bb6de0132e6786c0c0d82107f4d80e70"
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "note": "Verify unchanged Classification and dimension handling when the shared JSON adapter recognizes the new Membership grammar.",
+      "sha256": "7d42a49f71c11d6abb1dd6524da46b684f864d027bb70ae9ae6fc048e4f6942e"
     },
     "3.8": {
       "name": "Island IDs and handoff",
@@ -733,7 +733,7 @@
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.15-rc.563db03c4c55",
+      "revision": "1.15-rc.0b732053df82",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -792,13 +792,13 @@
         "7.8",
         "8.3"
       ],
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
       "note": "Compare Membership captions and page numbers with the complete source catalog.",
-      "sha256": "563db03c4c5594380d32e4d33442ad946a03cbba653c76d5d143cd5a6baad470"
+      "sha256": "0b732053df823542b4354a7ec50648d75632217a51e54494277c86c88ad950be"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.14-rc.d68f1c8ea416",
+      "revision": "1.14-rc.0edefc9e205f",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -815,13 +815,13 @@
         "6.7",
         "8.1"
       ],
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
       "note": "Keep the original Role on every joint crop. Compare the bytes directly with the independent crop inventory.",
-      "sha256": "d68f1c8ea4168e777e0067cf8a294b594c9024d7554fd9f385bb361d7aad233b"
+      "sha256": "0edefc9e205f3a6239f16c0e34c3b5f9b5c0b9585ec705a7b1359621372e67bb"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.13-rc.885780fd4535",
+      "revision": "1.13-rc.0a830c05e2bc",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -853,13 +853,13 @@
         "8.1",
         "8.7"
       ],
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
       "note": "Keep OCR scope and source IDs. Bind the prepared evidence to the final message and verify the serialized positions in replay.",
-      "sha256": "885780fd4535fee4a1cd72b950e78974125543ff6332fe1c9682c8e3123a0ad2"
+      "sha256": "0a830c05e2bc8936208421bffe8106799996368ab0b4383963bba64ff52818de"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.12-rc.2f4c0b139dec",
+      "revision": "1.12-rc.b5f56c67a3cb",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -878,8 +878,8 @@
         "8.1"
       ],
       "note": "Place each overview before its own crops. Permit all comparisons and reject a missing or relocated overview.",
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
-      "sha256": "2f4c0b139dec61d75d98da1f730a428db0b4bed4f5031238450e5fd404d070b1"
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "b5f56c67a3cb452a08028e8f3b98f00d0d043d0a0d84b81a2e628416578e1399"
     },
     "6.5": {
       "name": "Document Context",
@@ -896,14 +896,14 @@
         "6.7",
         "8.3"
       ],
-      "revision": "1.11-rc.af775f139cdc",
-      "sha256": "af775f139cdc1dc3adaf72784bb77f9114f518574a78093d9511c9f2c347400a",
+      "revision": "1.11-rc.ec0077f78c88",
+      "sha256": "ec0077f78c88541731af49b99fed5ea67a4f801c2f9299d2f98b5d94f4e31a3e",
       "note": "Keep printed project and sheet fields unchanged when the joint image sequence changes.",
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval."
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.12-rc.1f8abb245e73",
+      "revision": "1.12-rc.4122efb8bedc",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -940,9 +940,9 @@
       "consumers": [
         "8.1"
       ],
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
       "note": "Validate the transformed envelope before counting, then verify the same request digest immediately before streaming.",
-      "sha256": "1f8abb245e73c09ff7126bf74bae6902b1123ae07ec9f071822cfa940816b399"
+      "sha256": "4122efb8bedccdb95bfb8a096f608ffab19c1b8a09d2c2398ec350f5c56c3030"
     },
     "7.1": {
       "name": "Dimension Selection",
@@ -984,7 +984,7 @@
     },
     "7.3": {
       "name": "Dimensional Fingerprint",
-      "revision": "1.8-rc.a77a9495ab42",
+      "revision": "1.8-rc.72775ae2aa2a",
       "components": [
         "agents/dimension_fingerprint.py",
         "use_cases/cycle_facts/references.py#dimension_token",
@@ -1003,9 +1003,9 @@
         "7.8",
         "8.1"
       ],
-      "note": "Reject an unissued measurement or a registered observation naming an occurrence on the wrong endpoint.",
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
-      "sha256": "a77a9495ab421ff4e329b5dcc83f123885683b0dbac6aed757cb0bdb4701c576"
+      "note": "Cite registered measurements by pair. Reserve witness_ids for additional islands. Verify unchanged values and occurrence ownership.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "72775ae2aa2aa5252891a37bc0c377408ae42b5e17ccf558a535d59dfc53d52b"
     },
     "7.5": {
       "name": "Geometric Similarity",
@@ -1025,7 +1025,7 @@
     },
     "7.6": {
       "name": "Projection Compatibility",
-      "revision": "1.6-rc.20603fc001f1",
+      "revision": "1.6-rc.0d04f349835c",
       "components": [
         "agents/detection_projections.py",
         "agents/projection_geometry.py",
@@ -1038,12 +1038,12 @@
         "8.1"
       ],
       "note": "Preserve the projection records when grouping visual context by sheet. Verify their scoped calls during replay.",
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
-      "sha256": "20603fc001f12dc97759850860ce33720cb71f0f427ba2b2309c8373bc96bd15"
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "0d04f349835c009bacd7c0669370a127c565474ee7a601c687c4155e5a689a9a"
     },
     "7.7": {
       "name": "Visual Similarity",
-      "revision": "1.5-rc.429f4c63f3b7",
+      "revision": "1.5-rc.da59949fcb08",
       "components": [
         "agents/detection_pixel_outlines.py",
         "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph",
@@ -1054,8 +1054,8 @@
         "8.1"
       ],
       "note": "Reuse the existing image evidence in the shared adapter. Check every original byte after request formatting.",
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
-      "sha256": "429f4c63f3b7dee73ea2620c6777fdc893ba1c3c2d4f23bb8c11b4743aced68c"
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "da59949fcb0847a7a86f279386ecff2f889f4fb85826be31d22ea4f3ffb45156"
     },
     "7.8": {
       "name": "Candidate Pairs",
@@ -1077,7 +1077,7 @@
     },
     "7.10": {
       "name": "Candidate Pair Queue",
-      "revision": "1.5-rc.4c125ed8e0cc",
+      "revision": "1.5-rc.a0a31fb5466a",
       "components": [
         "agents/candidate_queue.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1090,12 +1090,12 @@
         "8.1"
       ],
       "note": "Keep the issued worklist and require a crop for both endpoints of every open comparison.",
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
-      "sha256": "4c125ed8e0cc9e56e304314483a0ce420908ec118bfc897d1ebc7561fb0e4334"
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "a0a31fb5466a6b122770e90c24d1f821a13b880f54faac7c26aaa932fd5005b0"
     },
     "8.1": {
       "name": "Membership Prompt",
-      "revision": "1.4-rc.b8a9681e8af2",
+      "revision": "1.4-rc.aa165e7e9ccd",
       "components": [
         "agents/prompts/membership.md",
         "agents/membership_input.py",
@@ -1114,13 +1114,13 @@
         "8.2",
         "8.3"
       ],
-      "note": "Keep comparison eligibility separate from Role. Check prepared evidence, image bindings, order and instructions before sending.",
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
-      "sha256": "b8a9681e8af298a8cc7800dcebe2f9b88eb33c8197f9092e8a55a6c5dafa5c8f"
+      "note": "Generate the approved English comparison instructions with the actual SOLO and SOURCE worklists after routing. Require an observation before every verdict.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "aa165e7e9ccd8b4c885b999886d1d7a340225914091bd6ec7b62e70c10ca5bfb"
     },
     "8.2": {
       "name": "Membership JSON Schema",
-      "revision": "1.4-rc.82a267c4cdc0",
+      "revision": "1.4-rc.1e158621407a",
       "components": [
         "agents/schemas/membership.json",
         "tests/test_detection15.py",
@@ -1135,13 +1135,13 @@
       "consumers": [
         "8.8"
       ],
-      "note": "Verify the literal prompt and schema at the final SDK boundary. Retain the input receipt when the reply is empty or truncated.",
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
-      "sha256": "82a267c4cdc081af48c919dc42c83b8ac61b16caf6487a58a95547060fb94a24"
+      "note": "Use one schema in generation and Python validation. Require first, other and verdict for each open pair and three possible statuses per issued island.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "1e158621407a530d0cab2f7ea13c6f151a5806365dc6ac8dc8dadc307ec0134f"
     },
     "8.3": {
       "name": "Document Structure & Assembly Set",
-      "revision": "1.4-rc.233e65e342d0",
+      "revision": "1.4-rc.1a002da635bf",
       "components": [
         "agents/membership_input.py",
         "agents/membership_decisions.py",
@@ -1158,13 +1158,13 @@
         "8.4",
         "8.5"
       ],
-      "note": "Retain cross-sheet tasks and use overview context for open comparisons as well as fixed items.",
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
-      "sha256": "233e65e342d0462041f441fe2c9acc453595cdd99f6197398290023e0a2aabc6"
+      "note": "Keep the catalog, boundaries, marks and roles intact and bind each decision to the issued order. Check exceptions separately.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "1a002da635bfd771a8e8739c90131b7a783fbb85c156f7d9e7dad498ebc317d8"
     },
     "8.4": {
       "name": "Technical View Grouping",
-      "revision": "1.3",
+      "revision": "1.4-rc.70a41e72659e",
       "components": [
         "agents/membership_decisions.py",
         "agents/schemas/detection_registry_schema.py#derive_detection_proof_components",
@@ -1184,13 +1184,13 @@
       "consumers": [
         "8.8"
       ],
-      "note": "Preserve Technical View Grouping on the shared adapter. Keep the original inventory when selecting the Membership request in 15.3.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "04dc63af77458e94cace17ec787bdc4720cb2ec49e4fba41b7338874b7bab3ec"
+      "note": "Separate a neutral no_direct_link from incompatible. Bind observations to endpoints, registered occurrences and additional witnesses.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "70a41e72659e1a6b973a2ee4ba8062b3e59da8ae85047d576eeeef2836175f7c"
     },
     "8.5": {
       "name": "Supporting Evidence Assignment",
-      "revision": "1.3",
+      "revision": "1.4-rc.ff9fa60cd854",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#normalize_detection_v711_presentation_render_decisions",
@@ -1206,13 +1206,13 @@
         "8.6",
         "8.7"
       ],
-      "note": "Preserve Supporting Evidence Assignment on the shared adapter. Keep the original inventory when selecting the Membership request in 15.3.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "cd7a8e7649fbda6c14d5be1904adf50cb5c2a2bee29d1844c8e101eb72ebf6a1"
+      "note": "Accept a Member without a direct assignment only with independent proof of a complete item or of a third projection. Retain explicit exclusions and disputes.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "ff9fa60cd8545a3a559c6241de1664f5b5dff323efb0d544ee40b69fc93aa6e1"
     },
     "8.6": {
       "name": "Shared Source Ownership",
-      "revision": "1.4-rc.495cf9e200f8",
+      "revision": "1.4-rc.0f58b64e896a",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_shared_sources.py#freeze_source_links",
@@ -1228,13 +1228,13 @@
       "consumers": [
         "8.8"
       ],
-      "note": "Preserve Supporting Evidence for render and photograph attachments and allow overview context for ownership.",
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
-      "sha256": "495cf9e200f883a9d8e0faca251b01462a9f42eabf0af7f042ee32e58dc52c5f"
+      "note": "Use directed comparisons for queued assignments, reject duplicate extra owners and keep existing owners during an additional dispute.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "0f58b64e896adf439ebdef3b06dcfaac45eab2a376f3c9545a2af0680a31a346"
     },
     "8.7": {
       "name": "Annotation Assignment",
-      "revision": "1.3",
+      "revision": "1.4-rc.ecd00776b2db",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_view_text.py#bind_sheet_annotations",
@@ -1246,13 +1246,13 @@
       "consumers": [
         "8.8"
       ],
-      "note": "Preserve independent notes while attributing verified title fields to document scope.",
-      "approval": "Owner approved Detection 15.3 with dependency checks for isolated staging. Live acceptance pending.",
-      "sha256": "4e7cfcd60e7bfb82f880b66434661a6c4a6b597ce0ca17528ccac4cb2021176a"
+      "note": "Issue a mandatory source row for each open annotation and external note. Validate administrative scope, pending status and additional owners.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "ecd00776b2dbf863d8aac689b95c4dbf38f762e81aebb9f3e6f94593f46273c7"
     },
     "8.8": {
       "name": "Membership Output",
-      "revision": "1.4-rc.b2f948b4eb5e",
+      "revision": "1.4-rc.ed8326704ab9",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1269,9 +1269,9 @@
         "tests/test_membership_delivery.py"
       ],
       "consumers": [],
-      "note": "Keep the checked delivery receipt even on incomplete replies. Leave decision and coverage rules unchanged.",
-      "approval": "Owner requested the Membership delivery repair and local verification. No release or staging approval.",
-      "sha256": "b2f948b4eb5e4f7f8efb2beb88eabea2cf44048bb09718046878c712a2ffcbda"
+      "note": "Reject stale formats and unaccounted tasks. Preserve the single-view evidence, first disputed ownership and separate additional disputes in the audit.",
+      "approval": "Owner authorized integration of the full Membership contract and one Floor 06 low-effort verification only. No deployment.",
+      "sha256": "ed8326704ab916656b0d8a03752ab1885af79430f3ad6b3ba4251163f1e88095"
     }
   },
   "removed": {}

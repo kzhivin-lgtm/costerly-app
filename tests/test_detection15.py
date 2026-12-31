@@ -9,62 +9,57 @@ from agents import anthropic_adapter as adapter
 from agents.detection_ordinary_membership import run_ordinary_membership
 from agents.detection_page_fusion import rectangle
 from agents.island_inventory import issue_ids, registry_projection
-from agents.membership_decisions import resolve
+from agents.membership_decisions import MembershipCoverageError, require_coverage, resolve
 from agents.membership_input import contract
 from island_fixture import card, image, mock_response, run, sheet
 
 
-def answer(covered, decisions=(), solo=(), unrelated=(), links=()):
+def island(key, status="Member", *, solo=False, owners=()):
     return dict(
-        pair_decisions=list(decisions),
-        unused_sources=[],
-        source_ownership=dict(source_links=list(links), unassigned_notes=[]),
-        island_actions=[
-            *[
-                dict(
-                    group_id=k,
-                    if_unassigned="unrelated",
-                    reason="Dependent view only.",
-                    alternatives_excluded="",
-                )
-                for k in covered
-            ],
-            *[
-                dict(
-                    group_id=k,
-                    if_unassigned="standalone",
-                    reason="A complete elevation.",
-                    alternatives_excluded="Distinct printed item.",
-                )
-                for k in solo
-            ],
-            *[
-                dict(
-                    group_id=k,
-                    if_unassigned="unrelated",
-                    reason="Outside the item.",
-                    alternatives_excluded="",
-                )
-                for k in unrelated
-            ],
-        ],
-        role_exceptions=[],
-        review_required=[],
+        group_id=key,
+        finding={
+            "Member": "A complete elevation." if solo else "The marked callout identifies the owner.",
+            "Unrelated": "The publisher marks this as outside the item.",
+            "Need Review": "Does this section show another assembly or the disputed return?",
+        }[status],
+        alternatives=(
+            "Separate unit or shared return."
+            if status == "Need Review"
+            else "The other unit has a different printed mark."
+            if solo
+            else ""
+        ),
+        extra_owners=list(owners),
+        status=status,
     )
+
+
+def answer(covered, decisions=(), solo=(), unrelated=(), links=(), sources=(), review=()):
+    owners = {}
+    for link in links:
+        owners.setdefault(link["source"], []).append({k: v for k, v in link.items() if k != "source"})
+    keys = dict.fromkeys([*covered, *solo, *unrelated, *review, *owners])
+    data = dict(pair_decisions=list(decisions), solo=[], sources=[], role_exceptions=[], extra_questions=[])
+    for k in keys:
+        status = "Need Review" if k in review else "Unrelated" if k in unrelated else "Member"
+        data["sources" if k in sources else "solo"].append(
+            island(k, status, solo=k in solo, owners=owners.get(k, []))
+        )
+    return data
 
 
 def decision(token, a, b, outcome="same_item", **proof):
     observation = dict(
-        source_ids=[a, b],
+        witness_ids=[],
         criterion="Documentary Relations",
-        observation="Both views bear the same item-specific label and opposed callouts.",
+        observation=(
+            "The mark on the front differs from the section call on the other view."
+            if outcome == "no_direct_link"
+            else "Both views bear the same item-specific label and opposed callouts."
+        ),
     )
     observation.update(proof)
-    return dict(
-        pair_id=token,
-        verdict=outcome,
-        observations=[] if outcome in {"confirm", "insufficient_evidence"} else [observation],
-    )
+    return dict(pair_id=token, first=observation, other=[], verdict=outcome)
 
 
 def resolve_fixture(data, pairs, kinds, notes=()):
@@ -79,7 +74,7 @@ def test_explicit_pair_scope_and_no_transitive_negative_or_missing_answers():
     names = dict.fromkeys("abcd", "front_elevation")
     pairs = dict(Q001=("a", "b"), X1=("b", "c"), X2=("a", "c"))
     d = answer("abc", [decision(t, *p) for t, p in pairs.items()], unrelated="d")
-    d["pair_decisions"][2] = decision("X2", "a", "c", "insufficient_evidence")
+    d["pair_decisions"][2] = decision("X2", "a", "c", "no_direct_link")
     x = resolve_fixture(d, pairs, names)
     assert len(x.edges) == 2 and x.included == set("abc") and x.coverage["complete"]
     assert x.cross["X2"]["response_status"] == "answered"
@@ -100,6 +95,7 @@ def test_ownership_is_not_an_identity_bridge():
             "r",
             [decision("Q001", "a", "r", "b_supports_a"), decision("Q002", "r", "b", "a_supports_b")],
             solo="ab",
+            sources="r",
         ),
         pairs,
         dict(a="front_elevation", b="plan_view", r="render"),
@@ -110,17 +106,17 @@ def test_ownership_is_not_an_identity_bridge():
 
 def test_missing_pair_never_becomes_solo_and_sections_cannot_start_products():
     names = dict(a="front_elevation", b="section")
-    r = resolve_fixture(answer([], solo="ab"), {"Q001": ("a", "b")}, names)
+    r = resolve_fixture(answer([], solo="ab", sources="b"), {"Q001": ("a", "b")}, names)
     assert not r.included and not r.coverage["complete"]
-    assert {"invalid_standalone", "missing_pair"} <= {x["reason"] for x in r.coverage["errors"]}
+    assert {"member_without_owner", "missing_pair"} <= {x["reason"] for x in r.coverage["errors"]}
 
 
 def test_unissued_ids_and_unsupported_measurement_do_not_join():
     names = dict.fromkeys("abc", "front_elevation")
     q = dict(Q001=("a", "b"), Q002=("b", "c"))
     rows = [decision(t, *p) for t, p in q.items()]
-    rows[0]["observations"][0]["source_ids"] = ["Q002"]
-    rows[1]["observations"][0]["criterion"] = "Dimensional Compatibility"
+    rows[0]["first"]["witness_ids"] = ["Q002"]
+    rows[1]["first"]["criterion"] = "Dimensional Compatibility"
     r = resolve_fixture(answer("abc", rows), q, names)
     assert not r.edges and not r.coverage["complete"]
 
@@ -158,7 +154,11 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
         assert len(labels) == len(set(labels))
         assert "Page,kind,islands,notes" not in text and "SF000" not in text
         assert text.count('"Q001"') == 1 and text.count('"Grain"') == 1
-        assert request["system"][0]["text"] == contract()[0]
+        prompt = request["system"][0]["text"]
+        assert prompt.startswith(contract()[0].split("{WORKLIST}")[0])
+        assert "OPEN Q and X comparisons: 1." in prompt
+        assert f"SOLO (2): {first}, {second}" in prompt
+        assert f"SOURCE (1): {note}" in prompt
         assert "pair_decisions" in request["output_config"]["format"]["schema"]["properties"]
         assert "SOLO 2, SOURCE 1." in text
         assert re.search(rf"^{note}\|.*\|SOURCE$", text, re.M)
@@ -170,12 +170,13 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
             return result, diagnostics
         if reply == "incomplete":
             return mock_response(
-                answer([], [decision("Q001", first, second, "insufficient_evidence")]), request["model"]
+                answer([], [decision("Q001", first, second, "no_direct_link")]), request["model"]
             )
         return mock_response(
             answer(
                 [first, second],
                 [decision("Q001", first, second)],
+                sources=[note],
                 links=[dict(source=note, anchor=first, mark="", witness="Grain note points at the edge.")],
             ),
             request["model"],
@@ -193,6 +194,7 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
         joint_membership=True,
         verified_inventory={"result": (projection, coverage, report)},
     )
+
     def check_receipt(raw):
         receipt = raw["v6_41_review_context_transport"]["delivery"]
         assert seals == [receipt["request_sha256"]]
@@ -259,16 +261,7 @@ def test_lookalike_views_and_review_status():
     ]
     a = resolve(payload, pairs=pairs, catalog=names, notes=[], inventory=inventory, marks={})
     assert not a.edges and a.coverage["errors"][0]["reason"] == "indistinguishable_profiles"
-    payload = answer("ab", [decision("Q001", "a", "b", "insufficient_evidence")])
-    payload["review_required"] = [
-        dict(
-            affected_ids=["a", "b", "Q001"],
-            pending_ids=["a", "b"],
-            source_ids=["a", "b"],
-            alternatives="Two copies or two views",
-            question="Do these callouts identify the same physical item?",
-        )
-    ]
+    payload = answer([], [decision("Q001", "a", "b", "no_direct_link")], review="ab")
     b = resolve(payload, pairs=pairs, catalog=names, notes=[], inventory=inventory, marks={})
     assert not b.included and not b.coverage["errors"]
     assert b.coverage["pending_ids"] == ["a", "b"]
@@ -288,7 +281,10 @@ def test_shared_plan_handoff_keeps_both_items_and_own_ids():
         for k in "abp"
     }
     payload = answer(
-        "p", solo="ab", links=[dict(source="p", anchor=k, mark="", witness="Callout " + k) for k in "ab"]
+        "p",
+        solo="ab",
+        sources="p",
+        links=[dict(source="p", anchor=k, mark="", witness="Callout " + k) for k in "ab"],
     )
     result = resolve(payload, pairs={}, catalog=catalog, notes=[], inventory=[], marks={})
     assert result.coverage["complete"] and result.included == set("ab") and not result.edges
@@ -332,24 +328,28 @@ def test_joint_schema_preserves_literal_proof_fields_and_rejects_ambiguous_repli
     validator.validate(response)
     assert parse_answer(json.dumps(response)) == response
     with pytest.raises(json.JSONDecodeError, match="Duplicate Membership"):
-        parse_answer('{"pair_decisions":[{"verdict":"confirm","verdict":"insufficient_evidence"}]}')
+        parse_answer('{"pair_decisions":[{"verdict":"confirm","verdict":"no_direct_link"}]}')
     assert not validator.is_valid({**response, "island_statuses": {"member": ["a"]}})
     assert not validator.is_valid({**response, "pair_decisions": {"decisions": [], "observations": []}})
-    response["island_actions"][0]["if_unassigned"] = "member"
+    response["solo"][0]["status"] = "Standalone"
     assert not validator.is_valid(response)
 
 
-def test_only_the_remaining_islands_use_their_conditional_dispositions():
+def test_linked_and_single_view_items_have_the_same_member_status():
     names = dict.fromkeys("abcde", "front_elevation")
     pairs = {"Q001": ("a", "b"), "X1": ("b", "c")}
-    data = answer([], [decision(t, *p) for t, p in pairs.items()], solo="abcd", unrelated="e")
+    data = answer("abc", [decision(t, *p) for t, p in pairs.items()], solo="d", unrelated="e")
     got = resolve_fixture(data, pairs, names)
     assert got.coverage["complete"] and got.included == set("abcd")
-    assert got.coverage["statuses"] == dict(a="Member", b="Member", c="Member", d="Standalone", e="Unrelated")
-    data["pair_decisions"][1] = decision("X1", "b", "c", "insufficient_evidence")
+    assert got.coverage["statuses"] == dict(a="Member", b="Member", c="Member", d="Member", e="Unrelated")
+    assert got.coverage["single_view_ids"] == ["d"]
+    data["pair_decisions"][1] = decision("X1", "b", "c", "no_direct_link")
     got = resolve_fixture(data, pairs, names)
-    assert got.coverage["complete"] and got.coverage["statuses"]["c"] == "Standalone"
-    data["island_actions"][-1] = data["island_actions"][0]
+    assert not got.coverage["complete"]
+    data["solo"][2] = island("c", solo=True)
+    got = resolve_fixture(data, pairs, names)
+    assert got.coverage["complete"] and got.coverage["single_view_ids"] == ["c", "d"]
+    data["solo"][-1] = data["solo"][0]
     got = resolve_fixture(data, pairs, names)
     assert {e["reason"] for e in got.coverage["errors"]} == {"missing_island", "unknown_or_duplicate_island"}
 
@@ -358,18 +358,18 @@ def test_inline_combined_evidence_is_scoped_to_a_single_decision():
     names = dict.fromkeys("abc", "front_elevation")
     pairs = {"Q001": ("a", "b"), "X1": ("b", "c")}
     data = answer("abc", [decision(t, *p, "same_item_combined") for t, p in pairs.items()])
-    proof = data["pair_decisions"][0]["observations"]
+    proof = data["pair_decisions"][0]["other"]
     proof.append(
         dict(
             criterion="Geometric & Visual Compatibility",
-            source_ids=["a", "b"],
+            witness_ids=[],
             observation="The offset opening returns at the clipped corner.",
         )
     )
     got = resolve_fixture(data, pairs, names)
     assert [row["pair_id"] for row in got.edges] == ["Q001"]
-    assert got.coverage["errors"] == [dict(reason="insufficient_independent_proof", id="X1")]
-    proof[1]["observation"] = proof[0]["observation"].upper()
+    assert dict(reason="insufficient_independent_proof", id="X1") in got.coverage["errors"]
+    proof[0]["observation"] = data["pair_decisions"][0]["first"]["observation"].upper()
     assert not resolve_fixture(data, pairs, names).edges
 
 
@@ -377,8 +377,122 @@ def test_confirmation_cannot_create_a_proposal_or_steal_another_pairs_evidence()
     pairs = {"Q001": ("a", "b")}
     row = decision("Q001", "a", "b", "confirm")
     data = answer("ab", [row])
-    for case in ("missing_or_invalid_evidence", "ambiguous_confirmation"):
+    for text in (row["first"]["observation"], ""):
+        row["first"]["observation"] = text
         got = resolve_fixture(data, pairs, dict.fromkeys("ab", "front_elevation"))
         assert not got.edges and not got.coverage["complete"]
-        assert got.coverage["errors"][0]["reason"] == case
-        row["observations"] = decision("Q001", "a", "b")["observations"]
+        assert got.coverage["errors"][0]["reason"] == "missing_or_invalid_evidence"
+
+
+@pytest.mark.parametrize(
+    "defect",
+    ["old verdict", "old ledger", "absent finding", "missing first", "invented status", "missing other"],
+)
+def test_new_contract_rejects_old_or_partial_replies_before_assembly(defect):
+    row = decision("Q001", "a", "b", "no_direct_link")
+    data = answer([], [row], unrelated="ab")
+    if defect == "old verdict":
+        row["verdict"] = "insufficient_evidence"
+    elif defect == "old ledger":
+        data["island_actions"] = data.pop("solo")
+    elif defect == "absent finding":
+        del data["solo"][0]["finding"]
+    elif defect == "missing first":
+        del row["first"]
+    elif defect == "invented status":
+        data["solo"][0]["status"] = "Standalone"
+    else:
+        del row["other"]
+    with pytest.raises(MembershipCoverageError, match="schema mismatch"):
+        resolve_fixture(data, {"Q001": ("a", "b")}, dict.fromkeys("ab", "front_elevation"))
+
+
+@pytest.mark.parametrize(
+    "proof",
+    [
+        {"observation": " "},
+        {"observation": "No evidence."},
+        {"witness_ids": ["a"]},
+        {"witness_ids": ["b"]},
+        {"witness_ids": ["z"]},
+        {"witness_ids": ["c", "c"]},
+    ],
+)
+def test_even_a_negative_needs_a_comparison_and_only_additional_issued_witnesses(proof):
+    row = decision("Q001", "a", "b", "no_direct_link", **proof)
+    data = answer([], [row], unrelated="abc")
+    got = resolve_fixture(data, {"Q001": ("a", "b")}, dict.fromkeys("abc", "front_elevation"))
+    assert got.coverage["answered_pairs"] == 0
+    with pytest.raises(MembershipCoverageError, match="missing_or_invalid_evidence"):
+        require_coverage(got)
+
+
+def test_member_requires_its_own_row_and_rejects_duplicates_and_conflicting_status():
+    names = dict.fromkeys("abr", "front_elevation")
+    names["r"] = "render"
+    pairs = {"Q001": ("a", "b"), "Q002": ("a", "r")}
+    rows = [decision("Q001", "a", "b", witness_ids=["r"]), decision("Q002", "a", "r", "b_supports_a")]
+    data = answer("abr", rows, sources="r")
+    result = resolve_fixture(data, pairs, names)
+    require_coverage(result)
+    assert result.edges[0]["evidence_facts"][0]["source_ids"] == ["a", "b", "r"]
+    for change in (
+        dict(solo=data["solo"][1:]),
+        dict(sources=[]),
+        dict(pair_decisions=rows[::-1]),
+        dict(sources=[island("r", "Unrelated")]),
+        dict(solo=[island("a", "Need Review"), island("b")]),
+        dict(sources=[island("r", owners=[dict(anchor="a", mark="", witness="Same call.")])]),
+        dict(sources=[island("r", owners=[dict(anchor="b", mark="", witness="Same object.")])]),
+    ):
+        with pytest.raises(MembershipCoverageError):
+            require_coverage(resolve_fixture({**data, **change}, pairs, names))
+
+
+def test_disputed_first_owner_and_extra_question_do_not_erase_established_members():
+    names = dict.fromkeys("abc", "front_elevation")
+    pairs = {"Q001": ("a", "b")}
+    data = answer("ab", [decision("Q001", "a", "b")], review="c")
+    extra = dict(
+        affected_ids=["a"],
+        source_ids=["a", "b"],
+        question="Does the label apply to one run or both?",
+        alternatives="One or two sets.",
+    )
+    data["extra_questions"] = [extra]
+    got = resolve_fixture(data, pairs, names)
+    require_coverage(got)
+    assert got.coverage["pending_ids"] == ["c"]
+    assert got.coverage["statuses"] == dict(a="Member", b="Member")
+    assert len(got.coverage["review_required"]) == 2 and not got.coverage["complete"]
+    data["extra_questions"].append(extra)
+    with pytest.raises(MembershipCoverageError, match="invalid_review"):
+        require_coverage(resolve_fixture(data, pairs, names))
+
+
+def test_role_exception_does_not_edit_the_inventory_or_authorize_a_new_item():
+    names = dict.fromkeys("ab", "front_elevation")
+    row = dict(
+        group_id="b", proposed_role="Document Context", source_ids=["b"], reason="The drawing is an index."
+    )
+    data = answer([], solo="a", unrelated="b")
+    data["role_exceptions"] = [row]
+    require_coverage(resolve_fixture(data, {}, names))
+    data["solo"][1] = island("b", solo=True)
+    with pytest.raises(MembershipCoverageError, match="member_without_owner"):
+        require_coverage(resolve_fixture(data, {}, names))
+
+
+def test_independent_notes_are_issued_and_checked_as_sources_only():
+    names = dict(a="front_elevation")
+    note = dict(annotation_id="n", administrative=False)
+    data = answer(
+        [], solo="a", sources="n", links=[dict(source="n", anchor="a", mark="", witness="Leader to A.")]
+    )
+    got = resolve_fixture(data, {}, names, [note])
+    require_coverage(got)
+    assert got.coverage["issued_islands"] == 1
+    assert got.annotations[0]["view_ids"] == ["a"]
+    note["administrative"] = True
+    with pytest.raises(MembershipCoverageError, match="invalid_assignment"):
+        require_coverage(resolve_fixture(data, {}, names, [note]))

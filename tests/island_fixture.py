@@ -39,21 +39,25 @@ def sheet(*cards, p=1, excluded=()):
 def solo_membership(group_id):
     return dict(
         pair_decisions=[],
-        unused_sources=[],
-        source_ownership=dict(source_links=[], unassigned_notes=[]),
+        sources=[],
         role_exceptions=[],
-        island_actions=[
-            dict(group_id=group_id, if_unassigned="standalone", reason="Complete dimensioned elevation.",
-                 alternatives_excluded="No other views on this drawing.")
+        solo=[
+            dict(
+                group_id=group_id,
+                status="Member",
+                finding="Complete dimensioned elevation.",
+                alternatives="No other views on this drawing.",
+                extra_owners=[],
+            )
         ],
-        review_required=[],
+        extra_questions=[],
     )
 
 
 def mock_response(value, model, reason="end_turn"):
     # Fixtures use the local representation with Python's page and zone IDs.
     # Convert only the provider side to the actual keyed wire format.
-    if isinstance(value, dict) and any(isinstance(value.get(k), list) for k in ("sheets","checks")):
+    if isinstance(value, dict) and any(isinstance(value.get(k), list) for k in ("sheets", "checks")):
         field = "sheets" if "sheets" in value else "checks"
         key = "p" if field == "sheets" else "z"
         pairs = []
@@ -65,7 +69,7 @@ def mock_response(value, model, reason="end_turn"):
                 item["patch"] = {k: v for k, v in patch.items() if k != "p"}
             pairs.append(pack(name) + ":" + pack(item))
         # Serialize pairs directly so duplicate page and zone keys reach the parser.
-        fields = [pack(k) + ":" + pack(v) for k,v in value.items() if k != field]
+        fields = [pack(k) + ":" + pack(v) for k, v in value.items() if k != field]
         fields.append(pack(field) + ":{" + ",".join(pairs) + "}")
         payload = "{" + ",".join(fields) + "}"
     else:
@@ -75,9 +79,7 @@ def mock_response(value, model, reason="end_turn"):
         model=model,
         id="local",
         stop_reason=reason,
-        usage=NS(
-            input_tokens=11, output_tokens=7, cache_creation_input_tokens=0, cache_read_input_tokens=0
-        ),
+        usage=NS(input_tokens=11, output_tokens=7, cache_creation_input_tokens=0, cache_read_input_tokens=0),
     ), dict(request_started_at="2026-10-16T00:00:00+00:00", request_finished_at="2026-10-16T00:00:01+00:00")
 
 

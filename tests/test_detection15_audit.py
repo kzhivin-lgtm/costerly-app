@@ -1,4 +1,5 @@
 """Offline controls for the Membership output gate and the durable Registry audit."""
+
 from copy import deepcopy
 import json
 from unittest.mock import MagicMock
@@ -17,17 +18,25 @@ from use_cases.rfq_processing import _persist_detection_audit_before_file_review
 def test_full_pair_return_cannot_replace_island_accounting():
     keys = [f"view-{n}" for n in range(89)]
     names = dict.fromkeys(keys, "front_elevation")
-    pairs = {f"Q{i:03}": (keys[i], keys[i+1]) for i in range(75)}
-    pairs.update({f"X{i+1}": (keys[i], keys[-1-i]) for i in range(24)})
-    rows = [decision(t, *p, "insufficient_evidence")
-            for t, p in pairs.items()]
+    pairs = {f"Q{i:03}": (keys[i], keys[i + 1]) for i in range(75)}
+    pairs.update({f"X{i + 1}": (keys[i], keys[-1 - i]) for i in range(24)})
+    rows = [decision(t, *p, "no_direct_link") for t, p in pairs.items()]
     data = answer([], rows)
-    data["review_required"] = [dict(affected_ids=keys, pending_ids=[], source_ids=[],
-                                    question="Which views belong together?", alternatives="One or many")]
+    # Even a scoped extra question cannot stand in for an island status.
+    data["extra_questions"] = [
+        dict(
+            affected_ids=keys,
+            source_ids=keys[:2],
+            question="How many marked units are required?",
+            alternatives="One or many",
+        )
+    ]
     result = resolve_fixture(data, pairs, names)
     with pytest.raises(MembershipCoverageError, match="Pairs 99/99, island statuses 0/89"):
         require_coverage(result)
-    assert not result.included and len(result.coverage["errors"]) == 89
+    assert not result.included
+    assert sum(x["reason"] == "missing_island" for x in result.coverage["errors"]) == 89
+    assert any(x["reason"] == "invalid_review" for x in result.coverage["errors"])
     # A completed negative comparison is legal. No positive quota or inferred standalone.
     explicit = resolve_fixture(answer([], rows, unrelated=keys), pairs, names)
     require_coverage(explicit)
@@ -37,53 +46,72 @@ def test_full_pair_return_cannot_replace_island_accounting():
 def test_confirmed_subset_survives_scoped_review_without_double_counting_pending_notes():
     names = dict.fromkeys("abc", "front_elevation")
     pairs = dict(Q001=("a", "b"))
-    data = answer("abc", [decision("Q001", "a", "b")])
-    data["review_required"] = [dict(affected_ids=["b", "c", "note"], pending_ids=["c", "note"],
-                                    source_ids=["b", "c"], alternatives="A section or a second product",
-                                    question="Does the note apply to the second depiction?")]
+    data = answer("ab", [decision("Q001", "a", "b")], review=["c", "note"], sources=["note"])
+
     def check():
-        return resolve(data, pairs=pairs,
-                       catalog={k: dict(page_number=1, role="Product View", representation_kind=t)
-                                for k, t in names.items()},
-                       notes=[dict(annotation_id="note", administrative=False)], inventory=[], marks={})
+        return resolve(
+            data,
+            pairs=pairs,
+            catalog={
+                k: dict(page_number=1, role="Product View", representation_kind=t) for k, t in names.items()
+            },
+            notes=[dict(annotation_id="note", administrative=False)],
+            inventory=[],
+            marks={},
+        )
+
     result = check()
     require_coverage(result)
     assert result.included == set("ab") and result.coverage["pending_islands"] == 1
     assert not result.coverage["complete"] and result.coverage["pending_ids"] == ["c", "note"]
-    data["review_required"][0]["pending_ids"].append("c")
-    with pytest.raises(MembershipCoverageError, match="duplicate_pending"):
+    data["solo"].append(deepcopy(data["solo"][-1]))
+    with pytest.raises(MembershipCoverageError, match="unknown_or_duplicate_island"):
         require_coverage(check())
-    data["review_required"][0]["pending_ids"] = ["c"]
+    data["solo"].pop()
+    note = data["sources"].pop()
     with pytest.raises(MembershipCoverageError, match="missing_note"):
         require_coverage(check())
-    data["review_required"][0]["pending_ids"] = ["c", "b", "note"]
-    with pytest.raises(MembershipCoverageError, match="unknown_or_duplicate_island"):
+    data["sources"].append(note)
+    data["solo"][1].update(status="Need Review", alternatives="One elevation or a separate unit.")
+    with pytest.raises(MembershipCoverageError, match="contradictory_status"):
         require_coverage(check())
 
 
 def test_coverage_rejects_unresolved_only_missing_pairs_and_unowned_sources():
-    data = answer("a")
-    data["review_required"] = [dict(affected_ids=["a"], pending_ids=["a"], source_ids=["a"],
-                                    question="Is this depiction complete?", alternatives="Whole or part")]
+    data = answer([], review="a")
     with pytest.raises(MembershipCoverageError, match="pending_without_confirmed_item"):
         require_coverage(resolve_fixture(data, {}, dict(a="front_elevation")))
     kinds = dict(a="front_elevation", b="section")
     with pytest.raises(MembershipCoverageError, match="missing_pair"):
-        require_coverage(resolve_fixture(answer([], unrelated="ab"), dict(X1=("a", "b")), kinds))
+        require_coverage(resolve_fixture(answer([], unrelated="ab", sources="b"), dict(X1=("a", "b")), kinds))
     source = dict(source="b", anchor="missing", mark="", witness="Section without a valid owner.")
     with pytest.raises(MembershipCoverageError, match="invalid_assignment"):
-        require_coverage(resolve_fixture(answer("b", solo="a", links=[source]), {}, kinds))
+        require_coverage(resolve_fixture(answer("b", solo="a", links=[source], sources="b"), {}, kinds))
 
 
 def registry_event():
-    return dict(company_id="demo", run_id="run-1", operation="rfq_detection_visual_registry",
-                status="succeeded", total_cost_usd=0.125, duration_seconds=4.25, raw_usage=dict(
-                    view_evidence_packages=[{"text": "בדיקה / проверка"}],
-                    discovery_coverage_gaps={"review_pages": [4, 2, 4]},
-                    drawing_text={"lines": ["private evidence"] * 10000},
-                    membership_coverage=dict(issued_pairs=1, answered_pairs=1, issued_islands=2,
-                                             statuses={"a": "Member", "b": "Member"}, complete=True,
-                                             pending_islands=0, errors=[])))
+    return dict(
+        company_id="demo",
+        run_id="run-1",
+        operation="rfq_detection_visual_registry",
+        status="succeeded",
+        total_cost_usd=0.125,
+        duration_seconds=4.25,
+        raw_usage=dict(
+            view_evidence_packages=[{"text": "בדיקה / проверка"}],
+            discovery_coverage_gaps={"review_pages": [4, 2, 4]},
+            drawing_text={"lines": ["private evidence"] * 10000},
+            membership_coverage=dict(
+                issued_pairs=1,
+                answered_pairs=1,
+                issued_islands=2,
+                statuses={"a": "Member", "b": "Member"},
+                complete=True,
+                pending_islands=0,
+                errors=[],
+            ),
+        ),
+    )
 
 
 def test_registry_archive_round_trip_owner_integrity_legacy_and_projection():

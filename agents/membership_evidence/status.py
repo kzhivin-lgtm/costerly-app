@@ -1,4 +1,4 @@
-"""Conditional island decisions after identity. Keep unsettled scope separate from exclusions."""
+"""Validate explicit island decisions after identity. Keep unsettled scope separate from exclusions."""
 
 from collections import defaultdict
 from dataclasses import asdict
@@ -83,7 +83,7 @@ def scoped_hold(catalog, pairs, open_ids, uses):
     return sorted(set(parts(open_ids, relation).values()), key=sorted)
 
 
-def review(ev, catalog, technical, identity, disputes, available, conflicts, routing, questions, pending):
+def review(ev, catalog, technical, identity, candidates, available, conflicts, routing, questions, pending):
     """Try one supported projection against two established peers. Headers only inform review."""
     g = ev.graph
     doc = ev.doc
@@ -112,16 +112,11 @@ def review(ev, catalog, technical, identity, disputes, available, conflicts, rou
             if token in affected or affected.intersection(p):
                 forbidden.add(p)
     single = []
-    for q in questions:
-        ids = set(q["pending_ids"])
-        if len(ids) != 1 or not ids <= disputes:
-            continue
-        record = third(
-            next(iter(ids)), doc["tri"], groups, eligible, catalog, available, forbidden, claims, doc
-        )
+    for key in sorted(candidates):
+        record = third(key, doc["tri"], groups, eligible, catalog, available, forbidden, claims, doc)
         if record:
             single.append(record)
-    disputed_scope = disputes | pending
+    disputed_scope = pending
     bysource = defaultdict(set)
     for r in ev.rows.values():
         for t in r["docs"]:
@@ -169,62 +164,36 @@ def reconcile(
     questions,
     excluded,
     disputed,
+    unbound_members,
 ):
     """Use the same page evidence, original queue and confirmed graph throughout."""
     support = {(x["source"], x["anchor"]) for x in proposed if x["anchor"]}
-    # Include an unowned support proposal in the dispute only. Never invent an owner for it.
-    unassigned = {u for u in technical if resolved.get(u) == "Unrelated"}
-    unbound = {(s, t) for s, t in routing.support if t in unassigned - excluded and edge(s, t) in available}
-    targets = unassigned - {s for s, t in unbound}
-    known_solo = {u for u, v in resolved.items() if v == "Standalone"}
+    solo = {u for u, v in resolved.items() if v == "Standalone"}
+    targets = excluded & technical
     proofs = (
-        classify(ev, catalog, technical, identity, support | unbound, targets | known_solo, conflicts)
-        if targets or known_solo
+        classify(ev, catalog, technical, identity, support, targets | solo, conflicts)
+        if targets or solo
         else {}
     )
-    established = {u for u in targets if proofs[u]["solo"]}
-    active = established - excluded
-    for u in active:
-        resolved[u] = "Standalone"
     # A positive exclusion and independent positive proof disagree. Preserve the conflict.
-    opened = (targets - excluded - active) | (excluded & established)
-    unbound = {(s, t) for s, t in unbound if t in opened}
-    new_pending = set()
-    for batch in scoped_hold(catalog, routing.pair_map, opened, unbound):
-        refs = {s for s, t in unbound if t in batch}
-        dependents = {
-            s for s in refs if resolved.get(s) == "Unrelated" and s not in new_pending and s not in excluded
-        }
-        issue = scoped_question(batch, dependents)
-        for key in ("source_ids", "affected_ids"):
-            issue[key] = sorted(refs | set(issue[key]))
-        questions.append(issue)
-        new_pending.update(issue["pending_ids"])
+    opened = {u for u in targets if proofs[u]["solo"]}
+    for batch in scoped_hold(catalog, routing.pair_map, opened, routing.support):
+        questions.append(scoped_question(batch, ()))
+    candidates = unbound_members - disputed
     restorations = (
         review(
-            ev,
-            catalog,
-            technical,
-            identity,
-            new_pending - excluded,
-            available,
-            conflicts,
-            routing,
-            questions,
-            pending,
+            ev, catalog, technical, identity, candidates, available, conflicts, routing, questions, pending
         )
-        if new_pending or pending
+        if candidates or pending
         else []
     )
+    pending.update(opened)
     closed = set()
     for record in restorations:
         source = record["source"]
         evidence = f"{record['kind']} in mm {record['mm']} identifies one established item through {', '.join(record['peers'])}."
         proposed.append(dict(source=source, anchor=record["anchor"], mark="", witness=evidence))
         closed.add(source)
-    questions[:] = [q for q in questions if closed.isdisjoint(q["pending_ids"])]
-    pending.update(new_pending - closed)
-    solo = active | known_solo
     groups = parts({v for p in identity for v in p} | solo, identity)
     states = {**resolved, **dict.fromkeys(set(groups) - solo, "Member")}
     for entry in proposed:
@@ -250,7 +219,7 @@ def reconcile(
     for u in pending | added | closed:
         resolved.pop(u, None)
     audit = dict(
-        standalone={k: proofs[k]["proof"] for k in sorted(active)},
+        standalone={k: proofs[k]["proof"] for k in sorted(solo) if proofs[k]["solo"]},
         projections=restorations,
         claims=[asdict(x) for x in claims],
         recovered_sources=sorted(added),

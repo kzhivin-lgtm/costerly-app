@@ -1,187 +1,238 @@
 {
   "type": "object",
-  "description": "Return each requested decision once. Python verifies exact sets of issued IDs.",
   "additionalProperties": false,
   "properties": {
     "pair_decisions": {
       "type": "array",
+      "description": "Every OPEN comparison in queue order, including a finding for a refusal.",
       "items": {
         "type": "object",
-        "description": "One comparison with its proof.",
         "additionalProperties": false,
         "properties": {
           "pair_id": {
             "type": "string",
-            "description": "Exact Q or X key."
+            "description": "The issued OPEN Q or X key."
           },
-          "verdict": {
-            "type": "string",
-            "enum": [
-              "confirm",
-              "insufficient_evidence",
-              "incompatible",
-              "a_supports_b",
-              "b_supports_a",
-              "same_item",
-              "same_item_combined",
-              "same_item_group"
-            ],
-            "description": "Explicitly verify each proposed identity or directed attachment with confirm. Otherwise decide independently. For new identity use same_item for decisive proof, same_item_combined for independent criteria, or same_item_group for one addition to a proven group."
+          "first": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "observation": {
+                "type": "string",
+                "description": "One short, concrete, checkable sentence comparing both views. The pair ID cites its endpoints and registered measurements."
+              },
+              "criterion": {
+                "type": "string",
+                "description": "Material evidence family.",
+                "enum": [
+                  "Documentary Relations",
+                  "Dimensional Compatibility",
+                  "Geometric & Visual Compatibility",
+                  "Structural Continuity"
+                ]
+              },
+              "witness_ids": {
+                "type": "array",
+                "description": "Only additional witness island IDs. Empty if both endpoints suffice.",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "observation",
+              "criterion",
+              "witness_ids"
+            ]
           },
-          "observations": {
+          "other": {
             "type": "array",
+            "description": "Additional independent observations if used, otherwise empty.",
             "items": {
               "type": "object",
-              "description": "Proof for this pair only. Its endpoints are already bound.",
               "additionalProperties": false,
               "properties": {
+                "observation": {
+                  "type": "string",
+                  "description": "One short, concrete, checkable sentence comparing both views. The pair ID cites its endpoints and registered measurements."
+                },
                 "criterion": {
                   "type": "string",
+                  "description": "Material evidence family.",
                   "enum": [
                     "Documentary Relations",
                     "Dimensional Compatibility",
                     "Geometric & Visual Compatibility",
                     "Structural Continuity"
-                  ],
-                  "description": "One independent criterion."
+                  ]
                 },
-                "source_ids": {
+                "witness_ids": {
                   "type": "array",
+                  "description": "Only additional witness island IDs. Empty if both endpoints suffice.",
                   "items": {
                     "type": "string"
-                  },
-                  "description": "Issued source or witness IDs. Include both occurrence IDs for a dimension match."
-                },
-                "observation": {
-                  "type": "string",
-                  "description": "One concrete sentence describing the correspondence, contact or conflict."
+                  }
                 }
               },
               "required": [
+                "observation",
                 "criterion",
-                "source_ids",
-                "observation"
+                "witness_ids"
               ]
-            },
-            "description": "Empty for confirm, which cites this row's proof by key. For insufficient_evidence use [] on COMPARE or state the specific gap on VERIFY. All other verdicts need evidence. same_item_combined needs two independent criteria."
+            }
+          },
+          "verdict": {
+            "type": "string",
+            "description": "Choose after inspecting both endpoints. Only a proposed VERIFY proof can be confirmed.",
+            "enum": [
+              "confirm",
+              "same_item",
+              "same_item_combined",
+              "same_item_group",
+              "a_supports_b",
+              "b_supports_a",
+              "incompatible",
+              "no_direct_link"
+            ]
           }
         },
         "required": [
           "pair_id",
-          "verdict",
-          "observations"
+          "first",
+          "other",
+          "verdict"
         ]
-      },
-      "description": "One row per OPEN pair, in queue order. Include every OPEN Q and X."
+      }
     },
-    "source_ownership": {
-      "type": "object",
-      "description": "Preserve scope. A source may serve multiple owners.",
-      "additionalProperties": false,
-      "properties": {
-        "source_links": {
-          "type": "array",
-          "description": "Only additional owners outside FIXED assignments and the queue. Cite one technical anchor per item. Never repeat a pair assignment.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "source": {
-                "type": "string",
-                "description": "Issued island or note ID."
-              },
-              "anchor": {
-                "type": "string",
-                "description": "An existing owner view ID. Empty only for a distinct product visible solely in the shared drawing."
-              },
-              "mark": {
-                "type": "string",
-                "description": "Exact printed product mark, mandatory for an empty anchor. Otherwise empty if absent."
-              },
-              "witness": {
-                "type": "string",
-                "description": "Specific region, feature, leader or wording identifying this owner."
-              }
-            },
-            "required": [
-              "source",
-              "anchor",
-              "mark",
-              "witness"
-            ]
-          }
-        },
-        "unassigned_notes": {
-          "type": "array",
-          "description": "Only notes outside the island inventory. Use island accounting for text islands.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "annotation_id": {
-                "type": "string",
-                "description": "Issued non-island note ID."
-              },
-              "scope": {
-                "type": "string",
-                "enum": [
-                  "document",
-                  "excluded"
-                ]
-              },
-              "reason": {
-                "type": "string",
-                "description": "Why this note is document-wide or excluded."
-              }
-            },
-            "required": [
-              "annotation_id",
-              "scope",
-              "reason"
-            ]
-          }
-        }
-      },
-      "required": [
-        "source_links",
-        "unassigned_notes"
-      ]
-    },
-    "island_actions": {
+    "solo": {
       "type": "array",
+      "description": "One decision for every SOLO, including already assigned ones.",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "group_id": {
             "type": "string",
-            "description": "Issued inventory ID in inventory order."
+            "description": "Exact island ID from the indicated list."
           },
-          "if_unassigned": {
+          "finding": {
             "type": "string",
+            "description": "What does this island depict and how does that establish the decision? For a dispute include a specific question."
+          },
+          "alternatives": {
+            "type": "string",
+            "description": "For a single-view product, separately exclude alternative owners. For a review, give the competing interpretations. Otherwise empty."
+          },
+          "extra_owners": {
+            "type": "array",
+            "description": "Additional owners outside existing directed comparisons only. Use [] when settled by a link, a single-view item or no owner.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "anchor": {
+                  "type": "string",
+                  "description": "Established owner view ID. Empty only for a marked item solely shown here."
+                },
+                "mark": {
+                  "type": "string",
+                  "description": "Exact printed mark when no anchor exists. Otherwise empty."
+                },
+                "witness": {
+                  "type": "string",
+                  "description": "Specific feature, region or wording identifying this owner."
+                }
+              },
+              "required": [
+                "anchor",
+                "mark",
+                "witness"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "description": "After considering all pairs.",
             "enum": [
-              "standalone",
-              "unrelated"
-            ],
-            "description": "If this were the sole remaining depiction, could it independently establish a complete item? This field never declares membership."
-          },
-          "reason": {
-            "type": "string",
-            "description": "Item-specific visual identification or a concrete reason why this island cannot establish a product alone."
-          },
-          "alternatives_excluded": {
-            "type": "string",
-            "description": "For standalone, justify exclusion of competing owners. For unrelated, leave empty unless evidence affirmatively excludes all product uses. Incompleteness alone is no exclusion."
+              "Member",
+              "Unrelated",
+              "Need Review"
+            ]
           }
         },
         "required": [
           "group_id",
-          "if_unassigned",
-          "reason",
-          "alternatives_excluded"
+          "finding",
+          "alternatives",
+          "extra_owners",
+          "status"
         ]
-      },
-      "description": "One conditional action per SOLO ID only."
+      }
+    },
+    "sources": {
+      "type": "array",
+      "description": "Mandatory ledger for every SOURCE in the worklist, including unused sources.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "description": "Exact island ID from the indicated list."
+          },
+          "finding": {
+            "type": "string",
+            "description": "What does this island depict and how does that establish the decision? For a dispute include a specific question."
+          },
+          "alternatives": {
+            "type": "string",
+            "description": "For a single-view product, separately exclude alternative owners. For a review, give the competing interpretations. Otherwise empty."
+          },
+          "extra_owners": {
+            "type": "array",
+            "description": "Additional owners outside existing directed comparisons only. Use [] when settled by a link, a single-view item or no owner.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "anchor": {
+                  "type": "string",
+                  "description": "Established owner view ID. Empty only for a marked item solely shown here."
+                },
+                "mark": {
+                  "type": "string",
+                  "description": "Exact printed mark when no anchor exists. Otherwise empty."
+                },
+                "witness": {
+                  "type": "string",
+                  "description": "Specific feature, region or wording identifying this owner."
+                }
+              },
+              "required": [
+                "anchor",
+                "mark",
+                "witness"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "description": "After considering all pairs.",
+            "enum": [
+              "Member",
+              "Unrelated",
+              "Need Review"
+            ]
+          }
+        },
+        "required": [
+          "group_id",
+          "finding",
+          "alternatives",
+          "extra_owners",
+          "status"
+        ]
+      }
     },
     "role_exceptions": {
       "type": "array",
@@ -222,83 +273,50 @@
         ]
       }
     },
-    "review_required": {
+    "extra_questions": {
       "type": "array",
-      "description": "Only material ambiguity. A pending reference is not a fourth island status. Missing or invalid output is a coverage error.",
+      "description": "Only additional disputes on established items. Never repeat Need Review. Otherwise empty.",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "affected_ids": {
             "type": "array",
-            "description": "Existing IDs for the contested decision and dependent comparisons. Preserve confirmed assignments.",
+            "description": "Affected established anchors or islands.",
             "items": {
               "type": "string"
             }
-          },
-          "pending_ids": {
-            "type": "array",
-            "description": "Only affected islands or notes lacking a settled assignment or disposition. Empty for an additional disputed link.",
-            "items": {
-              "type": "string"
-            }
-          },
-          "alternatives": {
-            "type": "string",
-            "description": "Competing interpretations and their material effect."
           },
           "source_ids": {
             "type": "array",
-            "description": "Issued evidence for this conflict.",
+            "description": "Island evidence for this additional dispute.",
             "items": {
               "type": "string"
             }
           },
           "question": {
             "type": "string",
-            "description": "One focused question for verification."
+            "description": "One material quantity or extra-owner question with its evidence."
+          },
+          "alternatives": {
+            "type": "string",
+            "description": "Concrete competing interpretations."
           }
         },
         "required": [
           "affected_ids",
-          "pending_ids",
-          "alternatives",
           "source_ids",
-          "question"
+          "question",
+          "alternatives"
         ]
       }
-    },
-    "unused_sources": {
-      "description": "Only SOURCE IDs without assigned owners or pending review. Explain non-assignment.",
-      "items": {
-        "additionalProperties": false,
-        "properties": {
-          "alternatives_excluded": {
-            "type": "string"
-          },
-          "group_id": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "group_id",
-          "reason",
-          "alternatives_excluded"
-        ],
-        "type": "object"
-      },
-      "type": "array"
     }
   },
   "required": [
     "pair_decisions",
-    "source_ownership",
-    "island_actions",
+    "solo",
+    "sources",
     "role_exceptions",
-    "review_required",
-    "unused_sources"
+    "extra_questions"
   ]
 }

@@ -4449,7 +4449,7 @@ def run_anthropic_detection_visual_registry_agent(
                 content=file_bytes,
             )
         provisional = cache["membership_evidence"]
-        review_prompt_with_membership_contract, membership_review_schema = membership_input.contract()
+        membership_review_schema = membership_input.contract()[1]
         review_handoff, membership_route, input_audit = membership_input.prepare(
             catalog=zone_sources, frames=review_coordinate_frames,
             overview_maps=overview_maps(review_coordinate_frame_audit, review_page_context_audit),
@@ -4458,6 +4458,9 @@ def run_anthropic_detection_visual_registry_agent(
             graph=dimension_graph_audit,
             projections=comparisons, queue=candidate_queue, remote=remote_scores,
             references=review_same_page_queue_audit["evidence_references"], provisional=provisional,
+        )
+        review_prompt_with_membership_contract = membership_input.render_prompt(
+            zone_sources, membership_route.delivery, input_audit
         )
         issued_pairs = membership_route.pair_map
         del originals

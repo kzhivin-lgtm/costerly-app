@@ -24,6 +24,40 @@ def contract():
     )
 
 
+def work_order(catalog, delivery, independent):
+    """Use one deterministic order for issuing and validating the two ledgers."""
+    return (
+        [uid for uid in catalog if uid in delivery.solo],
+        [uid for uid in catalog if uid in delivery.sources] + list(independent),
+    )
+
+
+def render_prompt(catalog, delivery, audit):
+    template, _ = contract()
+    notes = audit["independent_notes"]
+    solo, sources = work_order(catalog, delivery, notes)
+    work = [
+        f"OPEN Q and X comparisons: {audit['open_pairs']}.",
+        f"SOLO ({len(solo)}): " + ", ".join(solo),
+        f"SOURCE ({len(sources)}): " + ", ".join(sources),
+        (
+            "Non-island note IDs follow the island sources. Use each note ID as its group_id in sources."
+            if notes
+            else "No note IDs outside the inventory in this request."
+        ),
+    ]
+    return template.replace("{WORKLIST}", "\n".join(work))
+
+
+@lru_cache(maxsize=1)
+def response_validator():
+    from jsonschema import Draft202012Validator
+
+    schema = contract()[1]
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema)
+
+
 def parse_answer(text):
     """Reject duplicate JSON keys before they can hide an earlier verdict or disposition."""
 
@@ -56,8 +90,8 @@ def fingerprint_lines(inventory, weights, unit, rows, ledger):
     yield (
         "By island [outline px,horizontal span px,measurements]. Each measurement is "
         "[occurrence ID,mm,optional axis and limits in page PDF points]. "
-        "Compare ratios and corresponding axes after rotation or scale changes. Use the occurrence or island ID as source. "
-        "Exact source numbers may be represented by their normalized measurement alone. Position and source mappings stay with Python. Dnnn is local to this island. Cite the full <group_id>-Dnnn outside the row."
+        "Compare ratios and corresponding axes after rotation or scale changes. The pair ID cites endpoints and registered measurements. "
+        "Exact source numbers may be represented by their normalized measurement alone. Position and source mappings stay with Python. Dnnn is local to this island. Only additional island IDs belong in witness_ids."
     )
     for view in inventory:
         values = []
@@ -118,9 +152,7 @@ def pair_lines(queue, scores, pairs, evidence):
         scored = scores.get(pair, {})
         if token.startswith("Q") and not scored:
             raise ValueError("Missing local pair measurements for " + token)
-        values = [
-            [v["left_mm"], v["right_mm"], v["matched_occurrences"]] for v in scored.get("features", ())
-        ]
+        values = [[v["left_mm"], v["right_mm"], v["matched_occurrences"]] for v in scored.get("features", ())]
         if scored and scored["group_id_a"] != pair[0]:
             values = [[b, a, n] for a, b, n in values]
         extra = {key: row[key] for key in ("author_mark", "plan", "elevation", "witness_ids") if key in row}
@@ -187,8 +219,7 @@ def prepare(
     waiting = routing.waiting
     open_pairs = {t: p for t, p in pairs.items() if t in waiting}
     scores = {
-        tuple(sorted((s["group_id_a"], s["group_id_b"]))): s
-        for s in graph["dimension_similarity_candidates"]
+        tuple(sorted((s["group_id_a"], s["group_id_b"]))): s for s in graph["dimension_similarity_candidates"]
     }
     scores.update(remote)
     # Keep the two finite worklists adjacent, after the bulk evidence, with one row per ID.
@@ -329,6 +360,7 @@ def prepare(
             ocr_positions=sum(map(len, positions.values())),
             ocr_chars=len(ocr),
             annotations=len(notes),
+            independent_notes=independent,
             q=len(queue.local),
             x=len(queue.cross),
             context_chars=len(text),
@@ -347,7 +379,8 @@ def overview_caption(page):
 
 def check_delivery(wire, *, crops, overviews, catalog, delivery, input_audit):
     """Compare the final provider envelope with the issued catalog and original image bytes."""
-    prompt, schema = contract()
+    prompt = render_prompt(catalog, delivery, input_audit)
+    schema = contract()[1]
     messages = wire["messages"]
     if (
         wire["system"] != [{"type": "text", "text": prompt}]

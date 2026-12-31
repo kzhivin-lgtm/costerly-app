@@ -1,4 +1,4 @@
-"""Verify the issued request and the conditional response separately. No live inference."""
+"""Verify the issued request and the ordered response separately. No live inference."""
 
 from copy import deepcopy
 from functools import partial
@@ -145,33 +145,30 @@ def test_fixed_views_are_still_available_for_open_tasks(retain):
     assert plan.full == (set("BCD") if retain == "closed" else set("ABCD"))
 
 
-def test_source_exclusion_is_required_only_for_an_unused_source():
+def test_source_ledger_is_required_even_for_assigned_sources():
     c, _ = scene()
     c.update(inventory=[], pairs={}, marks={}, notes=[])
     r = planned(c)
     r.delivery = Delivery(frozenset("V"), frozenset("WP"), frozenset(), frozenset("VWP"))
-    payload = answer([], unrelated="V")
-    exclusions = [dict(group_id=u, reason="No established owner.", alternatives_excluded="") for u in "WP"]
-    payload["unused_sources"] = exclusions
+    owner = dict(source="W", anchor="V", mark="", witness="Callout on the elevation.")
+    payload = answer("W", solo="V", unrelated="P", links=[owner], sources="WP")
     result = resolve(payload, **c, routing=r)
     require_coverage(result)
-    assert result.coverage["statuses"] == {
-        "V": "Standalone",
-        "W": "Member",
-        "P": "Unrelated",
-    }
+    assert result.coverage["statuses"] == {"V": "Member", "W": "Member", "P": "Unrelated"}
+    assert result.coverage["single_view_ids"] == ["V"]
+    source_rows = payload["sources"]
     for wrong in [
-        exclusions[:1],
-        exclusions * 2,
-        [dict(exclusions[0], reason=" "), exclusions[1]],
-        [*exclusions, dict(exclusions[1], group_id="V")],
+        source_rows[:1],
+        source_rows[1:],
+        source_rows * 2,
+        source_rows[::-1],
+        [dict(source_rows[0], finding=" "), source_rows[1]],
+        [*source_rows, dict(source_rows[1], group_id="V")],
     ]:
         with pytest.raises(MembershipCoverageError):
-            require_coverage(resolve(dict(payload, unused_sources=wrong), **c, routing=r))
-    missing = deepcopy(payload)
-    missing["island_actions"].clear()
-    with pytest.raises(MembershipCoverageError):
-        require_coverage(resolve(missing, **c, routing=r))
+            require_coverage(resolve(dict(payload, sources=wrong), **c, routing=r))
+    with pytest.raises(MembershipCoverageError, match="missing_island"):
+        require_coverage(resolve(dict(payload, solo=[]), **c, routing=r))
 
 
 @pytest.fixture
@@ -207,7 +204,15 @@ def joint_request():
     content = adapter.build_detection_v5_membership_content_blocks(
         view_crops=labeled, page_context_images=pages, user_text=evidence, joint_membership=True
     )
-    prompt, schema = membership_input.contract()
+    audit = dict(
+        summarized_ids=[hidden],
+        overview_pages=[1, 2],
+        open_pairs=1,
+        independent_notes=[],
+        evidence_sha256=hashlib.sha256(evidence.encode()).hexdigest(),
+    )
+    prompt = membership_input.render_prompt(catalog, plan, audit)
+    schema = membership_input.contract()[1]
     request = dict(
         membership_stage="primary",
         model=adapter.CLAUDE_HAIKU_MODEL,
@@ -218,10 +223,11 @@ def joint_request():
     )
     verify = partial(
         membership_input.check_delivery,
-        crops=crops, overviews=pages, catalog=catalog, delivery=plan,
-        input_audit=dict(
-            summarized_ids=[hidden], overview_pages=[1, 2], evidence_sha256=hashlib.sha256(evidence.encode()).hexdigest()
-        ),
+        crops=crops,
+        overviews=pages,
+        catalog=catalog,
+        delivery=plan,
+        input_audit=audit,
     )
     return request, verify
 
@@ -251,8 +257,13 @@ def test_final_membership_body_reaches_sdk_exactly_once(joint_request):
         assert content[10]["text"].startswith("PDF page 2 full-page context")
         assert content[12]["text"] == "Product View sheet-2-view-1, PDF page 2"
         assert receipt["image_order"] == [
-            "page-1", "sheet-1-view-1", "sheet-1-view-2", "sheet-1-view-3", "sheet-1-view-4",
-            "page-2", "sheet-2-view-1",
+            "page-1",
+            "sheet-1-view-1",
+            "sheet-1-view-2",
+            "sheet-1-view-3",
+            "sheet-1-view-4",
+            "page-2",
+            "sheet-2-view-1",
         ]
         raise Captured
 
@@ -272,8 +283,20 @@ def test_final_membership_body_reaches_sdk_exactly_once(joint_request):
 @pytest.mark.parametrize(
     "defect",
     [
-        "role", "page", "swapped images", "missing crop", "duplicate crop", "overview",
-        "missing overview", "misplaced overview", "mime", "empty", "handoff", "prompt", "schema", "extra message",
+        "role",
+        "page",
+        "swapped images",
+        "missing crop",
+        "duplicate crop",
+        "overview",
+        "missing overview",
+        "misplaced overview",
+        "mime",
+        "empty",
+        "handoff",
+        "prompt",
+        "schema",
+        "extra message",
     ],
 )
 def test_malformed_delivery_stops_before_count_or_generation(joint_request, defect, monkeypatch):
@@ -306,9 +329,47 @@ def test_malformed_delivery_stops_before_count_or_generation(joint_request, defe
     elif defect == "prompt":
         request["system"][0]["text"] += " Only use fixed pairs."
     elif defect == "schema":
-        request["output_config"]["format"]["schema"]["properties"]["pair_decisions"]["items"]["description"] = "Skip."
+        request["output_config"]["format"]["schema"]["properties"]["pair_decisions"]["items"][
+            "description"
+        ] = "Skip."
     elif defect == "extra message":
         request["messages"].append(request["messages"][0])
     monkeypatch.setattr(adapter, "get_anthropic_client", lambda: pytest.fail("client reached"))
     with pytest.raises(ValueError, match="Membership"):
         adapter.plan_membership_request(request, [], pytest.fail, verify_delivery=verify)
+
+
+def test_issued_prompt_and_schema_share_the_exact_tasks_and_vocabulary(joint_request):
+    request, check = joint_request
+    prompt = request["system"][0]["text"]
+    assert "OPEN Q and X comparisons: 1." in prompt
+    assert "SOLO (1): sheet-1-view-1" in prompt
+    assert "SOURCE (2): sheet-1-view-2, sheet-1-view-3" in prompt
+    assert "{WORKLIST}" not in prompt
+    schema = request["output_config"]["format"]["schema"]
+    assert (
+        list(schema["properties"])
+        == schema["required"]
+        == ["pair_decisions", "solo", "sources", "role_exceptions", "extra_questions"]
+    )
+    props = schema["properties"]
+    pair = props["pair_decisions"]["items"]
+    assert list(pair["properties"]) == pair["required"] == ["pair_id", "first", "other", "verdict"]
+    assert pair["properties"]["first"] == pair["properties"]["other"]["items"]
+    assert props["solo"]["items"] == props["sources"]["items"]
+    assert props["solo"]["items"]["properties"]["status"]["enum"] == ["Member", "Unrelated", "Need Review"]
+    assert all(v in prompt for v in pair["properties"]["verdict"]["enum"])
+    for retired in [
+        "insufficient_evidence",
+        "island_actions",
+        "source_ownership",
+        "unused_sources",
+        "if_unassigned",
+    ]:
+        assert retired not in json.dumps(request)
+    assert "Cite the full" not in " ".join(
+        membership_input.fingerprint_lines([], {"values": []}, "mm", [], {})
+    )
+    audit = {**check.keywords["input_audit"], "independent_notes": ["note-1"]}
+    extra = membership_input.render_prompt(check.keywords["catalog"], check.keywords["delivery"], audit)
+    assert "SOURCE (3): sheet-1-view-2, sheet-1-view-3, note-1" in extra

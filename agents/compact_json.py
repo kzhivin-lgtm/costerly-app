@@ -123,7 +123,7 @@ def prepare(request):
         schema = fmt["schema"]
         # Classification uses compact rows. Joint Membership needs its literal field
         # names in the prompt and the raw reply for duplicate-aware validation.
-        if island_classification_schema(schema) or {"pair_decisions", "island_actions"} <= schema.get(
+        if island_classification_schema(schema) or {"pair_decisions", "solo", "sources"} <= schema.get(
             "properties", {}
         ).keys():
             return request, None

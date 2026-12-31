@@ -112,14 +112,15 @@ def test_localized_documentary_signal_reaches_wire_and_receipt_once():
     confirmed = accepted(answer("ab", [decision("Q001", "a", "b", "confirm")]))
     assert confirmed.coverage["complete"]
     assert confirmed.edges[0]["evidence_facts"][0]["evidence_type"] == "Documentary Relations"
-    assert confirmed.edges[0]["evidence_facts"][0]["observation"].endswith(fields["Q001"]["document"][0][3])
-    unexplained = accepted(answer([], [decision("Q001", "a", "b", "insufficient_evidence")], unrelated="ab"))
-    with pytest.raises(MembershipCoverageError, match="unexplained_rejection"):
+    assert fields["Q001"]["document"][0][3] in confirmed.edges[0]["evidence_facts"][0]["observation"]
+    empty = decision("Q001", "a", "b", "no_direct_link", observation="")
+    unexplained = accepted(answer([], [empty], unrelated="ab"))
+    with pytest.raises(MembershipCoverageError, match="missing_or_invalid_evidence"):
         require_coverage(unexplained)
-    for verdict in ("insufficient_evidence", "incompatible"):
+    for verdict in ("no_direct_link", "incompatible"):
         row = decision("Q001", "a", "b")
         row.update(verdict=verdict)
-        row["observations"][0]["observation"] = "The label C identifies a section on a different sheet."
+        row["first"]["observation"] = "The label C identifies a section on a different sheet."
         negative = accepted(answer([], [row], unrelated=list("ab")))
         assert not negative.edges and negative.coverage["complete"]
     with pytest.raises(MembershipCoverageError):
@@ -263,23 +264,23 @@ def test_relabeling_occurrences_cannot_establish_a_second_basis():
             "a",
             "b",
             "same_item_combined" if combined else "same_item",
-            source_ids=["a1", "b1"],
+            witness_ids=["a1", "b1"],
             observation="The two widths are 1600 mm.",
             criterion="Dimensional Compatibility" if combined else "Structural Continuity",
         )
         payload = answer("ab", [msg])
         if combined:
-            msg["observations"].append(
+            msg["other"].append(
                 dict(
                     criterion="Geometric & Visual Compatibility",
                     observation="Both objects have the same width.",
-                    source_ids=["a1", "b1"],
+                    witness_ids=["a1", "b1"],
                 )
             )
         r = resolve(
             payload, pairs={"Q001": ("a", "b")}, catalog=catalog, notes=[], inventory=inventory, marks={}
         )
-        assert not r.edges and r.coverage["errors"][0]["reason"] == "measurement_only_evidence"
+        assert not r.edges and r.coverage["errors"][0]["reason"] == "missing_or_invalid_evidence"
 
 
 def test_directed_shared_source_observations_cannot_be_used_as_identity():
@@ -324,12 +325,11 @@ def test_same_item_requires_a_cited_distinctive_local_pattern_or_a_separate_basi
     ]
     local = SimpleNamespace(graph=dict(links=[pair]), rows={pair: dict(dims=dims)}, ownership={})
 
-    def check(refs):
+    def check():
         msg = decision(
             "Q001",
             *pair,
             criterion="Dimensional Compatibility",
-            source_ids=refs,
             observation="The total span and the asymmetric return register in both views.",
         )
         return resolve(
@@ -342,14 +342,17 @@ def test_same_item_requires_a_cited_distinctive_local_pattern_or_a_separate_basi
             provisional=local,
         )
 
-    ids = ["a0", "b0", "a1", "b1"]
-    assert check(ids).coverage["complete"]
-    assert not check(ids[:2]).edges
+    result = check()
+    assert result.coverage["complete"]
+    assert set(result.edges[0]["evidence_facts"][0]["source_ids"]) == {"a", "b", "a0", "b0", "a1", "b1"}
+    local.rows[pair]["dims"] = dims[:1]
+    assert not check().edges
+    local.rows[pair]["dims"] = dims
     local.graph["links"] = []
-    assert not check(ids).edges
+    assert not check().edges
     local.graph["links"] = [pair]
     dims[1]["s"][0] = dims[0]["s"][0]
-    assert not check(ids).edges
+    assert not check().edges
 
 
 def test_horizontal_opening_retains_contact_order_coordinates_and_pixels():
@@ -511,6 +514,7 @@ def test_confirmed_support_has_direction_and_cannot_be_an_identity_or_an_orphan(
     )
     pairs = dict(Q001=("a", "b"), X1=("b", "c"))
     data = answer("b", [decision(t, *p, "confirm") for t, p in pairs.items()], solo="ac")
+    data["solo"].sort(key=lambda row: row["group_id"])
 
     def run():
         return resolve(
@@ -520,8 +524,9 @@ def test_confirmed_support_has_direction_and_cannot_be_an_identity_or_an_orphan(
     result = run()
     require_coverage(result)
     assert not result.edges and result.included == {"a", "c"}
-    assert result.coverage["statuses"] == {"a": "Standalone", "b": "Member", "c": "Standalone"}
+    assert result.coverage["statuses"] == dict.fromkeys("abc", "Member")
+    assert result.coverage["single_view_ids"] == ["a", "c"]
     assert {(z["source"], z["anchor"]) for z in result.links} == {("b", "a"), ("b", "c")}
-    data["island_actions"][-1] = answer([], unrelated="c")["island_actions"][0]
+    data["solo"][-1] = answer([], unrelated="c")["solo"][0]
     with pytest.raises(MembershipCoverageError, match="invalid_assignment"):
         require_coverage(run())

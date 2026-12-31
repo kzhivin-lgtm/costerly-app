@@ -1,7 +1,6 @@
 """Membership 15.2. Synthetic, provenance-preserving cases without private files or providers."""
 
 from collections import defaultdict
-from copy import deepcopy
 from types import SimpleNamespace
 
 import pytest
@@ -167,14 +166,11 @@ def test_closed_proofs_do_not_need_a_provider_row_and_still_count_toward_coverag
     assert m.coverage["complete"] and m.coverage["answered_pairs"] == 4
     assert m.included == set("abc") and m.coverage["statuses"] == dict.fromkeys("abcd", "Member")
     extra = dict(source="d", anchor="a", mark="", witness="Additional reference to the same owner.")
-    data["source_ownership"]["source_links"] = [extra]
-    before = deepcopy(data)
-    m = resolve(data, **c, routing=plan)
-    require_coverage(m)
-    assert data == before and len(m.links) == 1 and extra["witness"] in m.links[0]["witness"]
+    # FIXED assignments are protected. No provider row may assign them again.
     for failure in [
         answer(["a"]),
         answer([], [decision("Q001", "a", "b")]),
+        answer([], links=[extra]),
         answer([], links=[extra, extra]),
         answer([], links=[dict(extra, source="a", anchor="d")]),
     ]:
@@ -191,7 +187,7 @@ def test_open_pair_can_never_silently_override_fixed_identity_or_be_skipped():
     plan = planned(c)
     assert plan.members == set("abc")
     for verdict in ("incompatible", None):
-        rows = [decision(k, *c["pairs"][k], "insufficient_evidence") for k in plan.waiting if k != "Q004"]
+        rows = [decision(k, *c["pairs"][k], "no_direct_link") for k in plan.waiting if k != "Q004"]
         if verdict:
             rows.append(decision("Q004", "a", "c", verdict))
         with pytest.raises(MembershipCoverageError):
@@ -345,16 +341,23 @@ def test_status_and_owner_are_checked_together_without_filling_omitted_actions()
     c, _ = scene()
     c.update(inventory=[], pairs={}, marks={}, notes=[])
     plan = planned(c)
-    data = answer([], unrelated="VWP")
+    data = answer(
+        "W",
+        solo="V",
+        unrelated="P",
+        sources="WP",
+        links=[dict(source="W", anchor="V", mark="", witness="Matching left section.")],
+    )
     m = resolve(data, **c, routing=plan)
     require_coverage(m)
-    assert m.coverage["statuses"] == dict(V="Standalone", W="Member", P="Unrelated")
+    assert m.coverage["statuses"] == dict(V="Member", W="Member", P="Unrelated")
+    assert m.coverage["single_view_ids"] == ["V"]
     assert [(x["source"], x["anchor"]) for x in m.links] == [("W", "V")]
     claim = Claim(**m.coverage["local_resolution"]["claims"][0])
     assert len(claim.refs) == 4
     with pytest.raises(MembershipCoverageError, match="Unaccounted"):
         require_scope([claim], parts(m.included, []), {}, m.coverage["statuses"], [], set())
-    data["island_actions"].pop()
+    data["sources"].pop()
     with pytest.raises(MembershipCoverageError, match="missing_island"):
         require_coverage(resolve(data, **c, routing=plan))
 
@@ -363,12 +366,10 @@ def test_positive_exclusion_is_distinct_from_failure_to_establish_a_complete_ite
     c, _ = scene(vectors=False)
     c.update(inventory=[], pairs={}, marks={}, notes=[])
     plan = planned(c)
-    data = answer([], unrelated="VWP")
+    data = answer([], review="V", unrelated="WP", sources="WP")
     m = resolve(data, **c, routing=plan)
     assert m.coverage["pending_ids"] == ["V"] and "V" not in m.coverage["statuses"]
-    data["island_actions"][0]["alternatives_excluded"] = (
-        "The publisher identifies this as an example outside the supplied scope."
-    )
+    data = answer([], unrelated="VWP", sources="WP")
     m = resolve(data, **c, routing=plan)
     require_coverage(m)
     assert m.coverage["complete"] and m.coverage["statuses"]["V"] == "Unrelated"
@@ -589,8 +590,7 @@ def test_ownership_preserves_local_proof_and_existing_owners():
 def test_contradictory_exclusion_goes_to_review_without_overriding_confirmed_items():
     c, _ = scene()
     c.update(inventory=[], pairs={}, marks={}, notes=[])
-    data = answer([], unrelated="VWP")
-    data["island_actions"][0]["alternatives_excluded"] = "The caption places this outside the supplied scope."
+    data = answer([], unrelated="VWP", sources="WP")
     m = resolve(data, **c, routing=planned(c))
     assert m.coverage["pending_ids"] == ["V"]
     assert "V" not in m.included and "V" not in m.coverage["statuses"]
