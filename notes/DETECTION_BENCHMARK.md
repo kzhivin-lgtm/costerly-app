@@ -22,8 +22,9 @@ contracts separate physical grouping from the remaining source assignments.
 
 The floor test uses a fixed island and OCR input. Offline controls over
 22 inventories of five documents confirm packet and coverage handling
-with synthetic decisions. They are ungraded. No deployment or product
-checkpoint. Do not treat phrasing of the model rationale as measurement
+with synthetic decisions. They are ungraded. For the authorized isolated QA
+test, record fresh discovery and model calls in the [staging evidence](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-1/staging/).
+The fixed-input run alone does not establish a product checkpoint. Do not treat phrasing of the model rationale as measurement
 evidence. See [current gaps](TODO.md).
 
 ## Detection 16.0 Floor 06 A/C 1 Jan 2027

@@ -5,6 +5,14 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 16.1 · 1 January 2027 · isolated staging candidate
+
+[Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)
+
+- Ask for technical assemblies first and then assign the remaining sources to the established groups. Keep the 7.10 comparisons, source references, original roles and explicit alternatives.
+- Keep Python checks for source coverage, technical ownership, option scope and the Registry handoff. Keep 16.0 A/C available as an experimental control.
+- Previous staging revision ed5fcc3. Labor stays at 14.3. Evaluate a fresh document run separately from the two frozen-input tests.
+
 ## Detection 15.4 · 31 December 2026 · isolated staging candidate
 
 [Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)

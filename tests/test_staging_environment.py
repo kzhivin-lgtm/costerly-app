@@ -1,4 +1,6 @@
 import json
+from pathlib import Path
+import runpy
 from xml.etree import ElementTree
 
 import pytest
@@ -54,10 +56,13 @@ def shared(qa):
     }
 
 
-def test_shared_database_separate_server(shared):
+def test_shared_database_separate_server(shared, monkeypatch):
     env, commit = staging.server_environment(shared)
     assert commit == SHA and env["COSTERLY_PUBLIC_URL"] == staging.PUBLIC + "/"
-    assert env["COSTERLY_DETECTION_VERSION"] == "16.0"
+    monkeypatch.setenv("COSTERLY_DETECTION_VERSION", env["COSTERLY_DETECTION_VERSION"])
+    flags = runpy.run_path(str(Path(__file__).resolve().parents[1] / "agents/detection_version.py"))
+    assert env["COSTERLY_DETECTION_VERSION"] == flags["VERSION"] == "16.1"
+    assert flags["STAGED_MEMBERSHIP"] and flags["JOINT_MEMBERSHIP"]
     assert env["COMPANY_AUTH_ENABLED"] == "true"
     for name in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"):
         assert env[name] == shared["SHARED_" + name]

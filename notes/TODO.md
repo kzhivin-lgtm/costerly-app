@@ -4182,7 +4182,7 @@ Membership output contract.
 Owner authorized the transition on 30 December after the TV Unit check.
 The owner accepted Stage I input, Stage II assembly decisions for
 8.3–8.7, the 8.1 English prompt and the 8.8 output for integration.
-Detection 16.1 replaces the failed 16.0 A/C task for local Membership evaluation. Preserve IDs, coordinates, original Type, Role and detail_parent,
+Detection 16.1 replaces the failed 16.0 A/C task for isolated QA evaluation. Preserve IDs, coordinates, original Type, Role and detail_parent,
 including unknown types and verified parent references. Use the existing
 7.10 queue. Distinguish the decisions for technical grouping, supporting
 links, shared ownership, annotation assignment and validation.
@@ -4792,7 +4792,11 @@ preserving useful work from 1 through 7 and the earlier Membership tests.
 independent technical answers and two independent residual ownership
 answers produce the same 13 complete physical items after Python checks.
 One group for the coordinated N26 set. Preserve two options within N41B.
-The historical 16.0 and 15.4 controls remain available. No deployment.
+The historical 16.0 and 15.4 controls remain available.
+[Active, P1] Owner authorized isolated QA deployment on 1 January. Check
+the exact commit on the wrapper and Railway, process the original Floor 06
+PDF, compare the physical inventory and verify File Review. Track the
+[QA evidence](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-1/staging/) separately from the fixed-input runs. No production approval.
 [Pending, P1] Owner acceptance and a fresh upstream control on a different
 document with its own physical map. Test competing products on a sheet,
 cross-sheet views and scoped references. The 22 inventory controls are
