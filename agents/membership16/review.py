@@ -5,7 +5,7 @@ from copy import deepcopy
 
 from jsonschema import Draft202012Validator
 
-from . import recipes
+from . import recipes, structure
 from .output import Violation, check, check_strings, resolve_region
 
 
@@ -203,6 +203,8 @@ class Review:
                     check(valid(row, validator), "invalid_assignment")
                     owners = row["owners"]
                     check(owners, "empty_owners")
+                    check(not any(structure.foreign_without_reference(a, s, i) for i in owners),
+                          "unverified_cross_sheet")
                     check(len(set(owners)) == len(owners), "duplicate_owner")
                     check(row["kind"] != "shared" or len(owners) > 1, "shared_without_other_owner")
                     check(row["kind"] != "item" or len(owners) == 1, "repeated_item_note")

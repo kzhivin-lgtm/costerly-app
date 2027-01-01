@@ -1128,7 +1128,7 @@
       ],
       "note": "Remove mandatory option splits on plain dividers. Show measured sections, exclusive reference roles and heading evidence in the technical task.",
       "approval": "The owner authorized current Membership changes and the three verification stages for isolated staging on 1 January 2027. No production or acceptance.",
-      "sha256": "de0a60652668857c2048699cab974277ae82d26848a10ebfcbfbf25597cf57a8"
+      "sha256": "59567b2691365258118af2e48b791d2407cfd8f5d5b6ac9e48d2cf623b2c8bd5"
     },
     "8.2": {
       "name": "Membership JSON Schema",
@@ -1162,7 +1162,7 @@
       ],
       "note": "Keep the literal schemas. Validate contradictory option claims against paired sections in the shared assembly implementation.",
       "approval": "The owner authorized current Membership changes and the three verification stages for isolated staging on 1 January 2027. No production or acceptance.",
-      "sha256": "eecbe20309646ce2e71c5ce42e218586eb80ba3a81599ec8f4087bc221a33592"
+      "sha256": "b96f634d1e723d957b42f1130577f80c6896786665bb941367bca7ed4f99a08f"
     },
     "8.3": {
       "name": "Document Structure & Assembly Set",
@@ -1196,7 +1196,7 @@
       ],
       "note": "Recognize a coordinated subset and the locating plans and cuts independently of unrelated provisional targets.",
       "approval": "The owner authorized current Membership changes and the three verification stages for isolated staging on 1 January 2027. No production or acceptance.",
-      "sha256": "281a181ae8a60bd62e2c22b352722913574baa564512ad16707c02ceb62ebb3a"
+      "sha256": "3e8551591ecace747a9eb48980b57d8fcf49fae878ea81a97c2726a0d8118996"
     },
     "8.4": {
       "name": "Technical View Grouping",
@@ -1234,7 +1234,7 @@
       ],
       "note": "Separate true options by heading alignment and matched projections. Protect measured complementary views and verify exact single-option group encodings.",
       "approval": "The owner authorized current Membership changes and the three verification stages for isolated staging on 1 January 2027. No production or acceptance.",
-      "sha256": "62fb6c80d4f41751a8c531acd7e1938f44fbb370308db6f810b168aec04b7494"
+      "sha256": "4f1a8af320f4699ac71fc9d8ac2f4999c91983357e0da7676e8ea77fafb837a2"
     },
     "8.5": {
       "name": "Supporting Evidence Assignment",
@@ -1273,7 +1273,7 @@
       ],
       "note": "Preserve positively referenced schedules and assign locating sources locally only to a single established owner.",
       "approval": "The owner authorized current Membership changes and the three verification stages for isolated staging on 1 January 2027. No production or acceptance.",
-      "sha256": "cdbc7d0c29e343c9add4c12cc1e659064631eb5b9cf9f44b527ec0a803d35ab8"
+      "sha256": "5a1473a28ea037982505d9ecb7e9d6400c82d90c74dc1fa0d8280ee4b26100c4"
     },
     "8.6": {
       "name": "Shared Source Ownership",
@@ -1312,7 +1312,7 @@
       ],
       "note": "Keep source portions open for Ownership when coordinated views have different owners.",
       "approval": "The owner authorized current Membership changes and the three verification stages for isolated staging on 1 January 2027. No production or acceptance.",
-      "sha256": "ad15b6d0e45d4c3af9f871268b0ec417dea60adc950c9936072338d60e53e2de"
+      "sha256": "6ea0757c322991061c7f7392c9f085af92cc0ef36f50e747955036ef2cf89093"
     },
     "8.7": {
       "name": "Annotation Assignment",
@@ -1344,7 +1344,7 @@
       ],
       "note": "Keep repeated title legends in context while preserving directed instructions and distinct local evidence.",
       "approval": "The owner authorized current Membership changes and the three verification stages for isolated staging on 1 January 2027. No production or acceptance.",
-      "sha256": "c01d4a38439efe72058b68457ccf13980d51c14f6e504e81baff60fdc8efed3a"
+      "sha256": "762015ca347dd70d2e1179da588ef502e13e22098425559152497d75c7d20465"
     },
     "8.8": {
       "name": "Membership Output",
@@ -1382,7 +1382,7 @@
       ],
       "note": "Preserve scoped model questions and the strict compiler. Record the section, heading and option evidence behind the assembly.",
       "approval": "The owner authorized current Membership changes and the three verification stages for isolated staging on 1 January 2027. No production or acceptance.",
-      "sha256": "d3ea405b4b387dddd385502c9115e189f54abcb81c1de6e4cddfdc15d101ac53"
+      "sha256": "2990152f768de928c81fcbc8e40c4b73997772ac115726ec7729bff45fc44944"
     },
     "9.1": {
       "name": "Coverage & Conflict Detection",
@@ -1404,7 +1404,7 @@
       ],
       "note": "Inspect the whole inventory, held questions, physical stamp containment, directed references, shared locating plans, complementary cuts and option partitions.",
       "approval": "The owner authorized current Membership changes and the three verification stages for isolated staging on 1 January 2027. No production or acceptance.",
-      "sha256": "0b4a4dc5b675ea18715db111d5b97e65f8f60aeb1165d5ffcdcba97b1772f4da"
+      "sha256": "b1a1c5cd7946485422ff22de24ac6ccd9192fb39c3c21847ffa1cec8401e5bb5"
     },
     "9.2": {
       "name": "Targeted Resolution",
@@ -1425,7 +1425,7 @@
       ],
       "note": "Use one conditional Haiku call with arrays only for issued questions. Record the delivery, provider and raw answer independently of Ownership.",
       "approval": "The owner authorized current Membership changes and the three verification stages for isolated staging on 1 January 2027. No production or acceptance.",
-      "sha256": "f123f1094fe8b2857428cbaa4119274355891e6d5a943862f271c38155bf2dee"
+      "sha256": "6027fb7b82bb71c125efebe2f88d4040cd1a55cdd6685af9eddaf3e225b5000b"
     },
     "9.3": {
       "name": "Final Membership",
@@ -1444,7 +1444,7 @@
       "consumers": [],
       "note": "Recompile changed uses, verified alternatives and directly corroborated joins with their owners. Keep ambiguous portions and invalid answers in review.",
       "approval": "The owner authorized current Membership changes and the three verification stages for isolated staging on 1 January 2027. No production or acceptance.",
-      "sha256": "7cd07c1c3c87957cc286857ce9c22f7da814622c4fa5e631a6ecb9b8135ff178"
+      "sha256": "7d3b9649504ef8deefad75c4a2be18b98969a31052c5b7487927b591b29e3301"
     }
   },
   "removed": {}

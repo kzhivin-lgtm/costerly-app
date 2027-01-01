@@ -4914,6 +4914,12 @@ the genuine N33 schedule. Verify real joins and split ownership on unseen inputs
 checks that group references, notes and evidence move together in 16.3.
 [Active, P1] [Detection 16.3 isolated QA trial](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/report.md).
 The three approved stages now feed Registry in the staging profile.
+[Verified, P1] A fresh Haiku response on the first inventory held both
+local elevations as a question. The first candidate lost N33 and leaked
+three sources to N27. Withhold this candidate. The revised draft needs
+an independently marked schedule and multiple registered spans covering
+the contested sheet. Require a directed reference for foreign ownership.
+Keep ambiguous boundaries visible. Retest incomplete and independent sets.
 The first two saved-input tests retained 13 cards each. Verification
 restored 19 of 20 affected uses in the first input without moving
 uncontested evidence. The incomplete plan fragment remains open.

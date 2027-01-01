@@ -604,6 +604,22 @@ class Assembly:
             parts = self.review.options(members, proposal["options"])
             witnesses = self.order_views(set(proposal["witnesses"]) - set(members))
             groups.append(dict(proposal, views=members, witnesses=witnesses, options=parts))
+        # A whole disputed sheet otherwise loses its local recipient before
+        # Ownership. Keep only independently supported, non-overlapping drafts.
+        occupied = set(assigned) | {u for g in groups for u in g["views"]}
+        self.disputed_orders = set()
+        for q in self.questions:
+            ids = q["affected_ids"]
+            detail = self.review.details[tuple(ids), q["question"].strip().casefold()]
+            if detail["reason"] != "technical_question" or occupied.intersection(ids):
+                continue
+            if draft := structure.disputed_set(self, ids):
+                groups.append(draft)
+                occupied.update(ids)
+                self.disputed_orders.update(ids)
+                self.unresolved.update(ids)
+                self.reports.setdefault("provisional_orders", []).append(draft)
+        self.held_views = (held & set(self.tech)) - occupied
         check(groups, "no_usable_technical_group")
         groups.sort(key=lambda g: self.positions[g["views"][0]])
         self.groups = {f"I{i:02}": g for i, g in enumerate(groups, 1)}

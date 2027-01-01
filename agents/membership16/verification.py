@@ -244,9 +244,14 @@ def _group(a, q, row, counts):
                     use["kind"] = "item"
         return {right: left}
     if decision == "keep":
-        check(not any(set(a.groups[i]["views"]) & a.unresolved for i in ids), "unresolved_options")
+        disputed = {v for i in ids for v in a.groups[i]["views"]} & a.unresolved
+        check(disputed <= a.disputed_orders, "unresolved_options")
         check(q["reason"] not in ("section_across_options", "unconfirmed_options"), "unsupported_options")
         check(not set(q["pair_ids"]) & a.complementary, "complementary_split")
+        if disputed:
+            check(len(ids) == 1 and disputed == set(q["affected_ids"]), "partial_order")
+            a.groups[ids[0]]["basis"] = row["basis"]
+            a.unresolved.difference_update(disputed)
         return {}
     check(len(ids) == 1, "multiple_groups")
     g = a.groups[ids[0]]

@@ -469,6 +469,8 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 - For coordinated drawings, a registered mark also qualifies when its printed token is present in the title block without an English field label. Keep independent references and matching spans mandatory.
 
+- Keep a provisional local recipient for an entire disputed technical set only when the title, an independent schedule and multiple registered spans agree. Reject competing marks, heading layouts, dividers or incomplete measurements. Keep the item question and withhold identity proofs.
+
 ### 8.4 Technical View Grouping · 1.9
 
 - Use independent routing, original PDF paths, registered geometry and technical sets. Keep disagreement records and question conflicting measured links. Keep distinct alternatives within one product where supported by the headings and partitioned views.
@@ -481,6 +483,8 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 - Reuse the plan, section, repeated legend, local instruction, schedule, native joint and photographic feature checks at source resolution. Preserve full provenance. Resolve measured uses only against established groups.
 - Attach coordinated plans and linked cuts locally only with one confirmed recipient. Preserve named local schedules. Exclude repeated legends inside a title block only after checking their text, membership in the parent, local marks and pointers.
 - Submit all remaining targets, including off-queue details and images, with their local views, marks and established uses. Keep partial illustrations and repeated details when they support the product. Never use the assignment pass to regroup items.
+
+- When the local recipient is missing or disputed, require a directed pointer or an explicit target mark before sending its sources to another sheet.
 
 ### 8.6 Shared Source Ownership · 1.9
 

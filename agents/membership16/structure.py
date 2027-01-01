@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 
 from agents.detection_page_fusion import valid
+from agents.membership_evidence.structure import edge
 from agents.membership_observations import recover
 from .contract import CRITERIA
 
@@ -211,3 +212,60 @@ def drawing_marks(titles, catalog, readings, pages):
         if mark and any(recover.printed(row["text"]) == mark for row in readings.get(uid, ())):
             marks[page] = mark
     return marks
+
+
+def disputed_set(a, views):
+    """Keep an evidenced but contested order addressable. Never assert a direct pair identity."""
+    if not views or not set(views) <= set(a.tech):
+        return None
+    page = a.pages[views[0]]
+    if set(views) != {v for v in a.tech if a.pages[v] == page}:
+        return None
+    mark = recover.printed((a.pages_meta.get(page, {}).get("stamp_match") or {}).get("text") or "")
+    if not mark or any(len(labels) > 1 for labels in option_labels(a.headings[page]).values()):
+        return None
+    # Corroborate the title in an independent schedule. Distinct product marks
+    # or several possible local orders preclude this provisional grouping.
+    readings = {u: {recover.printed(t) for t, _ in a.addr["readings"].get(u, ())} & a.product_marks
+                for u in a.order[page] if u not in a.admin}
+    schedules = [u for u, marks in readings.items() if marks == {mark}
+                 and a.catalog.get(u, {}).get("representation_kind") == "specification_table"]
+    if not schedules or any(marks - {mark} for marks in readings.values()):
+        return None
+    graph = defaultdict(set)
+    for k, pair in a.idx["pairs"].items():
+        if not set(pair) <= set(views):
+            continue
+        if k in a.reported_lines:
+            return None
+        u, v = pair
+        dims = a.ev.rows[edge(a.full[u], a.full[v])]["dims"]
+        spans = {r["z"][0] for r in dims if r.get("why") == "registered" and len(r.get("z", [])) == 2
+                 and r["z"][0] == r["z"][1] and r["z"][0]}
+        if len(spans) >= 2:
+            graph[u].add(v)
+            graph[v].add(u)
+    seen, stack = set(), [views[0]]
+    while stack:
+        u = stack.pop()
+        seen.add(u)
+        stack.extend(graph[u] - seen)
+    if seen != set(views) or len(seen) < 2:
+        return None
+    return dict(views=a.order_views(views), criteria=["D", "M"], options=[], witnesses=schedules,
+                basis="Provisional order. Matching title and local schedule with registered spans. Boundary under review.")
+
+
+
+def foreign_without_reference(a, source, item):
+    """Do not export the local evidence of an unplaced product by default."""
+    page = a.pages[source]
+    if not any(a.pages[u] == page for u in a.held_views | a.disputed_orders):
+        return False
+    views = a.groups[item]["views"]
+    if any(a.pages[v] == page or v in a.pointers.get(source, ()) for v in views):
+        return False
+    seen = {recover.printed(t) for t, _ in a.addr["readings"].get(source, ())}
+    remote = {recover.printed((a.pages_meta.get(a.pages[v], {}).get("stamp_match") or {}).get("text") or "")
+              for v in views}
+    return not (remote & seen - {None})

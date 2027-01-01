@@ -175,3 +175,64 @@ def test_partial_uses_stay_scoped_and_cannot_be_replaced_by_a_whole_guess():
     ]})
     assert audit["unissued"] == 1 and final.coverage["complete"]
     assert final.links == answer.links and len(final.links) == 2
+
+
+def contested():
+    a = example()
+    a.catalog["2.10"]["representation_kind"] = "specification_table"
+    a.pages_meta[2]["stamp_match"] = {"text": "AB43"}
+    a.product_marks = {"ab43", "xy71"}
+    a.addr["readings"]["2.10"] = [("AB43", "fact")]
+    a.ev.rows[a.packet.pairs["Q001"]]["dims"] = [
+        dict(why="registered", z=[x, x]) for x in ("1632", "740")
+    ]
+    proposal = technical()
+    proposal["uncertain"].append(dict(affected_ids=["2.1", "2.2"], question="Adjacent or independent?",
+                                        alternatives=["one order", "two orders"]))
+    return a, proposal
+
+
+def test_entire_contested_product_keeps_local_recipient_and_reaches_verification():
+    a, proposal = contested()
+    a.group(proposal)
+    assert len(a.groups) == 1 and a.disputed_orders == {"2.1", "2.2"}
+    a.ownership()
+    answer, reports = finish(a, [owner(s, ["I01"]) for s in a.targets])
+    assert reports["output"]["review_required"][0]["item_ids"] == ["I01"]
+    assert not answer.edges and not answer.coverage["complete"]
+    final, out, _ = run(a, answer, {"group_decisions": [
+        dict(question_id="R1", decision="keep", basis="Coordinated returns.")
+    ]})
+    assert final.coverage["complete"] and len(out["items"]) == 1 and len(final.links) == 2
+
+
+@pytest.mark.parametrize("cause", ["competing_product", "no_schedule", "repeated_span", "separator", "partial"])
+def test_wrong_provisional_join_is_never_inferred_from_a_sheet_or_shared_measurement(cause):
+    from agents.membership16.structure import disputed_set
+    a, _ = contested()
+    if cause == "competing_product":
+        a.addr["readings"]["2.3"] = [("XY71", "another")]
+    if cause == "no_schedule":
+        a.catalog["2.10"]["representation_kind"] = "text_notes"
+    if cause == "repeated_span":
+        a.ev.rows[a.packet.pairs["Q001"]]["dims"] = [dict(why="registered", z=["20", "20"])] * 5
+    if cause == "separator":
+        a.reported_lines.add("Q001")
+    if cause == "partial":
+        a.tech.append("2.3")
+    assert disputed_set(a, ["2.1", "2.2"]) is None
+
+
+def test_unplaced_views_block_cross_sheet_leakage_but_explicit_reference_survives():
+    from agents.membership16.structure import foreign_without_reference
+    a, proposal = contested()
+    a.group(proposal)
+    a.groups["I02"] = group(["3.1"])
+    a.pages["3.1"] = 3
+    a.pages_meta[3] = {"stamp_match": {"text": "XY71"}}
+    assert foreign_without_reference(a, "2.3", "I02")
+    a.addr["readings"]["2.3"] = [("XY71", "mark")]
+    assert not foreign_without_reference(a, "2.3", "I02")
+    a.addr["readings"]["2.3"] = []
+    a.pointers["2.3"].add("3.1")
+    assert not foreign_without_reference(a, "2.3", "I02")
