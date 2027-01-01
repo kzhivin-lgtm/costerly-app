@@ -9,8 +9,8 @@ from agents.membership_inventory import island_order
 from .contract import CRITERIA
 
 
-def assemble(payload, *, packet, catalog, diagnostics):
-    output = packet.compiler.compile_payload(payload)
+def assemble(payload, *, packet, catalog, diagnostics, assemblies=None):
+    output = packet.compiler.compile_payload(payload, assemblies=assemblies)
     diagnostics["output"] = output
     decisions = output["pair_decisions"]
     edges, links, notes, included = [], [], [], set()
@@ -45,6 +45,8 @@ def assemble(payload, *, packet, catalog, diagnostics):
                 key = projected_ids[uid, tuple(view["location"]["region"])]
             members[uid] = key
             included.add(key)
+        if assemblies is not None:
+            diagnostics.setdefault("item_components", []).append(sorted(members.values()))
         anchor = next(iter(members.values()))
         for token in item["pair_refs"]:
             proof = decisions[token]

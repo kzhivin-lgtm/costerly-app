@@ -173,7 +173,7 @@ def test_source_ledger_is_required_even_for_assigned_sources():
 
 @pytest.fixture(params=["15.4 control", "16.0"])
 def joint_request(request):
-    from agents.membership16.contract import build
+    from agents.membership16.contract import build, provider_schema
     from agents.membership16.request import alias
 
     current = request.param == "16.0"
@@ -223,7 +223,8 @@ def joint_request(request):
         evidence_sha256=hashlib.sha256(evidence.encode()).hexdigest(),
     )
     if current:
-        prompt, schema, _ = build(packet.index)
+        prompt, local, _ = build(packet.index)
+        schema = provider_schema(local)
     else:
         prompt = membership_input.render_prompt(catalog, plan, audit)
         schema = membership_input.contract()[1]
@@ -243,8 +244,39 @@ def joint_request(request):
         delivery=None if current else plan,
         packet=packet,
         input_audit=audit,
+        overview_audit=[
+            dict(page_number=n, overlays=[
+                dict(group_id=uid, label=aliases[uid]) for uid, group in catalog.items()
+                if group["page_number"] == n and uid != stamp
+            ]) for n in (1, 2)
+        ] if current else None,
     )
     return request, verify
+
+
+def test_joint_overview_labels_are_bound_to_their_page_and_source(joint_request):
+    request, verify = joint_request
+    pages = verify.keywords["overview_audit"]
+    if pages is None:
+        # The legacy delivery has no short labels.
+        adapter.plan_membership_request(request, [(64, 64)] * 7, pytest.fail, verify_delivery=verify)
+        return
+    for failure in ("long", "swapped", "missing", "duplicate", "wrong page"):
+        broken = deepcopy(pages)
+        labels = broken[0]["overlays"]
+        if failure == "long":
+            labels[0]["label"] = labels[0]["group_id"]
+        elif failure == "swapped":
+            labels[0]["label"], labels[1]["label"] = labels[1]["label"], labels[0]["label"]
+        elif failure == "missing":
+            labels.pop()
+        elif failure == "duplicate":
+            labels.append(labels[0])
+        else:
+            broken[0]["page_number"] = 2
+        with pytest.raises(ValueError, match="Membership overview labels"):
+            adapter.plan_membership_request(request, [(64, 64)] * 8, pytest.fail,
+                                            verify_delivery=partial(verify, overview_audit=broken))
 
 
 def test_final_membership_body_reaches_sdk_exactly_once(joint_request):
@@ -371,8 +403,9 @@ def test_issued_prompt_and_schema_share_the_exact_tasks_and_vocabulary(joint_req
     if check.keywords["packet"]:
         schema = request["output_config"]["format"]["schema"]
         assert schema["required"] == ["pair_decisions", "items", "unrelated", "review_required"]
-        assert schema["properties"]["pair_decisions"]["required"] == ["Q001"]
-        assert schema["$defs"]["decision"]["required"] == ["verdict", "criteria", "basis", "refs"]
+        assert schema["properties"]["pair_decisions"] == {"type": "array", "items": {"$ref": "#/$defs/decision"}}
+        assert schema["$defs"]["pair_id"] == {"type": "string"}
+        assert schema["$defs"]["decision"]["required"] == ["pair_id", "verdict", "criteria", "basis", "refs"]
         assert "pair_refs" in schema["$defs"]["item"]["required"]
         assert all(name in prompt for name in schema["$defs"]["decision"]["properties"]["verdict"]["enum"])
         assert all(field not in prompt for field in ("SOLO", "SOURCE (", "FIXED", "task_id"))

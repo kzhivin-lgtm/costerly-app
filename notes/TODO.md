@@ -51,6 +51,18 @@ from input to outcome, including parallel calls, no response, partial
 stream, invalid reply, rejections and unavailable storage. A replay
 or a logging failure must never resubmit inference or double cost.
 No change to model settings or workflow planned with the audit.
+[verified gap, P1, 1 Jan 2027] The local Floor 06 16.0 A/C experiment
+called the SDK directly. Those requests bypassed the Costerly event hooks
+and captured no nested provider message. A local control now preserves
+the application adapter, HTTP hooks and a private error receipt with zero
+retries. Both real bodies passed simulated 400 checks. The separately
+approved text-only 16.0 schema check verified one live failure through
+the standard local runtime logger. The request ID, attempt, status and
+type match the private nested message receipt. No shared writes.
+The three subsequent probes also recorded complete local traces, including
+the new array schema accepted with a token cap. This verifies only the local probes.
+See the
+[16.0 incident](DETECTION_BENCHMARK.md#detection-160-floor-06-ac-1-jan-2027).
 
 **P1, active, owner decision 26 Dec 2026.** Review each model call by task
 and output. Identify the actual next consumer, the decision it changes and
@@ -4170,7 +4182,7 @@ Membership output contract.
 Owner authorized the transition on 30 December after the TV Unit check.
 The owner accepted Stage I input, Stage II assembly decisions for
 8.3–8.7, the 8.1 English prompt and the 8.8 output for integration.
-The 16.0 candidate replaces the 15.x observation contract for the approved A/C comparison. Preserve IDs, coordinates, original Type, Role and detail_parent,
+Detection 16.1 replaces the failed 16.0 A/C task for local Membership evaluation. Preserve IDs, coordinates, original Type, Role and detail_parent,
 including unknown types and verified parent references. Use the existing
 7.10 queue. Distinguish the decisions for technical grouping, supporting
 links, shared ownership, annotation assignment and validation.
@@ -4704,23 +4716,97 @@ Separate document observations from graph proof strength and final statuses.
 Retain existing coverage checks and verify Registry handoff only after
 8.8 passes.
 
-[active, P1, owner approved Detection 16.0 local build, 1 Jan 2027]
+[historical, P1, Detection 16.0 local build, 1 Jan 2027]
 Rebuild block 8 Membership from the accepted 14.13 boundary at 7.10.
 The local candidate on codex/detection-16-0 starts at ed5fcc3. The 15.4
 graph, routing and observation response remain offline comparison controls.
 The common A/C contract is integrated. See the [offline replay](DETECTION_BENCHMARK.md).
-The 16.0 contract below takes precedence over earlier 15.x instructions.
+The following 16.0 contract superseded the 15.x instructions for the A/C control.
 A sole technical view is a Member with a single_view_ids entry. Keep
 Unrelated and Need Review distinct. Material questions may coexist with
 confirmed uses. Send one basis for the whole pair and only extra island
 witnesses in refs. 22 additional frozen inventories and two SDK controls
-passed mechanically. Keep all physical grades open until real responses.
-Next, after separate authorization, compare A and C on the same frozen
-Floor 06 input, then repeat and rotate to a smaller case. Capture actual
-time and token usage. No live inference, staging or production approval.
-Judge whole items, missing or extra views, false merges and splits,
-source ownership, specific review questions and repeatability. Track
-technical completion independently. Retain the 15.4 work as a control.
+passed mechanically. See the full live comparison below for diagnostic grades.
+[historical failure, P1, 1 Jan 2027] Both original Floor 06 attempts failed with
+HTTP 400. The SDK sent one verified body per arm. No model output, usage
+or 8.8 result. See [receipts and diagnosis](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-ac-live.md).
+[verified keyed-schema failure, P1, 8.2, 1 Jan 2027] A separate, owner-approved
+[one-request check](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/schema-probe/live.error.json)
+reproduced HTTP 400 with the unchanged output_config and no drawings.
+The compiled grammar is too large.
+[verified, missed the goal] A second owner-approved text-only request
+removed only the two ID enumerations from the provider schema while
+retaining all 116 required keys and full Python validation. Identical
+HTTP 400. Keep the [failed variant](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-ac-live.md#id-enum-removal-with-all-116-required-keys)
+isolated.
+[completed diagnostic, P1, 1 Jan 2027] The owner-approved [one-key control](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-ac-live.md#one-required-pair-control)
+was accepted with HTTP 200 after removing the other 115 properties and
+requirements. No other request changes. The 32-token cap tested admission
+only.
+[verified, 8.2 array approved, 1 Jan 2027] The [array test](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-ac-live.md#decision-array-with-pair_id)
+passed provider admission with HTTP 200 on one minimal text-only request.
+Both Floor 06 arms use the accepted output_config. Validation of ID
+domains and coverage remains in Python. The two original A/C requests
+and four separate probes exhaust the scoped approvals.
+[completed comparison, P1, 1 Jan 2027] A separate owner authorization
+covered the [full array trial](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-array-live/report.md). One logged call per arm,
+no retries or deployment. Both returned 116/116 unique issued IDs.
+[verified, original array trial] Both failed 8.8. Preserve the array checks. Trace the
+missing source decisions (A still 25 after diagnostic ID lookup, C 30),
+zero supporting uses, Q018 verdict/basis conflict and Q086 cross-option
+link. A valid 8.8 result and physical acceptance remain open. No arm
+selected. The two authorized calls are exhausted.
+[completed diagnostic, P1] [Nine-pair offline review](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-array-live/pair-review.html) of the
+two saved answers. No inference. Use Q023 and Q028 to check combined
+evidence, Q054 for a third view and Q019 for directed support.
+[completed diagnostic, P1] [8.1 prompt and input wording review](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-array-live/prompt-review.md).
+Seven image exclusions in A cited technical identity. C reused one
+basis for all 26 cross-sheet decisions. No causal effect measured.
+[completed offline, P1, 8.1, 1 Jan 2027] The owner requested the
+[revised prompt and input instructions](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/prompt-revision/report.md).
+Clarify directed support, verified dimensions, alternative explanations,
+plan witnesses, optional observations and the basis of a refusal.
+Both schema hashes and all queue rows were preserved. The previous
+live requests match after undoing only the reviewed instructions.
+[verified, P1, 1 Jan 2027] [Revised 8.1 and short IDs, live A/C](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/overview-ids/live/report.md).
+One logged attempt per arm, no retries or deployment. A returned 116/116
+no_direct_link, zero items, one review covering four sources, and 85
+unaccounted sources. A failed 8.8. Diagnostic A+B 0/13. C lost the
+connection before HTTP response headers. Usage and quality unknown.
+[completed diagnostic, P1] Owner requested the [11.x comparison](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/comparison-11/report.md).
+Recounted five 11.17 runs and compared the 11.21 technical task with
+14.13 and revised A. Old primary grouping varied from 0 to 79 matched
+technical pairs. Dimension recovery and focused calls could restore
+groups. Both 14.13 large inputs also produced only one proposal.
+[historical 16.0, P1] The 16.0 physical acceptance test failed. The owner paused calls for diagnosis.
+Both attempts are exhausted. The latest C transport failure is unscored.
+A missed Q023, Q028, Q053 despite its own shelving observation, Q019
+support and the Q054 plan witness. A's verdicts preclude all 12 multi-view
+reference items. N41B needs one physical set and two separate options.
+The current flat technical group fails connectivity without a cross-option
+link. Discuss this distinction before changing the contract.
+[active, P1, Detection 16.1 Membership, 1 Jan 2027] The owner authorized
+local implementation and paid experiments until an acceptable assembly,
+preserving useful work from 1 through 7 and the earlier Membership tests.
+[Verified Floor 06 evidence](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-1/report.md) on frozen e4553e1c. Two
+independent technical answers and two independent residual ownership
+answers produce the same 13 complete physical items after Python checks.
+One group for the coordinated N26 set. Preserve two options within N41B.
+The historical 16.0 and 15.4 controls remain available. No deployment.
+[Pending, P1] Owner acceptance and a fresh upstream control on a different
+document with its own physical map. Test competing products on a sheet,
+cross-sheet views and scoped references. The 22 inventory controls are
+offline transfer checks only. The proposed full vs compact input ablation
+remains deferred. No claim about an isolated causal factor.
+[Pending, P1] Extend the staged model contract for different technical
+portions of one island and independent instructions embedded within an
+already assigned technical view. Test with the existing 16.0 projection
+controls. Keep the 3.3 foreground ungraded until the owner settles it.
+[Pending, P2] Recheck measurement and feature wording in brief model
+rationales against the original facts. Do not transfer generated prose
+as a dimensional fact. Preserve the independent logging and gate records.
+[Deferred, P1] Block 9 remains separate. Do not add an implicit verification
+call or publish a new checkpoint from this single-document result.
 
 [owner direction, 1 Jan 2027] Keep initial assembly in block 8. Preserve
 the 8.8 completeness check and evidence of disagreements. Membership
@@ -4758,7 +4844,8 @@ negative control. Do not add output fields just to mirror instructions.
 [P1, 8.8 Membership Output accepted by owner 1 Jan 2027] Pass Items,
 Technical Views, Supporting Evidence, Shared Sources, Pair Decisions,
 Island Statuses, Review Required and Coverage to block 9. This approves
-the functional output. The candidate implements it. Live verification remains open.
+the functional output. Both original array answers and the revised A
+failed live validation. The revised C has no response to validate.
 Keep benchmark grades separate from the block 8 output. Distinguish
 correct grouping, completeness and sufficient evidence for a preliminary
 estimate. Retain strict completeness. A missing redundant view can be
@@ -4785,7 +4872,7 @@ TV and SE are covered/expected technical views and supporting evidence.
 ERR counts wrong assignments and EX counts extra items. Keep unknown or
 unscored values distinct from zero. Do not infer quality without a reference.
 
-[active, P1, 8.3 through 8.7, owner approved for 16.0] Use one
+[historical 16.0, P1, 8.3 through 8.7] Use one
 document-wide Haiku assembly. Python prepares inputs and checks 8.8. Keep blocks 1 through 7. Reuse the measured
 evidence from all four criteria with source references. Separate it from
 provisional graph decisions and group-dependent delivery in the 15.x
@@ -4830,14 +4917,18 @@ groups, assignments and route labels throughout. Hold the inventory,
 images, effort, output contract and validation constant. Check repeated
 8.8 coverage, item quality, errors, extra items, actual input and output
 tokens and elapsed time. See the e4553e1c offline input budget in
-DETECTION_BENCHMARK.md. Local application integration approved. Inference remains pending.
-[owner approved for A and C only] Require one compact decision keyed by
-each issued Q/X ID. Use verdict, criteria (D, M, G, S), basis (one brief
+DETECTION_BENCHMARK.md. Local application integration approved. Both
+initial live requests used the rejected keyed schema. The replacement
+array passed full pair coverage in both arms. Neither passed 8.8.
+[owner approved for A and C only] Use a pair_decisions array. Require
+one record per issued Q/X pair_id. Reject unknown, duplicate and omitted
+IDs in Python before grouping. Preserve the original queue directions
+and the raw array. Use verdict, criteria (D, M, G, S), basis (one brief
 factual explanation per pair) and refs (additional witnesses only).
 Keep direct identity, directed use, incompatibility and no direct link
 distinct. See the offline response sizing in DETECTION_BENCHMARK.md.
-Verify actual output size, coverage and missed links on both inputs.
-[8.8 Items, owner approved for A/C, integrated locally, live result pending] Return items with a temporary item_id,
+Output size and pair coverage measured in the full trial above.
+[8.8 Items, owner approved for A/C, integrated locally, no accepted live answer] Return items with a temporary item_id,
 technical_views, identity pair_refs, supporting_evidence, annotations and
 one concise basis. A directed pair_id resolves a source and an owner view.
 For off-queue uses give source_id and basis. Scope a partial use to its
@@ -4845,8 +4936,14 @@ region or text. Resolve each use once and check that the target belongs
 to the stated item. Example for e4553e1c: Q054 for the N33 elevations,
 Q055/Q059/Q057 for render uses if supported, and separate uses of plan
 9.2 and schedule 9.8. These references illustrate format, not a model run.
-[active, P1, owner approved for A/C, integrated locally, live result pending] Shorten
-island IDs throughout the Membership prompt, input and response. Use the reversible string alias
+[completed offline, P1, 1 Jan 2027] [Short IDs on rendered overviews](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/overview-ids/report.md).
+A previously repeated 13 long labels. The final JPEG checks now match
+47/47 on Floor 06 and 4/4 on TV Unit in both arms. All captions and
+ordered endpoints match. An inconsistent overlay audit blocks dispatch.
+Retain the historical raw responses. Revised A used short IDs in one
+review. Technical-view ID adherence remains untested with empty items.
+C returned no response in the revised trial.
+Use the reversible string alias
 "page.view" in typed ID positions, including image captions, queue
 endpoints, scoped measurement references and exceptions. Keep Q/X and
 item IDs distinct. Preserve original IDs and literal OCR in Python.
@@ -4869,7 +4966,7 @@ source region. Distinguish an intended item from an example it cites
 (Floor 06, 4.7, SF04455). Preserve specific, shared, sheet and document
 scope, original locations and unresolved alternatives. Reuse the same
 source reference across applicable items without duplicating the text.
-[active, P1 preflight] Define ownership outside Q/X and comparisons of
+[covered on Floor 06, P1 preflight] Define ownership outside Q/X and comparisons of
 two supporting images, reconcile pair and item decisions, and map the
 physical reference to the frozen inventory before grading A+B. Check
 prompt, schema and Python handling in both directions. Preserve the
@@ -4889,7 +4986,7 @@ The isolated draft and its 8.8 consumer passed 305 consumer checks and
 the 52-pair C observations. The generic 15.4 compressor renames the
 issued pair keys. Keep the literal A/C path under test. See the
 [preflight report](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/report.md).
-The subsequent local build approval includes application integration. No provider calls.
+The local build approval covered application integration. The later two-request result is recorded above.
 
 [completed, P1, owner decisions, 1 Jan 2027] Floor 06 item count and quantity reference resolved. See the [sheet review](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-physical-review.md).
 The provisional map covers all 89 IDs and agrees with 52 previously
@@ -4905,7 +5002,9 @@ Keep the alternatives separate. One set uses either one 166 cm backrest
 or two 83 cm sections. The choice of option remains unspecified.
 Check variant attribution with the approved response format, the
 foreground use of 3.3 and the consequences of lost or redundant evidence.
-Physical scoring still requires real A/C results.
+[verified offline] The [working map](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-ac-rubric.json)
+covers 38 core views, 28 supports, one note and 22 context IDs. These are
+provisional scoring roles. Physical scoring still requires real A/C results.
 
 [active, P1, application controls passed offline] Verify the approved contract against fresh answers once authorized.
 Derive the response instructions and 8.2 from one contract. Extend the

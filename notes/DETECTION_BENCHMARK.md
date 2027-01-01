@@ -1,5 +1,141 @@
 # Detection Agent benchmark
 
+## Detection 16.1 Floor 06 on 1 January 2027
+
+[verified] [Report and per-call receipts](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-1/report.md).
+Two paid technical calls using one byte-identical request and two paid
+ownership calls using the corresponding confirmed groups. Both matched
+the 13-item interpretation with 38 technical views, 28 supporting sources,
+one addressed note and 22 context islands. No extras, open questions or
+wrong owners. N41B keeps the two alternatives separate without any
+cross-option identity edge. See [physical scoring](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-1/score.json).
+
+[verified offline] Both pairs of locked answers passed the application and source
+publication path. The four SDK requests matched their paid counterparts. All 116
+comparisons, 89 sources and 28 published references were checked.
+All 13 File Review payloads contained evidence page references in
+each replay. This was an offline data check without a browser.
+All 52 independently labelled technical relationships agreed at set
+and option level. Only 21 pairs carry independent direct identity proofs.
+Other comparisons have separate scope and evidence records. The new
+contracts separate physical grouping from the remaining source assignments.
+
+The floor test uses a fixed island and OCR input. Offline controls over
+22 inventories of five documents confirm packet and coverage handling
+with synthetic decisions. They are ungraded. No deployment or product
+checkpoint. Do not treat phrasing of the model rationale as measurement
+evidence. See [current gaps](TODO.md).
+
+## Detection 16.0 Floor 06 A/C 1 Jan 2027
+
+[verified offline] [11.x prompt, schema and recovery comparison](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/comparison-11/report.md).
+11.17 and 11.21 have the same ordinary technical grouping instructions
+and coverage fields. On five 11.17 runs of the identical PDF, 0 to 79
+technical reference pairs were together after primary grouping and
+81 to 84 after recovery. Two much larger 14.13 inputs still produced
+only one primary hypothesis each. In revised A, pair_decisions used
+97.98% of the response bytes. All 12 multi-view reference sets failed
+synthetic connectivity checks with A's verdicts. The N41B options also
+expose a separate representation gap. The cause of the model's negative
+verdicts has not been isolated. No new calls or checkpoint.
+
+[verified, incomplete comparison] [Revised 8.1 and short IDs, live A/C](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/overview-ids/live/report.md).
+A returned HTTP 200 and end_turn with 214,230 input and 8,110 output
+tokens in 58.134 s. It passed the schema and all 116 pair IDs, but
+rejected every link and returned no items. One review covers four
+islands. The other 85 failed 8.8 coverage. Diagnostic A+B 0/13, D 13,
+TV 0/38, SE 0/28. C failed with a broken connection after 32.543 s.
+No HTTP response, usage or score was available for C. One native
+attempt each, no retry, no arm selection and no deployment.
+
+### Short IDs before the live trial
+
+[verified offline] [Short island IDs across the entire request](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/overview-ids/report.md).
+Both final A/C requests use identical short IDs on all 89 crop captions
+and all 47 rendered labels across 13 Floor 06 sheets. The prior images
+matched 0/47. TV Unit matched 4/4 overview labels. Swapping back only
+the prior ID sentence and overview JPEGs restored both pre-change hashes
+for each document. No model call or deployment. Physical acceptance open.
+
+### Previous wording-only check
+
+[verified offline] [Revised 8.1 prompt, input instructions and results](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/prompt-revision/report.md).
+The two final SDK messages match the prior array requests after reversing
+only the reviewed text edits. Both schema hashes, Q/X order and endpoints,
+media, raw readings, measurements and C observations are unchanged.
+422 consumer controls and 21 delivery mutations passed. Offline controls
+also covered TV Unit and 22 saved inventories. This is a local candidate.
+No fresh generation, physical acceptance or deployment.
+
+### Previous full array requests
+
+[verified, full array trial] [Floor 06 results and standard model traces](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-array-live/report.md).
+One owner-authorized call per arm, no retries or deployment. Both reached
+end_turn and returned 116/116 distinct issued pairs. Both failed 8.8.
+A used 214,069 input and 9,806 output tokens in 71.054 s. All verdicts
+were no_direct_link. Each singleton used the long ID still visible in
+the page overview. Exact catalog lookup on a copy left 25 source gaps.
+C used 218,562 input and 8,122 output tokens in 67.141 s. Four of five
+positive links were compatible. Q086 mixed N41B alternatives. C left
+30 source gaps. Neither arm attached any supporting evidence.
+Diagnostic A+B on 13 items was 0/13 after A's ID lookup and 1/13 in C
+(N51, provisional B). No accepted output, arm choice or new checkpoint.
+
+[verified offline] The [paired evidence](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-array-live/pair-review.html) compares nine
+decisions to original crops and request fragments. A left criteria
+empty for all pairs. C returned nonempty criteria on 52/52 pairs with
+observations and 1/64 without. All five positive links were in the
+former subset. No causal claim or separate model invocation.
+
+### Earlier array admission control
+
+[verified, 8.2 array] The new pair_decisions array with required pair_id
+passed one minimal logged Anthropic request. HTTP 200, 5.367 s,
+2,574 input and 32 output tokens. The cap stopped generation.
+The exact accepted output_config matches both application SDK requests
+in the offline replay. The local schema retains all ID domains.
+Python rejects missing, duplicate and foreign IDs before grouping, and
+restores issued order by ID for 8.8. All 116 omissions and 116 repeats
+were rejected separately. The short live reply cannot establish full
+coverage or item accuracy. See [array evidence](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-ac-live.md#decision-array-with-pair_id).
+
+### Earlier keyed controls
+
+[verified, 8.2 diagnostic] The third isolated probe retained Q001 as the
+only allowed and required decision, using the previous no-ID-enum schema.
+The reconstructed requests differ only in the pair_decisions key count.
+Anthropic accepted one record after rejecting 116. One POST, HTTP 200,
+2,575 input, 32 output, 3.397 s. The output cap stopped generation.
+No 8.8 result, threshold estimate or contract change. See the
+[one-key comparison](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-ac-live.md#one-required-pair-control).
+
+[verified, missed the goal] In a second isolated 8.2 check, removing
+only island_id and pair_id enumerations reduced the request from 9,907
+to 8,544 bytes. The provider rejected the grammar again (HTTP 400,
+0.996 s, one request, no retry or usage). All 116 keys stayed
+required. Local checks rejected 116 single omissions, an extra key and
+foreign IDs at eight positions. No application change or deployment.
+See [comparison](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-ac-live.md#id-enum-removal-with-all-116-required-keys).
+
+[verified blocker, 8.2] The subsequent text-only check isolated an
+independent schema failure. Anthropic rejected the unchanged A/C
+output_config with HTTP 400 invalid_request_error, “The compiled grammar
+is too large”. One POST took 0.722 s, no retries, deployment or
+usage. The normal runtime trace and private message agree on
+req_011Cibejhkao2XYLBD9Cc19K. See the [probe evidence](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-ac-live.md#isolated-schema-check).
+This establishes the limit for the full schema. Neither an individual
+field nor the exact original rejection messages were isolated.
+
+[verified, missed the goal] On 0b9e049, both literal Membership bodies
+matched the SDK captures below. The owner approved exactly two requests
+to Anthropic. A returned HTTP 400 in 17.637 s and C in 12.236 s. No
+retries, deployment, usage records, model answers or 8.8 grades. No
+change to the accepted 14.13 boundary or selection of an A/C winner.
+[retest] The local runner bypassed the application diagnostics. Two
+simulated 400 controls through the adapter now retain the nested error
+and preserve the outbound bytes. The cause of the actual HTTP errors
+remains unverified. See the [experiment report](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-ac-live.md).
+
 ## Detection 16.0 | Local Membership application replay | 1 Jan 2027
 
 [verified offline] The candidate on codex/detection-16-0 uses the 15.4 application

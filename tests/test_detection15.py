@@ -148,6 +148,10 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
         seals.append(request["expected_membership_sha256"])
         text = request["messages"][0]["content"][-1]["text"]
         assert text.count("ISLAND OCR (") == text.count("DOCUMENT CONTEXT (") == 1
+        assert "Raw OCR readings are candidates." in text
+        assert "A specific call or junction can link views." in text
+        assert "never proof by themselves" not in text
+        assert "None alone proves ownership" not in text
         labels = re.findall(
             r"^P\d+\|[^|]+\|(?:dimensions|labels_marks|materials_technical|text) ", text, re.M
         )
@@ -158,16 +162,17 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
         assert "Read all 1 queue rows" in prompt and "For refs, expand" not in text
         schema = request["output_config"]["format"]["schema"]
         assert set(schema["properties"]) == {"pair_decisions", "items", "unrelated", "review_required"}
-        assert schema["$defs"]["island_id"]["enum"] == ["1.1", "1.2", "1.3"]
+        assert schema["$defs"]["island_id"] == {"type": "string"}
+        assert schema["properties"]["pair_decisions"]["type"] == "array"
         assert '["Q001","1.1","1.2"]' in text and not any(x in text for x in issued)
         assert re.search(r"^1\.3\|", text, re.M)
         if reply == "empty":
             return mock_response(None, request["model"], "max_tokens")
         if reply == "truncated":
             result, diagnostics = mock_response({}, request["model"], "max_tokens")
-            result.content[0].text = '{"pair_decisions": {'
+            result.content[0].text = '{"pair_decisions": ['
             return result, diagnostics
-        decision = dict(verdict="same_item", criteria=["G","S"],
+        decision = dict(pair_id="Q001", verdict="same_item", criteria=["G","S"],
                         basis="The top joins the stepped return along its upper edge.", refs=[])
         item = dict(item_id="I01", technical_views=["1.1","1.2"], pair_refs=["Q001"],
                     supporting_evidence=[], basis="The face and its return form one unit.",
@@ -177,16 +182,16 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
                 dict(source_id="1.1",scope="region",region=box)],
                 "pair_refs":[], "annotations":[{**item["annotations"][0],"scope":"shared"}]}
                 for i,box in enumerate(([0,0,475,1000],[525,0,1000,1000]))]
-            return mock_response(dict(pair_decisions={"Q001":{**decision,"verdict":"no_direct_link"}},
+            return mock_response(dict(pair_decisions=[{**decision,"verdict":"no_direct_link"}],
                 items=halves,unrelated=[dict(source_id="1.2",reason="Only context.")],review_required=[]),request["model"])
         if reply == "misclassified":
             extra=dict(item_id="I02",technical_views=["1.3"],pair_refs=[],supporting_evidence=[],
                 annotations=[],basis="Despite the text label, this is a separately marked complete view.")
             item["annotations"]=[]
-            return mock_response(dict(pair_decisions={"Q001":decision},items=[item,extra],
+            return mock_response(dict(pair_decisions=[decision],items=[item,extra],
                                       unrelated=[],review_required=[]),request["model"])
         if reply == "review":
-            return mock_response(dict(pair_decisions={"Q001":decision},items=[item],unrelated=[],
+            return mock_response(dict(pair_decisions=[decision],items=[item],unrelated=[],
                 review_required=[dict(affected_ids=["1.3"],question="Does the lower note also apply across sheets?",
                                       alternatives=["One item", "Both items"])]),request["model"])
         if reply == "reuse":
@@ -194,11 +199,11 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
             other={**item,"item_id":"I02","technical_views":["1.2"],"pair_refs":[],"annotations":[],
                    "supporting_evidence":[dict(source_id="1.1",scope="region",region=[350,250,700,750],
                                                basis="Detail on separate view.")]}
-            return mock_response(dict(pair_decisions={"Q001":{**decision,"verdict":"no_direct_link"}},
+            return mock_response(dict(pair_decisions=[{**decision,"verdict":"no_direct_link"}],
                 items=[first_item,other],unrelated=[],review_required=[]),request["model"])
         if reply == "incomplete":
             item["annotations"] = []
-        return mock_response(dict(pair_decisions={"Q001":decision},items=[item],unrelated=[],
+        return mock_response(dict(pair_decisions=[decision],items=[item],unrelated=[],
                                   review_required=[]),request["model"])
 
     monkeypatch.setattr(adapter, "create_claude_message_streamed", stream)
@@ -211,6 +216,7 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
         regions=[],
         ocr_package=package,
         joint_membership=True,
+        membership_variant="A",  # Frozen one-request 16.0 transport control.
         verified_inventory={"result": (projection, coverage, report)},
     )
 
@@ -240,7 +246,7 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
         check_receipt(raw)
         assert raw["validation_stage"] == "membership_review_contract"
         assert "unaccounted_source" in raw["membership_failure_detail"] and "1.3" in raw["membership_failure_detail"]
-        assert set(raw["membership_observations"]["pair_decisions"]) == {"Q001"}
+        assert [d["pair_id"] for d in raw["membership_observations"]["pair_decisions"]] == ["Q001"]
         return
     visual, output, usage = run_ordinary_membership(
         registry, file_bytes=b"", ocr_package=package, stage_callback=None

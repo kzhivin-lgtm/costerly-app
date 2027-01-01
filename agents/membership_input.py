@@ -396,7 +396,7 @@ def overview_caption(page):
     )
 
 
-def check_delivery(wire, *, crops, overviews, catalog, input_audit, delivery=None, packet=None):
+def check_delivery(wire, *, crops, overviews, catalog, input_audit, delivery=None, packet=None, overview_audit=None):
     """Compare the final provider envelope with the issued catalog and original image bytes."""
     if packet is None:
         prompt = render_prompt(catalog, delivery, input_audit)
@@ -404,11 +404,22 @@ def check_delivery(wire, *, crops, overviews, catalog, input_audit, delivery=Non
         full = delivery.full
         labels = {uid: uid for uid in full}
     else:
-        from agents.membership16.contract import build
+        from agents.membership16.contract import build, provider_schema
 
-        prompt, schema, _ = build(packet.index)
+        prompt, local_schema, _ = build(packet.index)
+        schema = provider_schema(local_schema)
         full = set(catalog)
         labels = packet.aliases
+        expected = {
+            uid: (group["page_number"], labels[uid])
+            for uid, group in catalog.items() if is_membership_view(group)
+        }
+        rendered = [
+            (box["group_id"], (page["page_number"], box["label"]))
+            for page in overview_audit or () for box in page.get("overlays", ())
+        ]
+        if len(rendered) != len(expected) or dict(rendered) != expected:
+            raise ValueError("Membership overview labels differ from the issued island IDs")
         if wire["output_config"].get("effort") != "low":
             raise ValueError("Unexpected Membership effort")
     messages = wire["messages"]

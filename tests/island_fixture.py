@@ -46,8 +46,12 @@ def fact(kind, text, criterion="Geometric & Visual Compatibility", **fields):
 
 def solo_membership(group_id):
     from agents.membership16.request import alias
+    from agents.detection_version import STAGED_MEMBERSHIP
 
-    return dict(pair_decisions={}, items=[
+    if STAGED_MEMBERSHIP:
+        return dict(groups=[dict(views=[alias(group_id)], criteria=["G"], witnesses=[], options=[],
+                                 basis="Complete independent elevation.")], support_only=[], uncertain=[])
+    return dict(pair_decisions=[], items=[
         dict(item_id="I01", technical_views=[alias(group_id)], pair_refs=[], supporting_evidence=[],
              annotations=[], basis="Complete dimensioned elevation with no competing view.")
     ], unrelated=[], review_required=[])

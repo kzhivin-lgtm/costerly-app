@@ -791,7 +791,9 @@ def run_ordinary_membership(run_registry, *, file_bytes, ocr_package, stage_call
     def observe(client, **request):
         stage = kind_of(request)
         fields = request.get("output_config", {}).get("format", {}).get("schema", {}).get("properties", {})
-        model_calls.bind(stage="island_verification" if "checks" in fields else stage)
+        model_calls.bind(stage=("island_verification" if "checks" in fields else
+                          request["membership_stage"] if request.get("membership_stage") in ("technical_groups", "ownership")
+                          else stage))
         # The registry now plans the final primary request before this delivery.
         response, diagnostics = adapter.create_claude_message_streamed(client, **request)
         if membership_observation_schema({"properties": fields}):

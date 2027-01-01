@@ -4305,10 +4305,17 @@ def run_anthropic_detection_visual_registry_agent(
     required_same_page_pairs, review_same_page_queue_audit = finalize_detection_same_page_membership_queue(
         visual_groups=review_groups
     )
+    overview_labels = None
+    if joint_membership:
+        from agents.membership16.request import alias
+
+        # Page context is rendered before the packet. Use its exact island ID format.
+        overview_labels = {uid: alias(uid) for uid in view_ids}
     review_page_context_images, review_page_context_audit = build_detection_v5_review_page_context_images(
         page_images=page_images,
         visual_groups=proposal_for_review["visual_groups"],
         coordinate_frames=review_coordinate_frames,
+        overlay_labels_by_group_id=overview_labels,
     )
     pixel_outlines, pixel_horizontal_spans = measure_view_outlines(
         review_groups, required_same_page_pairs, membership_crops, membership_crop_audit
@@ -4439,20 +4446,25 @@ def run_anthropic_detection_visual_registry_agent(
         hooks.membership_inventory(inventory_views, {frozenset(pair) for pair in required_same_page_pairs}, "")
     pair_mode = False
     ownership_call = None
+    staged = None
+    two_tasks = False
+    ownership_audit = []
     if joint_membership:
         from agents import membership_input, membership_evidence, detection_version
         from agents.membership16.request import prepare
 
         variant = detection_version.membership_variant(membership_variant)
-        if "membership_observations_16" not in cache:
-            cache["membership_observations_16"] = membership_evidence.compute(
+        two_tasks = detection_version.STAGED_MEMBERSHIP and membership_variant is None
+        observations_key = "membership_evidence_161" if two_tasks else "membership_observations_16"
+        if observations_key not in cache:
+            cache[observations_key] = membership_evidence.compute(
                 catalog=zone_sources, technical=technical_ids, queue=candidate_queue,
                 graph=dimension_graph_audit, inventory=dimension_inventory_audit, dimensions=dimensions,
                 readings=page_readings, projections=comparisons, frames=review_coordinate_frames,
                 images=page_images, originals=originals, strokes=evidence.get("vector_line_segments") or (),
-                content=file_bytes, observations_only=True,
+                content=file_bytes, observations_only=not two_tasks,
             )
-        observations16 = cache["membership_observations_16"]
+        observations16 = cache[observations_key]
         packet = prepare(
             variant=variant, image_audit=island_image_audit, catalog=zone_sources, frames=review_coordinate_frames,
             overview_maps=overview_maps(review_coordinate_frame_audit, review_page_context_audit),
@@ -4588,7 +4600,8 @@ def run_anthropic_detection_visual_registry_agent(
     image_sizes = membership_image_sizes(review_crops, island_image_audit, review_page_context_audit)
     if joint_membership:
         review_crops = [{**c, "group_id": packet.aliases[c["group_id"]]} for c in review_crops]
-    check_membership_capacity(review_model, images=len(review_crops) + len(review_page_context_images))
+    if not two_tasks:
+        check_membership_capacity(review_model, images=len(review_crops) + len(review_page_context_images))
     review_content = build_detection_v5_membership_content_blocks(
         user_text=review_handoff,
         view_crops=review_crops,
@@ -4657,8 +4670,27 @@ def run_anthropic_detection_visual_registry_agent(
         verify_delivery = partial(
             membership_input.check_delivery,
             crops=island_images, overviews=review_page_context_images, catalog=zone_sources,
-            packet=packet, input_audit=input_audit,
+            packet=packet, input_audit=input_audit, overview_audit=review_page_context_audit,
         )
+    if two_tasks:
+        from agents.membership16.staged import Assembly
+        # Verify the unreduced catalog once. Validate each delivered projection separately.
+        full_wire, _ = _prepare_stream_request(
+            {k: v for k, v in review_call.items() if k not in ("membership_stage", "max_stream_seconds")},
+            membership_stage="primary",
+        )
+        catalog_receipt = verify_delivery(full_wire)
+        del full_wire
+        staged = Assembly(packet, zone_sources, dimension_inventory_audit, observations16, document_context,
+                          sheet_annotations, review_content[:-1], review_coordinate_frames,
+                          dimension_graph_audit.get("effective_document_dimension_unit"), file_bytes)
+        task = staged.technical()
+        check_membership_capacity(review_model, images=len(task.sizes))
+        review_call = task.request(review_model)
+        image_sizes = task.sizes
+        review_initial_max_tokens = review_call["max_tokens"]
+        verify_delivery = task.check
+        input_audit = dict(input_audit, variant="16.1", first_stage=task.stage, catalog_receipt=catalog_receipt)
     review_plan = plan_membership_request(
         review_call, image_sizes, count_input_tokens, verify_delivery=verify_delivery
     )
@@ -4670,6 +4702,10 @@ def run_anthropic_detection_visual_registry_agent(
         "primary_crop_labels": {c["group_id"]: c["image_label"] for c in review_crops},
         "page_context_count": len(review_page_context_images),
     }
+    if staged:
+        labels = {b["text"].split()[1]: b["text"] for b in task.blocks[:-1] if b.get("text", "").startswith("Island ")}
+        transport.update(view_crop_count=len(labels), primary_crop_labels=labels,
+                         page_context_count=len(task.sizes)-len(labels))
     review_response, review_diagnostics = stream_message(get_anthropic_client(), **review_call)
     review_attempts = [(review_response, review_diagnostics, review_initial_max_tokens)]
     review_retry_reason: str | None = None
@@ -4770,9 +4806,11 @@ def run_anthropic_detection_visual_registry_agent(
                 requested_model=review_model,
                 prompt_characters=review_prompt_size,
                 context_characters=len(review_call["messages"][0]["content"][-1]["text"]),
-                image_count=len(review_page_context_images) + len(review_crops),
-                image_bytes=sum((len(page["bytes"]) for page in review_page_context_images))
-                + sum((len(crop["bytes"]) for crop in review_crops)),
+                image_count=len(image_sizes),
+                image_bytes=task.image_bytes() if staged else (
+                    sum(len(page["bytes"]) for page in review_page_context_images)
+                    + sum(len(crop["bytes"]) for crop in review_crops)
+                ),
             ),
         }
         for attempt_number, (attempt_response, attempt_diagnostics, max_tokens) in enumerate(
@@ -4787,7 +4825,43 @@ def run_anthropic_detection_visual_registry_agent(
         try:
             if review_response.stop_reason != "end_turn":
                 raise ValueError("Incomplete Membership answer")
-            membership = assemble(observations_reply, packet=packet, catalog=zone_sources, diagnostics=assembly_audit)
+            source_payload = observations_reply
+            if staged:
+                assembly_audit = staged.reports
+                observations_reply = dict(technical_groups=source_payload)
+                staged.group(source_payload)
+                second = staged.ownership()
+                if second.targets:
+                    check_membership_capacity(review_model, images=len(second.sizes))
+                    next_call = second.request(review_model)
+                    next_plan = plan_membership_request(next_call, second.sizes, count_input_tokens,
+                                                        verify_delivery=second.check)
+                    next_call["expected_membership_sha256"] = next_plan["delivery"]["request_sha256"]
+                    next_response, extra = stream_message(get_anthropic_client(), **next_call)
+                    provider = summarize_detection_provider_call(
+                        response=next_response, diagnostics=extra, requested_model=review_model,
+                        prompt_characters=len(second.prompt), context_characters=len(second.blocks[-1]["text"]),
+                        image_count=len(second.sizes), image_bytes=second.image_bytes(),
+                    )
+                    ownership_audit.append(dict(provider=provider, plan=next_plan))
+                    review_diagnostics = {**review_diagnostics, "request_finished_at": extra["request_finished_at"]}
+                    try:
+                        raw_ownership = extract_text_from_claude_response(next_response)
+                    except ClaudeEmptyTextResponseError as ex:
+                        raise ValueError("Empty ownership answer") from ex
+                    if next_response.stop_reason != "end_turn":
+                        assembly_audit["partial_ownership"] = raw_ownership
+                        raise ValueError("Incomplete ownership answer")
+                    try:
+                        observations_reply["ownership"] = membership_input.parse_answer(raw_ownership)
+                    except json.JSONDecodeError:
+                        assembly_audit["partial_ownership"] = raw_ownership
+                        raise
+                else:
+                    observations_reply["ownership"] = dict(assignments=[], uncertain=[])
+                source_payload = staged.payload(observations_reply["ownership"])
+            membership = assemble(source_payload, packet=packet, catalog=zone_sources, diagnostics=assembly_audit,
+                                  assemblies=staged.groups if staged else None)
         except (ValueError, TypeError, AttributeError, KeyError, IndexError, RuntimeError, ArithmeticError) as error:
             review_diagnostics["membership_contract_error"] = type(error).__name__
             review_diagnostics["membership_failure_detail"] = str(error)[:600]
@@ -4795,7 +4869,6 @@ def run_anthropic_detection_visual_registry_agent(
         else:
             review_raw_payload = dict(object_hypotheses=[], presentation_render_decisions=membership.render_decisions,
                                       source_links=membership.links, annotation_assignments=membership.annotations)
-    ownership_audit = []
     if pair_mode and isinstance(review_raw_payload, dict):
         if ordinary_groups:
             from agents.detection_membership_coverage import FIELDS
@@ -4815,7 +4888,7 @@ def run_anthropic_detection_visual_registry_agent(
     zone_proposals = (
         review_raw_payload.pop("source_links", []) if isinstance(review_raw_payload, dict) else []
     )
-    local_zone_audit = ownership_audit
+    local_zone_audit = [] if staged else ownership_audit
     pair_results = (
         review_raw_payload.pop("cross_sheet_results", []) if isinstance(review_raw_payload, dict) else []
     )
@@ -4871,6 +4944,9 @@ def run_anthropic_detection_visual_registry_agent(
             finished_at=review_diagnostics["request_finished_at"],
             request_diagnostics=failure_diagnostics,
         )
+        if staged:
+            _add_inventory_call_usage(failure_usage, ownership_audit)
+            failure_usage["raw_usage"]["ownership_review"] = ownership_audit
         if joint_membership:
             failure_usage["raw_usage"].update(
                 membership_input={**input_audit, "pairs": issued_pairs},
@@ -4978,7 +5054,7 @@ def run_anthropic_detection_visual_registry_agent(
             "reread_decisions": evidence.get("reread_decisions", []),
             "scoped_reference_issues": scoped_reference_issues,
             "membership_contract": "joint_membership" if membership else "technical_groups" if pair_mode else "combined_review",
-            "ownership_review": [],
+            "ownership_review": ownership_audit if staged else [],
             "membership_visual_strength_normalizations": visual_strength_audit,
             "v7_11_presentation_render_decisions": copy.deepcopy(review_presentation_render_decisions),
         }
@@ -5424,9 +5500,16 @@ def run_anthropic_detection_visual_registry_agent(
             dimension_package_candidate_components
         )
         selected_ids = membership.included if membership else visual_group_ids
-        proof_components = derive_detection_proof_components(
-            accepted_merge_edges, visual_group_ids=selected_ids
-        )
+        if staged:
+            # Sets are first-class evidence. Do not invent direct edges between options.
+            proof_components = sorted(assembly_audit.get("item_components", []))
+            flat = [uid for group in proof_components for uid in group]
+            if set(flat) != selected_ids or len(flat) != len(selected_ids):
+                raise ValueError("Registry partition differs from confirmed Membership")
+        else:
+            proof_components = derive_detection_proof_components(
+                accepted_merge_edges, visual_group_ids=selected_ids
+            )
         proof_components, excluded_presentation_render_group_ids, presentation_render_component_audit = (
             partition_detection_presentation_render_components(
                 proof_components, visual_groups=visual_map["visual_groups"]
@@ -5625,6 +5708,8 @@ def run_anthropic_detection_visual_registry_agent(
                             + report.get("classification_calls", [])]
         )
         failure_usage["status"] = "failed"
+        if staged:
+            _add_inventory_call_usage(failure_usage, ownership_audit)
         failure_usage["error_message"] = str(exc)
         raise DetectionVisualRegistryValidationError(
             f"Detection visual-registry response failed validation: {exc}", usage_event=failure_usage
@@ -5807,6 +5892,7 @@ def run_anthropic_detection_visual_registry_agent(
     provider_call_usages = [
         *diagnostics["v6_13_proposal_truncation_retry"]["attempts"],
         *diagnostics["v6_41_review_truncation_retry"]["attempts"],
+        *(row["provider"] for row in diagnostics["ownership_review"]),
         *report["verification_calls"],
         *report.get("classification_calls", []),
     ]

@@ -11,7 +11,7 @@ from agents import membership_input as mi
 from agents.membership_delivery import compact_readings, printed_items
 from agents.membership_inventory import is_membership_view
 
-from .contract import build
+from .contract import OBSERVATION_HEADER, OCR_DIMENSION_RULE, PLAN_RULE, build, provider_schema
 from .output import Compiler
 
 
@@ -170,7 +170,8 @@ def prepare(
     require(before == [(r["fact_id"], r["text"]) for r in rows], "changed a literal")
     shown = set()
     ocr = mi.format_island_ocr(
-        rows, notes, shown, indexed=mi.index_readings(rows), omit=omit
+        rows, notes, shown, indexed=mi.index_readings(rows), omit=omit,
+        dimension_rule=OCR_DIMENSION_RULE,
     )
     require(
         shown.isdisjoint(omit) and shown | omit == {r["fact_id"] for r in rows},
@@ -180,7 +181,8 @@ def prepare(
         p: {forward[u]: v for u, v in table.items()} for p, table in titles.items()
     }
     doc = mi.format_document_context(
-        context, titles=title_fields, items=printed_items(observations, marks)
+        context, titles=title_fields, items=printed_items(observations, marks),
+        plan_rule=PLAN_RULE,
     )
     if adjacent:
         doc += "\nAdjacent captions, verify scope " + enc(
@@ -275,7 +277,7 @@ def prepare(
             facts["S"] = [[kind, forward[uid]] for kind, uid in r["struct"]]
         if facts:
             supplement[t] = facts
-    extra = "\nCandidate observations [key, facts]. D [from,to,printed label], M [A measurement IDs,B measurement IDs], G contour observations, S [contact type,witness ID].\n"
+    extra = f"\n{OBSERVATION_HEADER}\n"
     extra += "\n".join(enc([t, f]) for t, f in supplement.items())
     if not supplement:
         extra = ""
@@ -334,7 +336,7 @@ def prepare(
         forward,
         Compiler(index, schema, addresses),
         prompt,
-        schema,
+        provider_schema(schema),
         common + extra,
         pairs,
         report,

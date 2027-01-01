@@ -95,7 +95,15 @@ class Compiler:
         unique(list(self.full.values()), "full_id")
         keys = list(index["pairs"])
         node = schema["properties"]["pair_decisions"]
-        check(keys == list(node["properties"]) == node["required"], "schema_worklist")
+        check(node["type"] == "array", "schema_worklist")
+        if keys:
+            check(
+                node["items"] == {"$ref": "#/$defs/decision"}
+                and schema["$defs"]["pair_id"].get("enum") == keys
+                and "pair_id" in schema["$defs"]["decision"]["required"]
+                and schema["$defs"]["decision"]["properties"]["pair_id"] == {"$ref": "#/$defs/pair_id"},
+                "schema_worklist",
+            )
         check(schema["$defs"]["island_id"]["enum"] == index["islands"], "schema_roster")
         if index["notes"]:
             check(
@@ -121,16 +129,26 @@ class Compiler:
     def compile(self, text):
         return self.compile_payload(parse(text))
 
-    def compile_payload(self, out):
+    def compile_payload(self, out, *, assemblies=None):
         error = next(self.validator.iter_errors(out), None)
         if error is not None:
             raise Violation("schema", error.json_path + " / " + str(error.validator))
         check_strings(out)
-        decisions = out["pair_decisions"]
         pairs = self.index["pairs"]
-        check(set(decisions) == set(pairs), "pair_coverage")
+        rows = out["pair_decisions"]
+        check(pairs or not rows, "pair_coverage", "empty queue")
+        # Preserve the raw reply for diagnostics. Index only after checking each ID.
+        decisions = {}
+        for row in rows:
+            key = row["pair_id"]
+            check(key not in decisions, "duplicate_pair_id", key)
+            decisions[key] = {k: v for k, v in row.items() if k != "pair_id"}
+        missing = pairs.keys() - decisions.keys()
+        check(not missing, "pair_coverage", sorted(missing))
         ids = [v["item_id"] for v in out["items"]]
         unique(ids, "item")
+        if assemblies is not None:
+            check(set(ids) == assemblies.keys(), "assembly_roster")
         check(
             all(re.fullmatch(r"I[0-9]{2,}", i) and int(i[1:]) > 0 for i in ids),
             "item_id",
@@ -156,9 +174,7 @@ class Compiler:
                 direct[k] = (a, b)
             elif verdict == "b_supports_a":
                 direct[k] = (b, a)
-            proof[k] = dict(
-                d, endpoints=[full[a], full[b]], refs=[full[u] for u in d["refs"]]
-            )
+            proof[k] = dict(d, endpoints=[full[a], full[b]], refs=[full[u] for u in d["refs"]])
         groups = {}
         owners = defaultdict(set)
         technical = defaultdict(list)
@@ -189,7 +205,31 @@ class Compiler:
                 for v in adjacency[stack.pop()] - seen:
                     seen.add(v)
                     stack.append(v)
-            check(seen == group, "unproven_group", i)
+            if assemblies is None:
+                check(seen == group, "unproven_group", i)
+            else:
+                proposal = assemblies[i]
+                check(
+                    vs == proposal["views"] and proposal["basis"] == row["basis"] and proposal["criteria"],
+                    "assembly_evidence",
+                    i,
+                )
+                opts = proposal["options"]
+                parts = {u: j for j, part in enumerate(opts) for u in part}
+                check(
+                    len(parts) == sum(map(len, opts))
+                    and parts.keys() <= group
+                    and all(opts)
+                    and len(opts) != 1,
+                    "assembly_options",
+                )
+                for token in row["pair_refs"]:
+                    left, right = same[token]
+                    check(
+                        left not in parts or right not in parts or parts[left] == parts[right],
+                        "cross_option_link",
+                        token,
+                    )
             check(
                 all(frozenset(e) not in incompatible for e in combinations(vs, 2)),
                 "conflicting_group",
@@ -221,6 +261,12 @@ class Compiler:
                     annotations=[],
                 )
             )
+            if assemblies is not None:
+                items[-1].update(
+                    options=[[full[v] for v in part] for part in opts],
+                    criteria=proposal["criteria"],
+                    witnesses=[full[v] for v in proposal["witnesses"]],
+                )
         check(set(same) == group_links, "unused_identity")
         for key, (u, v) in direct.items():
             check(v in technical and u != v, "support_target", key)

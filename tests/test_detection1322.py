@@ -401,7 +401,7 @@ def test_exif_orientation_identity_and_one_pixel_corner(monkeypatch):
 
 def test_offline_through_file_review_and_frozen_evidence(monkeypatch):
     from agents.detection_coordinates import indexed_crops
-    from agents.detection_version import DETECTION_1121
+    from agents.detection_version import DETECTION_1121, STAGED_MEMBERSHIP
     from island_fixture import solo_membership
 
     models = []
@@ -452,7 +452,7 @@ def test_offline_through_file_review_and_frozen_evidence(monkeypatch):
     )
     assert snapshot["views"][0]["bbox"] == expected
     assert [fields[0] for fields in models] == [
-        "sheets", "rows", "pair_decisions" if DETECTION_1121 else "object_hypotheses"
+        "sheets", "rows", "groups" if STAGED_MEMBERSHIP else "pair_decisions" if DETECTION_1121 else "object_hypotheses"
     ]
     if DETECTION_1121:
         assert audit["membership_coverage"]["complete"] and not audit["shared_source_review"]

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from agents import compact_json, detection_version
-from agents.membership16.contract import build
+from agents.membership16.contract import build, provider_schema
 from agents.membership16.handoff import annotation_bindings, assemble, source_zones
 from agents.membership16.output import Compiler, Violation
 from agents.membership16.request import scope_ids
@@ -75,6 +76,14 @@ def n33():
     }
 
 
+def decision_rows(decisions):
+    return [dict(pair_id=k, **value) for k, value in decisions.items()]
+
+
+def by_id(reply):
+    return {row["pair_id"]: row for row in reply["pair_decisions"]}
+
+
 def full_control(index):
     # An explicitly artificial disposition for every other source, solely for omission tests.
     decisions = {k: decision() for k in index["pairs"]}
@@ -86,7 +95,7 @@ def full_control(index):
         if u not in {f"9.{i}" for i in range(2, 9)}
     ]
     return dict(
-        pair_decisions=decisions,
+        pair_decisions=decision_rows(decisions),
         items=part["items"],
         unrelated=[
             dict(source_id=u, reason="Synthetic exclusion for coverage testing only.")
@@ -146,7 +155,7 @@ def engineered():
         "X2": decision("no_direct_link", [], "The oblique view hides both ends."),
     }
     data = dict(
-        pair_decisions=d,
+        pair_decisions=decision_rows(d),
         items=[
             dict(
                 item_id="I01",
@@ -260,10 +269,13 @@ def consumer_controls(index, schema, addr):
         len(output["items"][0]["supporting_evidence"]) == 5
         and output["shared_sources"] == {},
     )
-    for k in index["pairs"]:
+    for i, k in enumerate(index["pairs"]):
         bad = deepcopy(whole)
-        del bad["pair_decisions"][k]
-        reject(gate, "missing comparison " + k, bad, "schema")
+        del bad["pair_decisions"][i]
+        reject(gate, "missing comparison " + k, bad, "pair_coverage")
+        repeated = deepcopy(whole)
+        repeated["pair_decisions"].append(deepcopy(repeated["pair_decisions"][i]))
+        reject(gate, "duplicate comparison " + k, repeated, "duplicate_pair_id")
     for k in index["islands"]:
         bad = deepcopy(whole)
         bad["unrelated"] = [row for row in bad["unrelated"] if row["source_id"] != k]
@@ -282,20 +294,20 @@ def consumer_controls(index, schema, addr):
     reject(
         gate,
         "duplicate raw pair",
-        encode(whole).replace('"Q054":', '"Q054":{},"Q054":', 1),
+        encode(whole).replace('"pair_id":', '"pair_id":"Q054","pair_id":', 1),
         "duplicate_key",
     )
     reject(gate, "truncated reply", encode(whole)[:-3], "json")
     for label, body in (
         ("root", whole),
-        ("decision", whole["pair_decisions"]["Q054"]),
+        ("decision", by_id(whole)["Q054"]),
         ("item", whole["items"][0]),
     ):
         for field in list(body) + ["confidence"]:
             bad = deepcopy(whole)
             target = {
                 "root": bad,
-                "decision": bad["pair_decisions"]["Q054"],
+                "decision": by_id(bad)["Q054"],
                 "item": bad["items"][0],
             }[label]
             if field in target:
@@ -371,7 +383,7 @@ def consumer_controls(index, schema, addr):
         )
     for code in "DMGS":
         cand = deepcopy(example)
-        cand["pair_decisions"]["Q001"]["criteria"] = [code]
+        by_id(cand)["Q001"]["criteria"] = [code]
         passed(
             "single decisive " + code,
             engine.compile(encode(cand))["pair_decisions"]["Q001"]["criteria"]
@@ -422,13 +434,13 @@ def consumer_controls(index, schema, addr):
         candidate = deepcopy(example)
         mut(
             candidate,
-            candidate["pair_decisions"],
+            by_id(candidate),
             candidate["items"][0],
             candidate["items"][1],
         )
         reject(engine, name, candidate, code)
 
-    negative("unknown pair", "schema", lambda r, p, a, b: p.update(Q999=decision()))
+    negative("unknown pair", "schema", lambda r, p, a, b: p["Q001"].update(pair_id="Q999"))
     negative(
         "wrong verdict",
         "schema",
@@ -616,7 +628,7 @@ def consumer_controls(index, schema, addr):
         and retained["items"][0]["technical_views"][0]["source_id"] == aliases["1.1"],
     )
     cand = deepcopy(example)
-    cand["pair_decisions"]["Q003"] = decision()
+    by_id(cand)["Q003"].update(decision())
     cand["items"][1]["supporting_evidence"] = []
     retained = engine.compile(encode(cand))
     passed(
@@ -710,8 +722,8 @@ def consumer_controls(index, schema, addr):
         lambda r, p, a, b: a["supporting_evidence"].pop(),
     )
     cand = deepcopy(example)
-    cand["pair_decisions"]["Q005"] = decision()
-    cand["pair_decisions"]["Q002"] = decision()
+    by_id(cand)["Q005"].update(decision())
+    by_id(cand)["Q002"].update(decision())
     cand["items"][0]["supporting_evidence"][0] = dict(
         source_id="1.5",
         basis="The photo locates the outlet.",
@@ -727,8 +739,8 @@ def consumer_controls(index, schema, addr):
 
 
 REVIEW = {
-    "prompt": "af5f2284b81e960b241ae98718c08baa5b19b77b70397109d76d309c24d9e82f",
-    "schema": "601a2f5af6498d4e3871667ded7610bc07bdb4171abcbff494071c501eafc2f0",
+    "prompt": "4d6415a5e463a501695eabfe15badc5e8970774d70d6ac0d85365c2b88669302",
+    "schema": "51a791f39c02935e9c2a539dcc34ad381845b3dd3ff096210b7455f6bd4c873a",
     "index": "70e32db88c040743af5ee8e89fd2df254f1b2e8e8a866e9d10e44bb80105fb18",
 }
 
@@ -744,6 +756,7 @@ def check(ok, message):
 def grammar(idx, prompt, schema):
     """Independent allowlist, including allowed combinations and both directions."""
     d = schema["$defs"]
+    declared = set()
 
     def fields(node, required, optional=""):
         req = required.split()
@@ -758,9 +771,10 @@ def grammar(idx, prompt, schema):
         )
         for name in node["properties"]:
             check(name in prompt, "undocumented field")
+        declared.update(node["properties"])
 
     fields(schema, "pair_decisions items unrelated review_required")
-    fields(d["decision"], "verdict criteria basis refs")
+    fields(d["decision"], "pair_id verdict criteria basis refs")
     fields(
         d["item"],
         "item_id technical_views pair_refs supporting_evidence annotations basis",
@@ -791,13 +805,11 @@ def grammar(idx, prompt, schema):
             "annotation scope",
         )
     pair = schema["properties"]["pair_decisions"]
-    check(
-        list(pair["properties"])
-        == pair["required"]
-        == d["pair_id"]["enum"]
-        == list(idx["pairs"]),
-        "pair keys",
-    )
+    check(pair == {"type": "array", "items": {"$ref": "#/$defs/decision"}}, "decision array")
+    check(d["decision"]["properties"]["pair_id"] == {"$ref": "#/$defs/pair_id"}, "ID type")
+    check(d["pair_id"]["enum"] == list(idx["pairs"]), "pair keys")
+    check(f'Return exactly {len(idx["pairs"])} records in pair_decisions.' in prompt, "count")
+    check("keyed object" not in prompt and "One property per" not in prompt, "obsolete format")
     check(d["island_id"]["enum"] == idx["islands"], "island domain")
     check(
         d["decision"]["properties"]["verdict"]["enum"]
@@ -832,6 +844,24 @@ def grammar(idx, prompt, schema):
 
     walk(schema)
     check(visited == set(d), "unused definition")
+    verdicts = d["decision"]["properties"]["verdict"]["enum"]
+    check(re.findall(r"^- `([a-z_]+)` ", prompt, re.M) == [*schema["properties"], *verdicts],
+          "missing or extra section or verdict")
+    check(re.findall(r"^- \*\*([A-Z]) · ", prompt, re.M) == list("DMGS"), "criterion instructions")
+    # scope and region are documented inline in the object shapes below.
+    check(set(re.findall(r"`([a-z_]+)`", prompt)) == (declared - {"scope", "region"}) | set(verdicts),
+          "unmapped output vocabulary")
+    for key, slot in (("support", "supporting_evidence"), ("annotation", "annotations")):
+        shapes = [
+            "{" + ", ".join(name if name in branch["required"] else name + "?"
+                            for name in branch["properties"]) + "}"
+            for branch in d[key]["anyOf"]
+        ]
+        check(f"For {slot} use {' or '.join(shapes)}." in prompt, f"{slot} shapes")
+    check('use {source_id, scope: "region", region} with a box' in prompt, "technical portion")
+    check("including material counterevidence" in prompt, "counterevidence")
+    check("same short island ID in the inventory, crop captions and overview labels" in prompt,
+          "consistent island aliases")
     check("report each independent" not in prompt.lower(), "old reporting instruction")
     check(digest(prompt) == REVIEW["prompt"], "unreviewed wording")
     check(digest(encode(schema)) == REVIEW["schema"], "unreviewed schema")
@@ -853,13 +883,56 @@ def test_approved_contract_with_every_omission():
         "inverse": {u: "sheet-" + u.replace(".", "-view-") for u in idx["islands"]}
     }
     cases, _ = consumer_controls(idx, schema, addresses)
-    assert len(cases) == 305
+    assert len(cases) == 422
+    remote = provider_schema(schema)
+    assert digest(encode(remote)) == "42e8d11443b553f7e47960a1480d649359f067f17fcc9fee06fce80d74bc12d7"
+    assert all(remote["$defs"][k] == {"type": "string"} for k in ("pair_id", "island_id"))
+    assert schema["$defs"]["pair_id"]["enum"] == list(idx["pairs"])
     wire = {
         "system": [{"type": "text", "text": prompt}],
-        "output_config": {"format": {"type": "json_schema", "schema": schema}},
+        "output_config": {"format": {"type": "json_schema", "schema": remote}},
     }
     literal, inverse = compact_json.prepare(wire)
     assert literal == wire and inverse is None
+
+
+def test_array_identity_coverage_is_by_id_not_length_or_order():
+    idx = roster()
+    _, schema, _ = build(idx)
+    gate = Compiler(idx, schema, {"inverse": {u: u for u in idx["islands"]}})
+    expected = full_control(idx)
+    ordered = gate.compile_payload(expected)
+    raw = deepcopy(expected)
+    raw["pair_decisions"].reverse()
+    saved = encode(raw)
+    assert gate.compile_payload(raw) == ordered
+    assert encode(raw) == saved
+    assert list(ordered["pair_decisions"]) == list(idx["pairs"])
+    rows = raw["pair_decisions"]
+    rows[0]["pair_id"] = rows[-1]["pair_id"]
+    assert len(rows) == len(idx["pairs"])
+    with pytest.raises(Violation, match="duplicate_pair_id Q001"):
+        gate.compile_payload(raw)
+    rows[0]["pair_id"] = "Q999"
+    with pytest.raises(Violation, match="schema"):
+        gate.compile_payload(raw)
+    raw["pair_decisions"] = by_id(expected)
+    with pytest.raises(Violation, match="schema"):
+        gate.compile_payload(raw)
+
+
+def test_provider_schema_keeps_vocabulary_and_python_enforces_all_id_domains():
+    idx, addr, payload = engineered()
+    _, local, _ = build(idx)
+    wire = provider_schema(local)
+    for domain in ("pair_id", "island_id", "source_id"):
+        assert wire["$defs"][domain] == {"type": "string"}
+        assert local["$defs"][domain]["enum"]
+        wire["$defs"][domain]["enum"] = local["$defs"][domain]["enum"]
+    assert wire == local
+    payload["items"][0]["annotations"][-1]["source_id"] = "N999"
+    with pytest.raises(Violation, match="schema"):
+        Compiler(idx, local, addr).compile_payload(payload)
 
 
 def test_excess_or_missing_instructions_and_schema_are_caught():
@@ -868,8 +941,13 @@ def test_excess_or_missing_instructions_and_schema_are_caught():
     for bad in [
         prompt + "Report each independent finding separately.",
         prompt + " Return confidence.",
-        prompt.replace("Include material counterevidence in the same explanation.", ""),
+        prompt.replace("including material counterevidence", ""),
+        prompt.replace("region?", "region"),
+        prompt.replace("a_supports_b", "b_supports_a"),
+        prompt.replace("For supporting_evidence use {pair_id}", "For supporting_evidence use {pair_id, basis}"),
+        prompt.replace("Use [] only for no_direct_link with no relevant cue.", ""),
     ]:
+        assert bad != prompt
         with pytest.raises(AssertionError):
             grammar(idx, bad, schema)
     for edit in [
@@ -883,7 +961,8 @@ def test_excess_or_missing_instructions_and_schema_are_caught():
             "maybe"
         ),
         lambda z: z["$defs"]["decision"]["properties"]["verdict"]["enum"].reverse(),
-        lambda z: z["properties"]["pair_decisions"]["properties"].pop("Q001"),
+        lambda z: z["$defs"]["decision"]["required"].remove("pair_id"),
+        lambda z: z["properties"]["pair_decisions"].update(type="object"),
     ]:
         bad = deepcopy(schema)
         edit(bad)
@@ -901,7 +980,7 @@ def test_empty_queue_no_phantom_keys_or_unknown_arm(monkeypatch):
     idx = dict(islands=["2.10", "2.1"], notes=["N001"], pairs={})
     prompt, schema, _ = build(idx)
     assert (
-        "pair_decisions as {}" in prompt
+        "pair_decisions as []" in prompt
         and "pair_id" not in prompt
         and "same_item" not in prompt
     )
@@ -909,7 +988,7 @@ def test_empty_queue_no_phantom_keys_or_unknown_arm(monkeypatch):
     addr = dict(inverse={"2.10": "u", "2.1": "v", "N001": "a"})
     engine = Compiler(idx, schema, addr)
     response = dict(
-        pair_decisions={},
+        pair_decisions=[],
         items=[
             dict(
                 item_id="I01",
@@ -926,6 +1005,8 @@ def test_empty_queue_no_phantom_keys_or_unknown_arm(monkeypatch):
         review_required=[],
     )
     assert engine.compile_payload(response)["single_view_ids"] == ["u"]
+    with pytest.raises(Violation, match="pair_coverage"):
+        engine.compile_payload(dict(response, pair_decisions=["Q001"]))
     response["items"][0]["pair_refs"].append("Q001")
     with pytest.raises(Violation, match="wrong_identity_verdict"):
         engine.compile_payload(response)

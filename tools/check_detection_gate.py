@@ -97,6 +97,11 @@ LINKS = {
         "format_detection_v5_review_handoff",
         "membership_input",
         "membership_variant",
+        "STAGED_MEMBERSHIP",
+        "technical",
+        "ownership",
+        "payload",
+        "group",
         "packet",
         "prepare",
         "registry_views",
@@ -159,8 +164,9 @@ LINKS = {
     "agents/membership_delivery.py#compact_readings": {"convert_stamp", "dim_ok"},
     "agents/membership16/request.py#prepare": {
         "worklist", "scope_ids", "compact_readings", "fingerprint_lines", "inventory_line",
-        "format_island_ocr", "format_document_context", "build", "Packet", "Compiler",
+        "format_island_ocr", "format_document_context", "build", "Packet", "Compiler", "provider_schema",
     },
+    "agents/membership_input.py#check_delivery": {"build", "provider_schema"},
     "agents/membership16/contract.py#build": {"schema_for", "prompt_for"},
     "agents/membership16/handoff.py#assemble": {"compiler", "compile_payload", "Membership"},
     "agents/membership16/output.py#Compiler": {"Draft202012Validator", "iter_errors", "resolve_region"},
@@ -214,6 +220,10 @@ LINKS = {
     "agents/ocr_adapter.py#_pixel_bbox": {"_literal_bounds"},
     "agents/ocr_adapter.py#_literal_bounds": {"fit_reading"},
     "agents/detection_coordinate_ocr.py#read_page_labels": {"fit_reading"},
+    "agents/membership16/staged.py": {
+        "ownership_case", "grade_context", "assess", "route", "ownership_schema", "partitions",
+        "source_facts", "validate", "check_schema", "check_strings", "TECHNICAL_PROMPT", "OWNERSHIP_PROMPT",
+    },
     "agents/ocr_pair_fusion.py#project_readings": {"fit_reading"},
     "agents/island_layout.py#improved_sheet": {"enclose_core", "_restore_clipped", "near_contains"},
     "agents/document_identity.py#run_document_identity_call": {"DEFAULT_CLAUDE_DETECTION_MODEL"},
@@ -368,7 +378,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "16.0"
+        current.get("detection") != "16.1"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

@@ -5,7 +5,7 @@ from io import BytesIO
 from types import SimpleNamespace
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw, ImageStat
 
 from agents import anthropic_adapter as adapter
 from agents import membership_images as images
@@ -126,6 +126,32 @@ def test_membership_uses_original_pixels_after_reread_and_reuses_the_plan(monkey
         ids["architectural_plan"]: "Reference plan",
     }
     assert {r["group_id"] for r in event["raw_usage"]["v5_9_review_crop_audit"]} == {ids["front_elevation"]}
+
+
+def test_overview_jpeg_shows_short_id_including_trailing_zero():
+    from agents.membership16.request import alias
+
+    uid = "sheet-1-view-10"
+    group = dict(group_id=uid, page_number=1, role="Product View",
+                 representation_kind="front_elevation", bbox=rectangle((360, 1, 399, 95)))
+    params = dict(page_images=[image()], visual_groups=[group])
+    pages, records = adapter.build_detection_v5_review_page_context_images(
+        **params, overlay_labels_by_group_id={uid: alias(uid)}
+    )
+    entry = records[0]["overlays"][0]
+    assert (entry["group_id"], entry["label"]) == (uid, "1.10")
+    x, y, right, bottom = entry["label_bbox"]
+    with Image.open(BytesIO(pages[0]["bytes"])) as page:
+        pixels = page.crop((x, y, right + 1, bottom + 1)).convert("L")
+
+    def error(label):
+        reference = Image.new("RGB", pixels.size, entry["colour"])
+        ImageDraw.Draw(reference).text((2, 1), label, fill="white")
+        return ImageStat.Stat(ImageChops.difference(pixels, reference.convert("L"))).mean[0]
+
+    assert error("1.10") < min(error("1.1"), error(uid), error(""))
+    _, legacy = adapter.build_detection_v5_review_page_context_images(**params)
+    assert legacy[0]["overlays"][0]["label"] == uid
 
 
 def test_page_context_is_selective_and_keeps_all_eligible_overlays_on_one_image():
