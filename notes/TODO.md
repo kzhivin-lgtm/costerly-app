@@ -4170,7 +4170,7 @@ Membership output contract.
 Owner authorized the transition on 30 December after the TV Unit check.
 The owner accepted Stage I input, Stage II assembly decisions for
 8.3–8.7, the 8.1 English prompt and the 8.8 output for integration.
-Active work is 8.2 schema review. Preserve IDs, coordinates, original Type, Role and detail_parent,
+The 16.0 candidate replaces the 15.x observation contract for the approved A/C comparison. Preserve IDs, coordinates, original Type, Role and detail_parent,
 including unknown types and verified parent references. Use the existing
 7.10 queue. Distinguish the decisions for technical grouping, supporting
 links, shared ownership, annotation assignment and validation.
@@ -4188,8 +4188,8 @@ approved. Revisit the structured handoff finding under block 7.
 
 [8.1–8.2, P1 owner decision] Python alone issues internal IDs within the
 existing entity types. Membership references issued island, pair and
-source IDs verbatim. Return groups using member references. Never ask
-the model for new keys or use printed product numbers as internal IDs.
+source IDs verbatim. Return groups using member references. Only the temporary Membership item_id is issued by the model in 16.0.
+Never use printed product numbers as internal IDs.
 Python assigns object_id in Object Registry. Validate references against
 the issued set by type and scope. Flag invalid references without
 guessing replacements or treating failed comparisons as negative.
@@ -4202,7 +4202,7 @@ Account for attachment comparisons without giving renders merge authority.
 The earlier agent proposal to require a separate verdict for X only is
 superseded. Output decisions are deferred, including how to verify coverage.
 
-[8.1, P1 owner decisions] Identify each distinct item to be manufactured,
+[8.1, P1, 15.x owner decisions] Identify each distinct item to be manufactured,
 determine which islands depict or support it, and justify each assignment.
 Assemble items, assign supporting evidence, identify standalone items and
 account for every island. Use English for the design. Include topology
@@ -4214,7 +4214,7 @@ Assign supporting evidence during assembly. Provide the evidence once
 across Membership. Refer to source IDs for every additional use. Do not
 resend the same input with a different task. Check the full call trace.
 
-[P1 owner decision] Use three final island statuses, Member, Standalone
+[historical 15.x, P1, replaced by 16.0] Use three final island statuses, Member, Standalone
 and Unrelated, with no separate Unresolved. Use Unrelated if no link
 is established and the view does not establish a standalone item. Preserve
 the difference between an unrelated subject and insufficient evidence
@@ -4250,7 +4250,7 @@ separately with identical Q/X evidence. Check false joins, missed links,
 assignment of shared sources and complete coverage. A score and the
 matches used to compute it cannot count as independent evidence.
 
-[8.1, P1 approved for integration] The accepted English prompt is in the
+[historical 15.x, P1, 8.1] The earlier English prompt is in the
 private study membership-8/input-8.1/membership-prompt-8.1.md.
 It covers 8.3 through 8.7 within one primary call using the agreed input.
 Retire the separate Ownership call by including shared source links and
@@ -4658,7 +4658,7 @@ membership without a usable owner. See the no-hints benchmark.
 Retest on other documents before attributing the change to any one
 field or adopting the input change. No release or new paid call.
 
-[active, P1, Membership 8.2 JSON Schema] The owner approved the block 8
+[historical 15.4, P1, Membership 8.2 JSON Schema, superseded by 16.0] The owner approved the block 8
 architecture, 8.1 input and worklist, five observation tasks and the
 English prompt for integration in
 benchmarks/detection/membership-8/input-8.1/membership-prompt-8.2.md.
@@ -4704,15 +4704,263 @@ Separate document observations from graph proof strength and final statuses.
 Retain existing coverage checks and verify Registry handoff only after
 8.8 passes.
 
-[active, P1, 15.4 isolated staging retest] Owner approved integration
-and staging verification. The observation contract now reaches routing,
+[active, P1, owner approved Detection 16.0 local build, 1 Jan 2027]
+Rebuild block 8 Membership from the accepted 14.13 boundary at 7.10.
+The local candidate on codex/detection-16-0 starts at ed5fcc3. The 15.4
+graph, routing and observation response remain offline comparison controls.
+The common A/C contract is integrated. See the [offline replay](DETECTION_BENCHMARK.md).
+The 16.0 contract below takes precedence over earlier 15.x instructions.
+A sole technical view is a Member with a single_view_ids entry. Keep
+Unrelated and Need Review distinct. Material questions may coexist with
+confirmed uses. Send one basis for the whole pair and only extra island
+witnesses in refs. 22 additional frozen inventories and two SDK controls
+passed mechanically. Keep all physical grades open until real responses.
+Next, after separate authorization, compare A and C on the same frozen
+Floor 06 input, then repeat and rotate to a smaller case. Capture actual
+time and token usage. No live inference, staging or production approval.
+Judge whole items, missing or extra views, false merges and splits,
+source ownership, specific review questions and repeatability. Track
+technical completion independently. Retain the 15.4 work as a control.
+
+[owner direction, 1 Jan 2027] Keep initial assembly in block 8. Preserve
+the 8.8 completeness check and evidence of disagreements. Membership
+Verification belongs to block 9, including any focused model check at 9.8.
+There is no additional verification pass planned inside block 8.
+No new inference, release or implementation of block 9 is authorized.
+
+[approved, covered in the 16.0 local candidate] Preserve single views and
+scoped source uses alongside every issued pair in the 8.8 contract.
+On 70575545 all 36 mapped historical Product View pairs were queued,
+including nine across alternatives. Each of the 46 mapped or provisional
+pairs outside the queue involved a SOURCE absent from Q/X. These are
+inventory findings only. See the integration-15.4 reference101, queue104
+and islands92 tables and the 11.17 checkpoint evidence/hsl-routes.json.
+
+[active, P1, owner requirement, block 8 integration] Trace each approved
+behavior from its available inputs through the executed code to 8.8 and
+an independently expected physical outcome. Enforce two-way consistency
+between the response instructions, JSON Schema and Python consumers.
+Every requested output must be representable. Every field, enum and
+condition must have a documented meaning and a tested consumer.
+Keep reasoning instructions and Python-only state separate.
+[owner requirement, P1] Check excess as well as missing behavior. Map each
+model instruction to an approved decision or an explicit result. Each
+requested result must have a defined representation in every applicable
+schema branch, including direction, scope, cardinality and optionality.
+Flag unsupported tasks, duplicate reporting and unused fields even if
+the prompt and schema use matching words. Review prose against the
+approved rules in addition to automated contract checks. For A/C the
+15.x instruction to report each independent fact separately is superseded:
+assess all four criteria, emit relevant codes and one basis per pair.
+Test a multi-criterion pair and inject the old reporting rule as a
+negative control. Do not add output fields just to mirror instructions.
+
+[P1, 8.8 Membership Output accepted by owner 1 Jan 2027] Pass Items,
+Technical Views, Supporting Evidence, Shared Sources, Pair Decisions,
+Island Statuses, Review Required and Coverage to block 9. This approves
+the functional output. The candidate implements it. Live verification remains open.
+Keep benchmark grades separate from the block 8 output. Distinguish
+correct grouping, completeness and sufficient evidence for a preliminary
+estimate. Retain strict completeness. A missing redundant view can be
+immaterial. Assess the information lost and the consequence for the item,
+not the island type, area or raw count.
+
+[P1, evaluation criteria accepted by owner 1 Jan 2027] Grade each physical
+reference item once before block 9. A is complete and correct. B is correct
+and sufficient for a preliminary estimate despite immaterial omissions.
+C identifies the item but has a material gap or a disputed assignment.
+D is incorrect, including a missed item, false merge, split or confirmed
+wrong assignment. Use A+B over all reference items as the primary measure
+and A over the same denominator for strict completeness. Report extra
+items, wrong assignments, unassessed cases and technical failures separately.
+Count review questions, pending islands and affected items independently.
+A disputed second use of a source does not cancel a confirmed one.
+These are benchmark grades only. Live block 8 acceptance remains open.
+[P1, active reporting rule, owner accepted 1 Jan 2027] Include one plain
+text line in Membership result discussions. Use the same approved layout
+in the existing File Review Dashboard when implemented (UI pending).
+Example only, not a run result:
+`A+B 92,3% | A: 9 B: 3 C: 1 D: 0 | TV: 35/35 SE: 15/19 ERR: 0 EX: 0`
+TV and SE are covered/expected technical views and supporting evidence.
+ERR counts wrong assignments and EX counts extra items. Keep unknown or
+unscored values distinct from zero. Do not infer quality without a reference.
+
+[active, P1, 8.3 through 8.7, owner approved for 16.0] Use one
+document-wide Haiku assembly. Python prepares inputs and checks 8.8. Keep blocks 1 through 7. Reuse the measured
+evidence from all four criteria with source references. Separate it from
+provisional graph decisions and group-dependent delivery in the 15.x
+request. Let Haiku propose the items and scoped uses. Have Python compile
+8.8 and check contract coverage. Retain the earlier graph and ownership
+as offline controls on identical inputs. Compare to the physical key
+when they disagree. Consider those checks for block 9, without silently
+changing initial membership. No second semantic assembler in block 8.
+Distinguish an absent link from demonstrated separation.
+Count a shared observation once. Keep scoped uses separate from technical
+identity. Test both merge and split disagreements, including competing
+owners and conflicts across a whole group. Pass unresolved alternatives
+with their evidence to block 9 without disturbing confirmed assignments.
+[owner correction, active] Do not exclude Dimensional Compatibility or
+Geometric & Visual Compatibility as a sole basis for identity. Assess
+the specific evidence within each criterion. Consider a rare registered
+span, a distinctive arrangement of common spans on one sheet and a
+distinctive physical feature visible in corresponding positions.
+[approved A/C contract] Any one criterion can suffice if the evidence
+identifies one item across the views without a credible competitor or
+unresolved contradiction. Treat frequency and uniqueness of the match
+separately. Combine independent weaker observations under the same test.
+Retest starting a group and adding a view against the saved controls,
+including repeated copies, duplicate OCR, different axes and drawing
+colors reused as conventions. Check color delivery and attribution, as
+the current Membership Python raster path uses grayscale. Block automatic
+merging across explicit separations. Preserve conflicting evidence for review.
+The owner requested criterion-specific responsibilities and a rule for
+evidence strength. Earlier agent proposal deferred: a Python strength
+rating would duplicate semantic judgment for model-only observations.
+Distinguish a specific match that resolves identity, one that narrows the
+candidates and generic resemblance. Keep missing data and contradictions
+separate. Do not infer uniqueness from an incomplete comparison set.
+The owner reaffirmed the 7.10 comparison worklist. Haiku compares every
+retained Q/X pair. Keep the selection, ID, order and endpoints fixed.
+Do not hide locally decided pairs or infer rejection from an omission.
+[owner approved, 1 Jan 2027, 8.1 prompt and 8.2 schema for A/C] Compare A (pair IDs and endpoints)
+and C (same queue plus observations on all four criteria) first. Keep
+the common approved prompt and JSON Schema identical in both arms. B and D remain
+optional proposals. Omit Python
+groups, assignments and route labels throughout. Hold the inventory,
+images, effort, output contract and validation constant. Check repeated
+8.8 coverage, item quality, errors, extra items, actual input and output
+tokens and elapsed time. See the e4553e1c offline input budget in
+DETECTION_BENCHMARK.md. Local application integration approved. Inference remains pending.
+[owner approved for A and C only] Require one compact decision keyed by
+each issued Q/X ID. Use verdict, criteria (D, M, G, S), basis (one brief
+factual explanation per pair) and refs (additional witnesses only).
+Keep direct identity, directed use, incompatibility and no direct link
+distinct. See the offline response sizing in DETECTION_BENCHMARK.md.
+Verify actual output size, coverage and missed links on both inputs.
+[8.8 Items, owner approved for A/C, integrated locally, live result pending] Return items with a temporary item_id,
+technical_views, identity pair_refs, supporting_evidence, annotations and
+one concise basis. A directed pair_id resolves a source and an owner view.
+For off-queue uses give source_id and basis. Scope a partial use to its
+region or text. Resolve each use once and check that the target belongs
+to the stated item. Example for e4553e1c: Q054 for the N33 elevations,
+Q055/Q059/Q057 for render uses if supported, and separate uses of plan
+9.2 and schedule 9.8. These references illustrate format, not a model run.
+[active, P1, owner approved for A/C, integrated locally, live result pending] Shorten
+island IDs throughout the Membership prompt, input and response. Use the reversible string alias
+"page.view" in typed ID positions, including image captions, queue
+endpoints, scoped measurement references and exceptions. Keep Q/X and
+item IDs distinct. Preserve original IDs and literal OCR in Python.
+Reject unknown IDs, ambiguous mappings and numeric JSON references.
+Test the final serialized request and decoded response end to end.
+Justify single views, account for exclusions and flag material questions
+separately. Preserve supported uses while another use is disputed.
+[8.6 Shared Source Ownership, approved 16.0 contract] Establish
+each source use independently during the same Membership pass. Scope
+the use to a visual region, text or table entry, or the whole source
+when explicitly applicable. Reuse an issued pair as evidence when
+available. Count distinct item owners after deduplicating repeated view
+references. Preserve source coordinates and avoid identity links through
+shared evidence. Include the confirmed rear and disputed foreground of
+the Floor 06 photograph as a partial-ownership control.
+[8.7 Annotation Assignment, approved 16.0 contract] Scope each
+instruction within embedded notes, separate text islands and uncovered OCR.
+Trace its addressee through callouts, wording and the affected view or
+source region. Distinguish an intended item from an example it cites
+(Floor 06, 4.7, SF04455). Preserve specific, shared, sheet and document
+scope, original locations and unresolved alternatives. Reuse the same
+source reference across applicable items without duplicating the text.
+[active, P1 preflight] Define ownership outside Q/X and comparisons of
+two supporting images, reconcile pair and item decisions, and map the
+physical reference to the frozen inventory before grading A+B. Check
+prompt, schema and Python handling in both directions. Preserve the
+8.8 worklist gate independently of item accuracy.
+[owner concern, P1] Imperfect Type and Role can hide technical views
+and sources from the queue. Carry the existing justified Role exception
+into the A/C design discussion. Preserve original labels and all issued
+IDs. Proposed: assess actual use against the full island inventory during
+assembly. Record consequential exceptions with evidence, including any
+missed comparison for block 9. Avoid a separate classification pass.
+See the e4553e1c local queue sensitivity check in DETECTION_BENCHMARK.md.
+
+[verified offline, P1 active, 1 Jan 2027] Owner requested the common
+A/C 8.1 prompt and 8.2 schema with a two-way audit before generation.
+The isolated draft and its 8.8 consumer passed 305 consumer checks and
+18 more negative controls. The final SDK bodies match after removing
+the 52-pair C observations. The generic 15.4 compressor renames the
+issued pair keys. Keep the literal A/C path under test. See the
+[preflight report](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/report.md).
+The subsequent local build approval includes application integration. No provider calls.
+
+[completed, P1, owner decisions, 1 Jan 2027] Floor 06 item count and quantity reference resolved. See the [sheet review](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-physical-review.md).
+The provisional map covers all 89 IDs and agrees with 52 previously
+graded comparisons. The missing historical matches are two N30 end
+views and the N31 plan. The full N31 cut in 8.3 overlaps partial 8.4.
+[owner decision] Accept one or two N26 items and one item per sheet
+4 through 15, including N33 and N41B. Either 13 or 14 items is valid
+with the right composition. Preserve both N26 portions in either case.
+The two N41B options belong to one item. No technical group count target.
+[owner approved, 1 Jan 2027] Floor 06 N41B reference quantity for 10.4
+is 1 set. The single marked location on sheet 2 supports this decision.
+Keep the alternatives separate. One set uses either one 166 cm backrest
+or two 83 cm sections. The choice of option remains unspecified.
+Check variant attribution with the approved response format, the
+foreground use of 3.3 and the consequences of lost or redundant evidence.
+Physical scoring still requires real A/C results.
+
+[active, P1, application controls passed offline] Verify the approved contract against fresh answers once authorized.
+Derive the response instructions and 8.2 from one contract. Extend the
+existing Detection Gate with positive and negative checks through the real
+application entry point and the final SDK request. Demonstrate failure
+on omitted wiring, fields, references and ownership direction. Exercise
+the same path with unmodified provider responses. Require separate evidence
+for offline behavior, fresh generation, repeatability and staged delivery.
+Trace every approved requirement from its inputs to 8.1, 8.2, the Python
+consumer and the expected 8.8 outcome. Check the reverse path for every
+output field and enum value. Keep independent expected cases outside the
+generator. test_membership_delivery.py checks the 16.0 literal fields alongside
+the historical 15.4 control, including missing and repeated source checks.
+Local 15.4 candidate control, 1 Jan 2027: a SOLO missing its alternative
+passes the JSON Schema but audit rejects it as missing_alternatives.
+This is a limit of structural validation, not a new live incident.
+
+[superseded by 16.0, P1, 15.4 live Membership acceptance] Staging verified at
+ed5fcc3 on 31 December. Local and remote release gates passed. The
+shell, QA core and live sign-in matched. No fresh inference in this
+release check. See the integration-15.4 report in the benchmark folder.
+Owner approved integration and staging verification. The observation contract now reaches routing,
 SDK preparation, Python graph and scope validation in the application.
 Single-view proofs keep their own shape and original task slots.
 Both archived replies reproduce the measured partial results and fail
-closed. Check a fresh Floor 06 and a TV Unit for the exact worklist,
+closed.
+
+[verified, P1 historical control, 15.4 incident 70575545] Floor 06 failed before
+assembly at membership_review_contract. 85/85 open pairs and 13/13
+SOLO returned. 41/43 SOURCE returned, two missing, six FIXED extras,
+one order error, 38 invalid pair_refs across 17 sources, no typed
+directions. The schema accepted the response. Archived conversion
+supplied directions from existing anchors and did not validate live
+generation. See integration-15.4/incident-70575545.json.
+[verified locally, P1 superseded 15.4 proposal] Owner approved mandatory issued task keys,
+source_id and target_id, and Python cross-references. The candidate removes
+pair_refs. The saved reply still fails with two absent responses, six extra
+IDs and 32 missing directions after a shape-only conversion. No owner was
+inferred from refs. All 141 single omissions blocked. Structural controls
+passed on 22 inventories. No new paid requests or deployment. Provider
+grammar size and live completeness remain unverified.
+[owner request, P1 active] Audit the entire Floor 06 document against
+the same-file 101-pair checkpoint. See integration-15.4/floor06-70575545.html.
+Keep option separation on sheet 13 distinct from the historical one-card
+comparison. Recheck with the full island boxes and final 8.8 output.
+[proposal] Retain compact endpoint boxes and membership evidence scopes
+in failed-run audits so the original geometric benchmark can be replayed.
+Check a fresh Floor 06 and a TV Unit for the exact worklist,
 both sheet 7 connections, N33 and N27 scope, region evidence, 8.8,
 the archived receipt and File Review. Do not certify live model quality
 from a replay or an injected complete response. No production approval.
+[completed, owner handoff] The owner workspace contains
+DETECTION_14_TO_15_4_MEMBERSHIP_HANDOFF_2027_01_01.md and its HTML and TXT
+companions. The 47/101 direct comparisons measure provisional queue
+coverage only. Final correctness and actual review rates remain unknown.
 
 [15.3 pre-release history]
 Plan from 15.2 (7340840). Keep the four criteria, existing routing and
@@ -5044,11 +5292,36 @@ No automatic external file upload. Keep private fields local unless
 needed for a specific approved consumer. Share relevant sheet names,
 revisions and source evidence with Naming and Understanding.
 
-**P2, deferred owner proposal, Document Identity and Naming.** Consider
-sharing the prepared evidence first. Compare joint vs separate calls
-after the Membership contract is stable. Preserve document-level roles,
-per-object names, language, failure isolation and elapsed time to File
-Review. No approval to combine these calls yet.
+**P1, deferred by owner to blocks 11 through 13, File Review readiness.**
+On 1 Jan 2027 the owner reserved the scheduling redesign for those blocks.
+Keep the current dependencies within blocks 1 through 5. Continue block 8
+now. The target is a first editable File Review with names, quantities,
+document fields and previews already available, without late autofill.
+Compare time to first usable screen and time to complete, stable fields
+with deferred publication on both small and multi-item documents.
+Preserve manual edits, saved runs, missing-field handling and failure
+isolation. Keep a technical failure distinct from missing information.
+This is a design discussion. Block 8 remains the active implementation
+boundary. Revisit the existing 3.17.4.17 late-name safeguards before
+changing publication.
+
+[sequence to revisit at 11–13] Keep functional blocks 8 through 14.
+Run Document Identity from 6.5 Document Context alongside the remaining
+analysis. Use full title blocks and their OCR as specified below. Start
+Evidence Package and Naming input preparation from block 6. Once Object
+Registry ownership and IDs are stable, overlap object naming with per-item
+evidence, preview preparation and audit persistence. Resolve the object-name
+fallback for project name only if needed. Reconcile and persist before the
+first editable view. Keep the two calls separate pending the comparison below.
+In saved 14.13 runs 85b9b603, a24b279f and f9692fb4 the audit writes
+took 44.175, 18.279 and 1.197 seconds respectively. These are historical
+timings, not measured savings.
+
+**P2, deferred owner proposal, Document Identity and Naming.** Compare
+joint vs separate calls after the Membership contract is stable. Share
+the prepared evidence first. Preserve document-level roles, per-object
+names, language, failure isolation and elapsed time to File Review.
+No approval to combine these calls yet.
 
 **P1, deferred by owner until Document Identity work begins.** At the
 start of that review, remind the owner of the TV unit stamp crop on
@@ -6925,6 +7198,13 @@ V0/допущениями, не принятыми нормами. Подгот�
 
 ### Повторная проверка навигации и сбор отчётов GitHub
 
+[verified, P2 pending] Detection 15.4 ed5fcc3 reproduced the amount
+font observation on candidate job 164175685419. All three were 16 px.
+Local UI and same-commit retry 164178413570 passed without changing
+the expected 18/18/26 px. Candidate gate 53021424954 and staging gate
+53023265279 passed. Root cause of the intermittent observation remains
+open. No change to styles, test or workflow.
+
 [verified, P2 pending] Detection 14.10 run 52613241123. Calculation
 job 162808732867 observed 16 px for all three amounts. The unchanged
 local group and job 162812180640 passed. The gate downloaded failed
@@ -6963,6 +7243,10 @@ assertions and timeout. If repeated, capture the tab event and target
 readiness before changing the test or interaction. Cause unknown.
 
 ### Разобрать отдельную legacy Workers Builds интеграцию
+
+[verified, deferred] Detection 15.4 ed5fcc3. Legacy Workers candidate
+check 164175431600 failed. Pages QA 164182262969, Railway QA
+8991748441, public revision, health and sign-in succeeded.
 
 [verified] Detection 15.0 at 4ff68003. Legacy Workers checks
 163642005554 and 163673801986 failed. Cloudflare Pages QA 163674945931

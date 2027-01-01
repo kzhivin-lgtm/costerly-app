@@ -281,6 +281,9 @@ def publish_zones(contract, registry, visual_map):
     """Replace a shared whole source with explicit uses after ordinary Membership is frozen."""
     if not contract or not contract.get("proposals"):
         return
+    references_only = contract.get("references_only", False)
+    if references_only and any(row["role"] != "reference" or not row["anchor"] for row in contract["proposals"]):
+        raise ValueError("Membership references may only enrich existing owners")
     groups = {gid:obj for obj in registry["objects"] for gid in obj["visual_group_ids"]}
     sources = contract["sources"]
     rows = sorted(contract.pop("proposals"), key=lambda row: (
@@ -330,12 +333,12 @@ def publish_zones(contract, registry, visual_map):
         if len(owners)<2 and all(isinstance(o,tuple) for o in owners):
             contract["unresolved"].extend({**row,"reason":"unconfirmed_split"} for _,row in uses)
             continue
-        if parent and set(parent["visual_group_ids"])-{sid} and parent["object_id"] not in owners:
+        if not references_only and parent and set(parent["visual_group_ids"])-{sid} and parent["object_id"] not in owners:
             contract["unresolved"].extend({**row,"reason":"whole_owner_conflict"} for _,row in uses)
             continue
         accepted.extend((owner,row) for owner,row in uses)
     # A reference can target an existing product only while it has a separate depiction.
-    replacing = {row["source_id"] for _,row in accepted}
+    replacing = set() if references_only else {row["source_id"] for _,row in accepted}
     physical_owners = {owner for owner,row in accepted if row["role"] == "depiction"}
     invalid_sources = {row["source_id"] for owner,row in accepted if row["role"] == "reference"
                        and owner not in physical_owners and owner in {p["object_id"] for p in groups.values()}
@@ -368,7 +371,7 @@ def publish_zones(contract, registry, visual_map):
             reason = "ambiguous_mark" if len(matches) > 1 else "reference_without_owner"
             contract["unresolved"].append({**row, "reason": reason})
     objects = {obj["object_id"]:obj for obj in registry["objects"]}
-    replaced = {row["source_id"] for _,row in accepted}
+    replaced = set() if references_only else {row["source_id"] for _,row in accepted}
     for obj in objects.values():
         obj["visual_group_ids"] = [gid for gid in obj["visual_group_ids"] if gid not in replaced]
     next_id = 1
@@ -387,6 +390,8 @@ def publish_zones(contract, registry, visual_map):
                                     visual_identity=row["witness"],boundary_basis="localized fabricated product")
             owner = new_ids[owner]
         signature = (owner,sid,tuple(row["bbox"].values()),row["role"])
+        if references_only and "fact_ids" in row.get("location", {}):
+            signature += (row["location"]["region"],)
         if signature in seen:
             continue
         seen.add(signature)

@@ -1,12 +1,12 @@
 {
-  "detection": "15.4",
-  "status": "release",
+  "detection": "16.0",
+  "status": "candidate",
   "count": 55,
-  "base": "adb5393105c4c0e32ccf571819131b633d84b4e5",
+  "base": "ed5fcc361e2deb13725f75d14389def20c8b5dd1",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.36",
+      "revision": "1.37-rc.49797a880d59",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -31,9 +31,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Select 15.4 on isolated QA. Keep production unchanged and preserve Labor 14.3.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "fd1d7a6ca2c3fff9751d0380324d88f48a0bb4b7c6ed02e7adeaf07343bf3825"
+      "note": "Select Detection 16.0 and validate the A/C input flag. Leave the non-joint route and Labor unchanged.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "49797a880d59ec16c470bcb696a6c07870b6ca28d31f7a91b1b4431396c8639c"
     },
     "1.2": {
       "name": "Original",
@@ -308,7 +308,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.26",
+      "revision": "1.27-rc.885a536a1d79",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -329,9 +329,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "note": "Retain Discovery entry through the shared adapter and offline profile checks with the 15.4 observation contract.",
-      "sha256": "4c779dc29e8441534ccec542af4ca7487e6821d2605b634089a8bf951038b9fd"
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "note": "Shared Detection adapter or test fixture updated for the 16.0 handoff. Preserve the previous Discovery entry contract.",
+      "sha256": "885a536a1d797314b53095a92f972fc119dab2f5293667c79d6258a2bd35acc1"
     },
     "3.2": {
       "name": "Page inputs",
@@ -442,7 +442,7 @@
     },
     "3.7": {
       "name": "Discovery contract",
-      "revision": "1.12",
+      "revision": "1.13-rc.b0694129097e",
       "components": [
         "agents/schemas/island_discovery.json",
         "agents/island_inventory.py#contract",
@@ -460,9 +460,9 @@
         "4.1",
         "4.5"
       ],
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "note": "Retain Discovery contract through the shared adapter and offline profile checks with the 15.4 observation contract.",
-      "sha256": "96b5c42608404ec385c73255851adfddbf920fb7b2b4b06a519065267ecf0019"
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "note": "Shared Detection adapter or test fixture updated for the 16.0 handoff. Preserve the previous Discovery contract contract.",
+      "sha256": "b0694129097ee5ac20bb3d1d43a39b56273aff2b5c78ee171dcd8954be57cc1d"
     },
     "3.8": {
       "name": "Island IDs and handoff",
@@ -733,7 +733,7 @@
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.16",
+      "revision": "1.17-rc.74c2704a31ca",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -792,13 +792,13 @@
         "7.8",
         "8.3"
       ],
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "note": "Carry the same issued island identities through the new observation worklist.",
-      "sha256": "8b8e24fc5224a94f024ab432037e8695cd23a6fdc162c0649cbcd85e191d363c"
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "note": "Shared Detection adapter or test fixture updated for the 16.0 handoff. Preserve the previous Island Inventory contract.",
+      "sha256": "74c2704a31ca944f87a1e85ffb24710967db14cefc73d1c05e464c25f43924b9"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.15",
+      "revision": "1.16-rc.c34a92574391",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -815,13 +815,13 @@
         "6.7",
         "8.1"
       ],
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "note": "Check final crop IDs, bytes, page sequence and endpoints against the trusted inventory.",
-      "sha256": "0bfdaf6ee8ce9b996cdd42f620db0849598e1b99d53d4c54e9376d90c8eff786"
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "note": "Send every verified crop once with its issued role and reversible island alias in 8.1.",
+      "sha256": "c34a92574391a801419336eed43e76a41245afc8537a5949eb0af000b4e57939"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.14",
+      "revision": "1.15-rc.acdf65ed2ef1",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -853,13 +853,13 @@
         "8.1",
         "8.7"
       ],
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "note": "Keep local OCR and measurements separate from Python's final decision evidence.",
-      "sha256": "e702e26b2ac344961c481407d79ff2c3139e14532fdc7a1cc0596bf6909b12ff"
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "note": "Keep literal readings and positions. Shorten typed source IDs only in the request.",
+      "sha256": "acdf65ed2ef184829c8f4659107991e848c91e63d02b9420514ca33ee40d6cd0"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.13",
+      "revision": "1.14-rc.72cfc1330f9e",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -877,9 +877,9 @@
         "6.7",
         "8.1"
       ],
-      "note": "Preserve the checked overview order and coordinates for each labelled crop.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "bd9632ca943bd3db639258d751adf6f6265aa503ebc53655e29be7b99574f0b8"
+      "note": "Shared Detection adapter or test fixture updated for the 16.0 handoff. Preserve the previous Page Context contract.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "72cfc1330f9e4728c75e0c330547fd98cba6b3f1c09bf25df36c3d1fb4c0a375"
     },
     "6.5": {
       "name": "Document Context",
@@ -896,14 +896,14 @@
         "6.7",
         "8.3"
       ],
-      "revision": "1.12",
-      "sha256": "53ba78b7d383989a0c2c815250f9849dae88f4ebbcd49d5aaa894480323743ba",
-      "note": "Expose each printed source call once and preserve its competing context.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending."
+      "revision": "1.13-rc.cb81921031ba",
+      "sha256": "cb81921031ba6eef5fff15a1c9e68f2bcff118647a4ad5b5520d3ad93f84f764",
+      "note": "Shared Detection adapter or test fixture updated for the 16.0 handoff. Preserve the previous Document Context contract.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.13",
+      "revision": "1.14-rc.a25d8f060175",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -940,9 +940,9 @@
       "consumers": [
         "8.1"
       ],
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "note": "Budget the actual observation worklist and bind the final SDK body to the checked request.",
-      "sha256": "f708034ce3e24fda7a3ecea4c51611ff859c138131c031a150798c0621cb7f21"
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "note": "Plan the final literal request with a common reserve for the full queue and inventory. Check the body before delivery.",
+      "sha256": "a25d8f06017530bc26a7015462935529af7f45b21bad26fd4927b9cc48151d5b"
     },
     "7.1": {
       "name": "Dimension Selection",
@@ -984,7 +984,7 @@
     },
     "7.3": {
       "name": "Dimensional Fingerprint",
-      "revision": "1.9",
+      "revision": "1.10-rc.223fbee4e3cf",
       "components": [
         "agents/dimension_fingerprint.py",
         "use_cases/cycle_facts/references.py#dimension_token",
@@ -1003,9 +1003,9 @@
         "7.8",
         "8.1"
       ],
-      "note": "Retain Dimensional Fingerprint through the shared adapter and offline profile checks with the 15.4 observation contract.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "201adeaf7bd70286d3d3ce844d495893194606a877f5cca6af6cecd8e5220b50"
+      "note": "Preserve measurements. Omit 15.x guidance to put occurrence IDs in refs in the 16.0 handoff.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "223fbee4e3cf6d00912057b39af91beac76bf9c9f564965f97b79d98561c3c26"
     },
     "7.5": {
       "name": "Geometric Similarity",
@@ -1025,7 +1025,7 @@
     },
     "7.6": {
       "name": "Projection Compatibility",
-      "revision": "1.7",
+      "revision": "1.8-rc.bd7211c5c1d7",
       "components": [
         "agents/detection_projections.py",
         "agents/projection_geometry.py",
@@ -1037,13 +1037,13 @@
         "7.10",
         "8.1"
       ],
-      "note": "Retain Projection Compatibility through the shared adapter and offline profile checks with the 15.4 observation contract.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "0b5a6788eb40ad1a0b6d76bd758441c7f75017b80017f31696d21ce184f906df"
+      "note": "Shared Detection adapter or test fixture updated for the 16.0 handoff. Preserve the previous Projection Compatibility contract.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "bd7211c5c1d7e717b3088d887812912bacb30d8ffc2c878a8ab0397900d18ce6"
     },
     "7.7": {
       "name": "Visual Similarity",
-      "revision": "1.6",
+      "revision": "1.7-rc.2651e3012a85",
       "components": [
         "agents/detection_pixel_outlines.py",
         "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph",
@@ -1053,9 +1053,9 @@
         "7.10",
         "8.1"
       ],
-      "note": "Retain Visual Similarity through the shared adapter and offline profile checks with the 15.4 observation contract.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "9960c25881dc7a543133ac337edb820cde60f7451b4a0321ac01ddab6e4ce90b"
+      "note": "Shared Detection adapter or test fixture updated for the 16.0 handoff. Preserve the previous Visual Similarity contract.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "2651e3012a857bb2ce7c505c904d8dae393bea4610f929e900316b77d8e4ff86"
     },
     "7.8": {
       "name": "Candidate Pairs",
@@ -1077,7 +1077,7 @@
     },
     "7.10": {
       "name": "Candidate Pair Queue",
-      "revision": "1.6",
+      "revision": "1.7-rc.16884d85ba07",
       "components": [
         "agents/candidate_queue.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1089,13 +1089,13 @@
         "6.7",
         "8.1"
       ],
-      "note": "Keep the full comparison ledger. Render only open Q and X tasks, without suggested verdicts.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "e2305696f353fb05ab01a0c7ab568e5c0347e6c514f8cc931e77e3fb71829020"
+      "note": "Preserve the complete Q/X order and endpoints through 8.8. No Python routing in 16.0.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "16884d85ba070d271b646c7c05b57940c8cf9004b82ecf5880279d694fe1e971"
     },
     "8.1": {
       "name": "Membership Prompt",
-      "revision": "1.5",
+      "revision": "1.6-rc.f6a6e7f97fa8",
       "components": [
         "agents/prompts/membership.md",
         "agents/membership_input.py",
@@ -1112,19 +1112,22 @@
         "agents/compact_json.py#membership_observation_schema",
         "agents/detection_ordinary_membership.py#kind_of",
         "agents/detection_ordinary_membership.py#run_ordinary_membership",
-        "tests/test_membership_observations.py"
+        "tests/test_membership_observations.py",
+        "agents/membership16/contract.py",
+        "agents/membership16/request.py",
+        "tests/test_detection16.py"
       ],
       "consumers": [
         "8.2",
         "8.3"
       ],
-      "note": "Send the English observation prompt and ordered worklist after routing. No Python scores or proposed links.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "7fb566202b5ac80c40421618e4a82bd87145e89521baa1264f0f016b1d51ec20"
+      "note": "Generate the approved common prompt from the contract. Compare base A with C adding only D/M/G/S observations.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "f6a6e7f97fa8a05c56782488bf4edd31ce5e88269ac2e5eb2b20fb70029db7a8"
     },
     "8.2": {
       "name": "Membership JSON Schema",
-      "revision": "1.5",
+      "revision": "1.6-rc.dd470d80034a",
       "components": [
         "agents/schemas/membership.json",
         "tests/test_detection15.py",
@@ -1138,18 +1141,22 @@
         "agents/compact_json.py#membership_observation_schema",
         "agents/membership_observations/contract.py",
         "agents/detection_ordinary_membership.py#kind_of",
-        "tests/test_membership_observations.py"
+        "tests/test_membership_observations.py",
+        "agents/membership16/contract.py",
+        "agents/membership16/output.py",
+        "tests/test_detection16.py",
+        "tests/detection16_queue.json"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Require one answer per task, typed facts, explicit direction and scoped issues. Keep the decision grammar internal.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "d3476042e3a3ada0aa04c7e96a6133fca2b5c491c26c8bad2daa890a838debc8"
+      "note": "Generate a literal keyed pair schema per request. Protect it from re-encoding, duplicate keys and invented sources.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "dd470d80034a904968f33e8ec0765147f82b9ed5da21a25f026ed0dcd9b2b018"
     },
     "8.3": {
       "name": "Document Structure & Assembly Set",
-      "revision": "1.5",
+      "revision": "1.6-rc.1c8737e1a4a3",
       "components": [
         "agents/membership_input.py",
         "agents/membership_decisions.py",
@@ -1163,19 +1170,22 @@
         "tests/test_membership_resolution.py",
         "agents/membership_observations/graph.py",
         "agents/membership_observations/recover.py",
-        "tests/test_membership_observations.py"
+        "tests/test_membership_observations.py",
+        "agents/membership16/request.py",
+        "agents/membership16/output.py",
+        "tests/test_detection16.py"
       ],
       "consumers": [
         "8.4",
         "8.5"
       ],
-      "note": "Retain independently established document boundaries and original identifiers during graph assembly.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "658688616699d2275016db26eca836095f81dc6c2e59c22c8f3aef4089ef02ab"
+      "note": "Supply all islands, notes and ordered pairs in one document request. Keep Python assembly as an offline control.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "1c8737e1a4a322b1567f8f7caf4b4f273d24d0a87cd306a9cc177e5c1a504936"
     },
     "8.4": {
       "name": "Technical View Grouping",
-      "revision": "1.5",
+      "revision": "1.6-rc.8f1ac92458ed",
       "components": [
         "agents/membership_decisions.py",
         "agents/schemas/detection_registry_schema.py#derive_detection_proof_components",
@@ -1194,18 +1204,21 @@
         "agents/membership_observations/graph.py",
         "agents/membership_observations/joint.py",
         "agents/membership_observations/corner.py",
-        "tests/test_membership_observations.py"
+        "tests/test_membership_observations.py",
+        "agents/membership16/output.py",
+        "agents/membership16/handoff.py",
+        "tests/test_detection16.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Register spans, compare structural and shape observations and test physical joins without propagating weak edges.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "38b222f2401e67bc1f0a24ce20d549be2100ae8e0791e643066bbd7d8612d6d1"
+      "note": "Compile the returned connected technical groups and independent single views. Reject incompatible or unsupported joins.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "8f1ac92458ed3b061f6c223b1b7579ec9b8aa716e9a829fa1bde17e894c49485"
     },
     "8.5": {
       "name": "Supporting Evidence Assignment",
-      "revision": "1.5",
+      "revision": "1.6-rc.03f4bd2fe415",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#normalize_detection_v711_presentation_render_decisions",
@@ -1224,19 +1237,22 @@
         "agents/membership_observations/native.py",
         "agents/membership_observations/lettering.py",
         "agents/membership_observations/regions.py",
-        "tests/test_membership_observations.py"
+        "tests/test_membership_observations.py",
+        "agents/membership16/output.py",
+        "agents/membership16/handoff.py",
+        "tests/test_detection16.py"
       ],
       "consumers": [
         "8.6",
         "8.7"
       ],
-      "note": "Verify projections, captions, source-local features and the original transmitted crops.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "e9bc3872816cc891217b7f244bbd995c5dd18fb56c98c28c00130a50faaf3d18"
+      "note": "Resolve directed and unqueued uses per item. Keep supporting evidence out of the identity graph.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "03f4bd2fe415a233315dbaf4c5c20cd08451b4cdc7a84e91e15223b425f698ee"
     },
     "8.6": {
       "name": "Shared Source Ownership",
-      "revision": "1.5",
+      "revision": "1.6-rc.37035de79ef4",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_shared_sources.py#freeze_source_links",
@@ -1254,18 +1270,23 @@
         "agents/membership_observations/uses.py",
         "agents/membership_observations/regions.py",
         "agents/membership_observations/recover.py",
-        "tests/test_membership_observations.py"
+        "tests/test_membership_observations.py",
+        "agents/membership16/output.py",
+        "agents/membership16/handoff.py",
+        "tests/test_detection16.py",
+        "agents/detection_shared_sources.py#publish_zones",
+        "agents/detection_agent.py#run_detection_agent"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Reconcile directed uses in one assembly, including a confirmed region alongside a separate unresolved use.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "0cc4ffe96a079ab40bbf0ca98a8b5266e81aee3a6d7e1159dc01e8fcbd58f24a"
+      "note": "Bind shared sources, fragments and distinct technical portions without replacing established owners.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "37035de79ef4886fb76c5bf3880f312da1471df1256c230dcc41d2877a46d416"
     },
     "8.7": {
       "name": "Annotation Assignment",
-      "revision": "1.5",
+      "revision": "1.6-rc.7b201f12f744",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_view_text.py#bind_sheet_annotations",
@@ -1276,18 +1297,23 @@
         "agents/membership_observations/__init__.py",
         "agents/membership_observations/uses.py",
         "agents/membership_observations/observations.py",
-        "tests/test_membership_observations.py"
+        "tests/test_membership_observations.py",
+        "agents/membership16/output.py",
+        "agents/membership16/handoff.py",
+        "tests/test_detection16.py",
+        "agents/detection_shared_sources.py#publish_zones",
+        "agents/detection_agent.py#run_detection_agent"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Include independent annotation tasks. Require explicit scope or an established technical owner.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "f7ed9450815b572c23bb635883cf61d10661722243325d7c8fa8bcb46114a578"
+      "note": "Retain explicit annotation scope, embedded notes, text fragments and multiple recipients.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "7b201f12f744eec2f537b93cde77285c54a9bebe18c0c79299365a71fdc2459b"
     },
     "8.8": {
       "name": "Membership Output",
-      "revision": "1.5",
+      "revision": "1.6-rc.d9f9afb05159",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1306,12 +1332,15 @@
         "agents/membership_observations/contract.py",
         "agents/schemas/membership_decisions.json",
         "agents/membership_input.py#decision_validator",
-        "tests/test_membership_observations.py"
+        "tests/test_membership_observations.py",
+        "agents/membership16/output.py",
+        "agents/membership16/handoff.py",
+        "tests/test_detection16.py"
       ],
       "consumers": [],
-      "note": "Reject missing observations and invalid references. Keep the reply, assembly evidence and coverage in the archive.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "5675cb19904192789363131863b603fdc827b5afce10e84e6a70aa22c35ac622"
+      "note": "Archive the literal reply and separate full-ID output. Require complete accounting including disputed uses before Registry.",
+      "approval": "Owner approved the local 16.0 Membership build and A/C contract on 1 January 2027. Live inference, acceptance and deployment remain pending.",
+      "sha256": "d9f9afb05159c693ded042d396474a5c2edc8e32ec59039b210bbffcc8795122"
     }
   },
   "removed": {}

@@ -4156,6 +4156,7 @@ def run_anthropic_detection_visual_registry_agent(
     regions: list[dict[str, Any]],
     ocr_package: dict[str, Any] | None,
     verified_inventory: dict | None = None,
+    membership_variant: str | None = None,
     joint_membership: bool = False,
     classifier: Callable | None = None,
     stage_callback: Callable[..., None] | None = None,
@@ -4439,30 +4440,31 @@ def run_anthropic_detection_visual_registry_agent(
     pair_mode = False
     ownership_call = None
     if joint_membership:
-        from agents import membership_input, membership_evidence
-        if "membership_evidence" not in cache:
-            cache["membership_evidence"] = membership_evidence.compute(
+        from agents import membership_input, membership_evidence, detection_version
+        from agents.membership16.request import prepare
+
+        variant = detection_version.membership_variant(membership_variant)
+        if "membership_observations_16" not in cache:
+            cache["membership_observations_16"] = membership_evidence.compute(
                 catalog=zone_sources, technical=technical_ids, queue=candidate_queue,
                 graph=dimension_graph_audit, inventory=dimension_inventory_audit, dimensions=dimensions,
                 readings=page_readings, projections=comparisons, frames=review_coordinate_frames,
                 images=page_images, originals=originals, strokes=evidence.get("vector_line_segments") or (),
-                content=file_bytes,
+                content=file_bytes, observations_only=True,
             )
-        provisional = cache["membership_evidence"]
-        membership_review_schema = membership_input.contract()[1]
-        review_handoff, membership_route, input_audit = membership_input.prepare(
-            catalog=zone_sources, frames=review_coordinate_frames,
+        observations16 = cache["membership_observations_16"]
+        packet = prepare(
+            variant=variant, image_audit=island_image_audit, catalog=zone_sources, frames=review_coordinate_frames,
             overview_maps=overview_maps(review_coordinate_frame_audit, review_page_context_audit),
             rows=page_readings, notes=sheet_annotations, shown=shown_fact_ids, context=document_context,
             marks=item_marks, adjacent=adjacent, inventory=dimension_inventory_audit, ledger=dimensions.ledger,
-            graph=dimension_graph_audit,
-            projections=comparisons, queue=candidate_queue,
-            references=review_same_page_queue_audit["evidence_references"], provisional=provisional,
+            graph=dimension_graph_audit, queue=candidate_queue, observations=observations16,
         )
-        review_prompt_with_membership_contract = membership_input.render_prompt(
-            zone_sources, membership_route.delivery, input_audit
-        )
-        issued_pairs = membership_route.pair_map
+        review_prompt_with_membership_contract = packet.prompt
+        membership_review_schema = packet.schema
+        review_handoff = packet.text
+        issued_pairs = packet.pairs
+        input_audit = packet.audit
         del originals
     else:
         del originals
@@ -4583,8 +4585,9 @@ def run_anthropic_detection_visual_registry_agent(
     review_crops = membership_image_inventory(
         island_images, review_groups, view_ids, joint_membership=joint_membership
     )
+    image_sizes = membership_image_sizes(review_crops, island_image_audit, review_page_context_audit)
     if joint_membership:
-        review_crops = [c for c in review_crops if c["group_id"] in membership_route.delivery.full]
+        review_crops = [{**c, "group_id": packet.aliases[c["group_id"]]} for c in review_crops]
     check_membership_capacity(review_model, images=len(review_crops) + len(review_page_context_images))
     review_content = build_detection_v5_membership_content_blocks(
         user_text=review_handoff,
@@ -4594,10 +4597,7 @@ def run_anthropic_detection_visual_registry_agent(
     )
     review_initial_max_tokens = select_detection_v645_membership_output_max_tokens(len(membership_crops))
     if joint_membership:
-        # Reserve independent observations per open task. No second call on truncation.
-        review_initial_max_tokens = min(MAX_RESPONSE_TOKENS, max(
-            review_initial_max_tokens, 2048 + 160 * input_audit["open_pairs"] + 128 * (input_audit["open_islands"] + len(input_audit["independent_notes"]))
-        ))
+        review_initial_max_tokens = packet.allowance(review_initial_max_tokens, MAX_RESPONSE_TOKENS)
     _notify_detection_stage(
         stage_callback,
         "Membership review started",
@@ -4652,13 +4652,12 @@ def run_anthropic_detection_visual_registry_agent(
             from agents.detection_ordinary_membership import is_technical_request, primary_request
             if not is_technical_request(review_call):
                 review_call = primary_request(review_call, views=inventory_views)
-    image_sizes = membership_image_sizes(review_crops, island_image_audit, review_page_context_audit)
     verify_delivery = None
     if joint_membership:
         verify_delivery = partial(
             membership_input.check_delivery,
             crops=island_images, overviews=review_page_context_images, catalog=zone_sources,
-            delivery=membership_route.delivery, input_audit=input_audit,
+            packet=packet, input_audit=input_audit,
         )
     review_plan = plan_membership_request(
         review_call, image_sizes, count_input_tokens, verify_delivery=verify_delivery
@@ -4747,7 +4746,7 @@ def run_anthropic_detection_visual_registry_agent(
                 # A truncated reply still has a verified input. Retain the same receipt without raw images.
                 failure_usage["raw_usage"]["v6_41_review_context_transport"] = {**transport, **review_plan}
                 failure_usage["raw_usage"]["membership_input"] = {**input_audit, "pairs": issued_pairs}
-                failure_usage["raw_usage"]["membership_evidence"] = membership_evidence.receipt(provisional,issued_pairs)
+                failure_usage["raw_usage"]["membership_evidence"] = membership_evidence.receipt(observations16,issued_pairs)
                 failure_usage["raw_usage"]["membership_partial_response"] = review_raw_text
             failure_usage["status"] = "failed"
             failure_usage["error_message"] = str(exc)
@@ -4782,19 +4781,13 @@ def run_anthropic_detection_visual_registry_agent(
     ]
     membership = None
     if joint_membership:
-        from agents.membership_observations import assemble
+        from agents.membership16.handoff import assemble, annotation_bindings, registry_views, source_zones
         observations_reply = review_raw_payload
         assembly_audit = {}
         try:
             if review_response.stop_reason != "end_turn":
                 raise ValueError("Incomplete Membership answer")
-            membership = assemble(
-                observations_reply,
-                ctx=dict(pairs=issued_pairs, catalog=zone_sources, notes=sheet_annotations, inventory=dimension_inventory_audit,
-                         marks=item_marks, provisional=provisional, routing=membership_route),
-                crops={v["group_id"]:v["bytes"] for v in review_crops},
-                content=file_bytes, frames=review_coordinate_frames, diagnostics=assembly_audit,
-            )
+            membership = assemble(observations_reply, packet=packet, catalog=zone_sources, diagnostics=assembly_audit)
         except (ValueError, TypeError, AttributeError, KeyError, IndexError, RuntimeError, ArithmeticError) as error:
             review_diagnostics["membership_contract_error"] = type(error).__name__
             review_diagnostics["membership_failure_detail"] = str(error)[:600]
@@ -4881,7 +4874,7 @@ def run_anthropic_detection_visual_registry_agent(
         if joint_membership:
             failure_usage["raw_usage"].update(
                 membership_input={**input_audit, "pairs": issued_pairs},
-                membership_evidence=membership_evidence.receipt(provisional,issued_pairs),
+                membership_evidence=membership_evidence.receipt(observations16,issued_pairs),
                 membership_observations=observations_reply, membership_assembly=assembly_audit,
                 v6_41_review_context_transport={**transport, **review_plan},
             )
@@ -4993,8 +4986,8 @@ def run_anthropic_detection_visual_registry_agent(
     registry_decision_audit = copy.deepcopy(payload)
     if membership:
         diagnostics["membership_input"] = {**input_audit, "pairs": issued_pairs}
-        diagnostics["membership_evidence"] = membership_evidence.receipt(provisional, issued_pairs)
-        diagnostics["membership_decisions"] = assembly_audit.pop("decisions")
+        diagnostics["membership_evidence"] = membership_evidence.receipt(observations16, issued_pairs)
+        diagnostics["membership_output"] = assembly_audit.pop("output")
         diagnostics["membership_observations"] = observations_reply
         diagnostics["membership_assembly"] = assembly_audit
         diagnostics["membership_coverage"] = membership.coverage
@@ -5048,6 +5041,30 @@ def run_anthropic_detection_visual_registry_agent(
                 },
             )
             payload, discarded_non_object_groups = _discard_non_object_visual_registry_groups(payload)
+            if membership and membership.included - view_ids:
+                extra = registry_views(
+                    classified_visual_groups, membership.included - view_ids, assembly_audit["technical_regions"]
+                )
+                from agents.membership_inventory import island_order
+
+                payload["visual_groups"].extend(extra)
+                payload["visual_groups"].sort(key=lambda g: island_order(g["group_id"],g["page_number"]))
+                discarded_non_object_groups = [
+                    g for g in discarded_non_object_groups if g["group_id"] not in membership.included
+                ]
+                registry_visual_sources.extend(build_detection_v5_registry_visual_sources(extra))
+                for group in extra:
+                    uid = group["group_id"]
+                    group_bboxes[uid] = group["bbox"]
+                    group_core_bboxes[uid] = group.get("core_bbox") or group["bbox"]
+                    page_by_group_id[uid] = group["page_number"]
+                    view_ids.add(uid)
+                    visual_group_ids.add(uid)
+                view_evidence_packages.extend(build_detection_view_evidence_packages(
+                    visual_groups=_visual_map_from_registry_groups(extra)["visual_groups"],
+                    group_bboxes=group_bboxes, group_core_bboxes=group_core_bboxes,
+                    source_facts=source_facts, dimension_halo_vertical_min_px=_ORDINARY_DIMENSION_HALO_VERTICAL_MIN_PX,
+                ))
             # The existing Registry compiler consumes only retained technical and attachment views.
             # Keep roles on the full inventory and never turn the other islands into product roots.
             for retained in payload["visual_groups"]:
@@ -5375,7 +5392,9 @@ def run_anthropic_detection_visual_registry_agent(
             ]
             render_ledger["accepted_edge_count"] += len(recovered_edges)
         zone_contract = None
-        if zone_proposals or any((is_context_plan(source) for source in zone_sources.values())):
+        if membership:
+            zone_contract = source_zones(zone_sources, zone_proposals)
+        elif zone_proposals or any((is_context_plan(source) for source in zone_sources.values())):
             zone_contract = freeze_source_links(
                 zone_sources, zone_proposals, {}, group_id_mapping, item_marks
             )
@@ -5413,6 +5432,8 @@ def run_anthropic_detection_visual_registry_agent(
                 proof_components, visual_groups=visual_map["visual_groups"]
             )
         )
+        if membership and excluded_presentation_render_group_ids:
+            raise ValueError("Registry cannot discard a confirmed Membership item")
         registry_visual_group_ids = selected_ids - set(excluded_presentation_render_group_ids)
         registry_positive_relation_edges = [
             edge
@@ -5652,7 +5673,10 @@ def run_anthropic_detection_visual_registry_agent(
         "ocr_delivery": page_annotation_receipts,
         "annotation_regions": sheet_annotations,
         "annotation_proposals": annotation_proposals,
-        "annotation_bindings": bind_sheet_annotations(
+        "annotation_bindings": annotation_bindings(
+            sheet_annotations, annotation_proposals, registry, diagnostics["membership_output"],
+            catalog=zone_sources, readings=page_readings
+        ) if membership else bind_sheet_annotations(
             sheet_annotations, annotation_proposals, registry, visual_map["visual_groups"]
         ),
     }

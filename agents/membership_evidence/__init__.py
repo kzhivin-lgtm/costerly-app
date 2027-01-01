@@ -25,6 +25,7 @@ def compute(
     originals,
     strokes,
     content,
+    observations_only=False,
 ):
     start = perf_counter()
     native = bool(
@@ -43,7 +44,7 @@ def compute(
             )
             pages.prepare(doc, readings, pdf)
             prepared = perf_counter()
-            result = pipeline.evaluate(doc, source, readings, pages)
+            result = pipeline.evaluate(doc, source, readings, pages, observations_only=observations_only)
             result.timings = dict(
                 extraction_s=round(prepared - start, 3), evaluation_s=round(perf_counter() - prepared, 3)
             )

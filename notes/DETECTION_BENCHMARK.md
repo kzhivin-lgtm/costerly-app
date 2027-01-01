@@ -1,5 +1,222 @@
 # Detection Agent benchmark
 
+## Detection 16.0 | Local Membership application replay | 1 Jan 2027
+
+[verified offline] The candidate on codex/detection-16-0 uses the 15.4 application
+at ed5fcc3 and the accepted 14.13 responsibilities through 7.10. Set
+COSTERLY_DETECTION_VERSION=16.0. COSTERLY_MEMBERSHIP_VARIANT selects A
+(default) or C. Both use one primary Haiku request at low effort.
+Neither the old Python grouping nor a focused resolution pass runs.
+Historical 15.x controls are still needed for saved-response comparison.
+
+The saved e4553e1c inventory, OCR and page sources went through ordinary
+Membership, the final SDK stream request, a local mock response, 8.8 and
+the Registry adapter. Both arms kept 90 Q, 26 X in order, 89 islands,
+42 outside the queue, 989 measurements, 89 crops and 13 overviews.
+The official prompt and schema digests match the approved exports.
+The entry point removed a conflicting 15.x fingerprint instruction that
+invited measurement IDs in refs. This reduced each body by 50 bytes.
+No other common payload change was needed. The C observation suffix
+covers 52 pairs, including D 12, M 48, G 11 and S 4 with overlap.
+
+| Local estimate | A | C |
+| --- | ---: | ---: |
+| SDK stream bytes | 15,937,860 | 15,945,502 |
+| Estimated input tokens | 218,788 | 222,227 |
+| Reserved output tokens | 22,816 | 22,816 |
+
+[verified offline] Keep the literal delivery path. Eighteen deliberate
+changes to the outgoing envelope were rejected. The synthetic N33 control
+preserved two technical views, three directed renders and two unqueued
+uses. All other exclusions in this fixture are deliberately artificial.
+The 305 consumer checks include each single pair and source omission.
+Separate Registry controls preserve split technical regions, misleading
+labels, a second disputed use and shared references.
+
+[verified offline] The small TV Unit SDK control (f9692fb4) passed in A
+and C with 13 islands, 6 comparisons and 17 measurements. A synthetic
+answer retained one item with three technical views, three supporting
+uses and one note. Both calls were intercepted locally. The request
+estimates were 18,484 and 18,672 tokens. Neither is an actual usage count.
+The 22 archived rosters cover five different documents. Rebuilding the
+inputs in both variants preserved 1,037 source islands, 172 independent
+notes, 1,410 pairs and 10,778 measurements across those snapshots.
+Each roster rejected a missing source and a missing comparison. These
+are input and output checks. Repeated documents are not independent
+observations of product quality.
+
+[retest] The 15.4 failure included missing task responses and missing
+directions. The 16.0 protocol rejects such replies but actual Haiku
+completion, physical accuracy, cost, latency and repeatability are
+unknown. No provider call, token count request or deployment.
+Retain the 13/14-item physical reference below. Use one N41B set and
+keep alternative designs separate. No A+B score from controls.
+See [local evidence](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/application-checks.json).
+
+## Detection 16 A/C contract | Floor 06 e4553e1c | 1 Jan 2027
+
+[verified offline] See the [approved 8.1 and 8.2 contract, two-way audit and limits](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/report.md).
+With the actual draft and short references, estimated input is 218,811
+tokens for A and 222,250 for C. These estimates supersede the provisional
+allowance below for these two arms. The 3,439-token difference is the
+observation suffix for 52 pairs. Local SDK serialization and synthetic
+output checks passed. These were draft estimates before application integration.
+The owner approved the shared prompt and schema on 1 Jan 2027.
+The [physical scoring reference](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-physical-review.md) records the owner decision to accept 13 or 14 items depending on N26. Each other item sheet contributes one. The owner approved 1 set for N41B across the two alternative designs. Evidence grades remain provisional.
+
+## Membership input budget | Floor 06 e4553e1c | proposed Detection 16 comparison
+
+[verified locally] Replayed the unfiltered 7.10 queue from the saved Floor
+06 inventory. ID order, endpoints, measurements, crop sizes and evidence
+for all four criteria matched the saved record. Version 15.3 previously
+resolved 26 pairs locally and issued 90 to Haiku. Each proposed input has
+90 Q and 26 X, in order. It preserves all 99 earlier images byte for byte
+and restores three crops, for 89 islands and 13 page overviews. All 989
+measurements for 52 islands, OCR, page and document context, Type, Role,
+bounds and the inventory are common. No routing labels, fixed groups,
+ownership decisions or supplementary pair rankings are included.
+
+| Scenario | Data estimate | Input including allowance |
+| --- | ---: | ---: |
+| A. Queue with ID and endpoints | 213,983 | 220,231 |
+| B. A plus documentary, geometric and structural observations | 214,665 | 220,913 |
+| C. B plus corresponding measurement IDs | 219,277 | 225,526 |
+| D. C plus the 7.5 score field for each pair | 220,059 | 226,307 |
+
+Use measure_membership_input on the serialized data. There are 114,575
+image patches. The text worklist adds about 2,695 tokens. B has observations
+for 23 pairs. C has 52, including 48 with measured correspondences. Compare
+A and C first. B isolates the effect of adding dimension matches to the
+other observations. D isolates score visibility against C. The worklist
+itself is constant, so none of these arms tests candidate selection.
+
+The common allowance of about 6,250 tokens uses the serialized size of
+the earlier contract-low prompt and output configuration. The 16 contract
+is undecided. The same estimator gave 225,998 and 219,535 on the two
+archived requests with actual 225,220 and 218,618 input tokens. This
+calibration does not guarantee the same error on new inputs. No generation,
+provider token count, quality test or elapsed time measurement for 16.
+
+## Short island references | Floor 06 e4553e1c
+
+[verified offline, sizing only] The proposed "page.view" string aliases
+round-tripped 89 island IDs, the endpoints and order of all 116 Q/X
+pairs and 989 scoped measurement IDs. Numeric and foreign keys failed
+the lookup. No OCR literal contained a previous full island ID. Replacing
+the island references in the archived sizing inputs and image captions,
+with the same prompt/schema size allowance, reduces A from 220,231 to
+215,934 (868 references) and C from 225,526 to 219,383 (1,241 references).
+Use typed mappings in the adapter. Never search free text for decimal
+numbers to expand as IDs. This probe did not change the adapter or
+measure billable usage, output accuracy or latency.
+
+## Membership response sizing | Floor 06 | proposed Detection 16 comparison
+
+[offline estimate] In the two contract-low replies for e4553e1c,
+pair_decisions took 72.33% and 74.66% of compact JSON characters.
+Each of the 90 returned pairs had one observation, averaging 94 and
+135 characters respectively. The calls returned 13,246 and 14,816
+tokens in 56.554 and 62.715 seconds. Neither passed the 8.8 gate.
+
+Size the same 116 pair slots for both input arms. Reuse actual statement
+lengths for the 90 and the positive observation average for the 26
+previously local rows. Allow 13 item slots, 39 technical IDs, 28 supporting
+and note IDs, three additional shared uses, 22 exclusions and three open
+questions for sizing only. These are not proposed physical assignments.
+The item and exception sections account for 3.7–4.6k output tokens.
+
+| Output shape | Estimated total output | Estimated model call |
+| --- | ---: | ---: |
+| One full observation for each pair | 15.7–18.7k | 60–75 s |
+| 139 observations across the 116 pairs | 17.3–20.7k | 65–81 s |
+| Two full observations per pair | 23.7–28.9k | 85–107 s |
+| Keyed verdict, criterion codes, one 48–72 character basis and refs per pair | 9.9–12.1k | 41–54 s |
+
+139 is an illustrative workload. It uses one explanation per pair and
+23 extra observations based on overlaps in the archived Python evidence.
+The future model may find different evidence. A verdict map alone costs
+about 1.1k tokens and does not show what was compared. In the earlier
+e4553e1c incident, 85 of 90 model decisions were insufficient_evidence.
+Retain a short factual basis even for a neutral finding in the proposed
+compact arm. Only 8.8 coverage and repeated physical grading can establish
+whether the concise version preserves useful distinctions.
+
+Projected compact JSON length at 0.442–0.450 tokens per character,
+calibrated from the two replies and 70575545. Assume 3.15 seconds per
+1,000 output tokens after the first token from 70575545 and 10–16 seconds
+of fixed time including residual overhead in the two historical calls.
+These are scenarios and not measured Detection 16 times or bounds.
+
+## Membership coverage before A and C | Floor 06 e4553e1c
+
+[verified locally] The 116 unique Q/X pairs touch 47 of 89 islands.
+All 39 Product View islands and eight Supporting Evidence islands occur
+in the queue. The 42 remaining islands include 20 Supporting Evidence
+islands (13 sections, three text notes, two material samples and two
+specification tables) and 22 Document Context islands. Six documentary
+relations are preserved outside Q/X in the local evidence record.
+Require explicit accounting beyond the pair list without adding pairs.
+
+Of the 116 comparisons, 88 are between product views, 24 between a
+product view and a supporting source, and four between supporting images.
+Q014 is a render and photograph. Q061 to Q063 compare renders. A shared
+subject on images cannot merge the technical owners. The archived pair
+controls label 28 compatible and 24 incompatible pairs, leaving 64
+ungraded. The floor-06 provisional geometry reference explicitly excludes
+Membership. Final item grading requires the physical item mapping.
+
+[verified locally, synthetic label changes] Rebuilt the 90 same-sheet
+comparisons for e4553e1c with finalize_detection_same_page_membership_queue.
+The endpoints matched the archived Q set. Changing only Role from Product
+View to Supporting Evidence for one island at a time removed comparisons
+in 38 of 39 trials (zero to seven fewer pairs). Either Q043 endpoint
+lost seven pairs including Q043. Switching only Type from front_elevation
+to side_elevation on either endpoint preserved the same Q set. Changing
+only Type to section for each of the eight supporting renders or photos
+removed two to six comparisons per trial. The mutations were in memory.
+This tests sensitivity of local selection, not actual classification
+accuracy, cross-sheet selection or recovery by the model.
+
+## Detection 15.4 | Floor 06 70575545 | pre-assembly audit
+
+[verified, incomplete] The failed response contained 85 comparison facts.
+All 15 pages match the 11.17 checkpoint PDF by SHA256. The archived key
+has 13 groups and 101 unordered pairs across 54 views. The failure payload
+omitted full boxes. A semantic crosswalk provisionally locates 52 views.
+Composite 004 and unanswered 055 leave eight expected pairs unresolved.
+Do not compare these counts as a final registry score.
+
+Of the 101, 14 direct pair decisions were local, 33 were sent to Haiku
+(17 correspondences and 16 differences), 46 mapped pairs were outside
+the direct queue, and eight lacked a mapped endpoint. All 22 graded
+cross-sheet comparisons reported differences. Three further positive
+observations address the shared photo outside the key. Of 21 in-key
+SOURCE witness pairs one repeats a positive and three overlap differences.
+Those witnesses do not assign ownership. Nine of 17 positives span the
+two separately labelled options on sheet 13. An isolated replay rejected
+five by partition and four for lack of independent registered patterns.
+Keep the historical card and the physical alternative scopes separate.
+
+[verified, timing only] The saved 70575545 registry records 16.662 s for
+Membership evidence extraction and 6.578 s for evaluation before Haiku.
+Request planning took 0.243 s. The model call took 68.448 s including
+10.110 s to first token and 58.338 s thereafter. These sections exclude
+upstream Detection and do not measure a completed assembly.
+
+The request included 92 crops, 13 overviews, 4,905 OCR rows and 990
+measurements. The wire estimate was 115,397 visual patches and 112,077
+non-image tokens (249,058 UTF-8 bytes), or 227,474 total. Provider usage
+was 225,310 input and 18,517 output tokens. The response covered 85 pair
+comparisons out of 104 issued pairs, with 19 handled locally. Comparison
+records alone occupied 22,495 of 41,108 characters of compact reply JSON.
+This share does not measure output tokens or predict time savings.
+
+[retest] Local keyed contract with one indexed use per directed comparison.
+The failed reply has 32 absent directions after shape-only conversion.
+Structural control coverage is separate from model quality. Fresh inference
+and full published groups remain unverified. See the integration-15.4
+folder, reference101, queue104, islands92 and contract-70575545.
+
 ## Detection 15.4 | Observation contract and Python assembly
 
 [verified offline, retest live] Compare against 15.3 staging (03e02b6)

@@ -88,7 +88,10 @@ def parse_answer(text):
             raise json.JSONDecodeError("Duplicate Membership field", text, 0)
         return obj
 
-    return json.loads(text, object_pairs_hook=unique)
+    def invalid_number(value):
+        raise json.JSONDecodeError("Non-finite Membership number", text, 0)
+
+    return json.loads(text, object_pairs_hook=unique, parse_constant=invalid_number)
 
 
 def compact(value):
@@ -105,7 +108,7 @@ def worklist(queue):
     return pairs
 
 
-def fingerprint_lines(inventory, weights, unit, rows, ledger):
+def fingerprint_lines(inventory, weights, unit, rows, ledger, *, island_refs_only=False):
     """Keep the SF ledger and original coordinates in Python. Expose citable occurrence IDs."""
     by_id = {r["fact_id"]: r for r in rows}
     yield (
@@ -120,7 +123,8 @@ def fingerprint_lines(inventory, weights, unit, rows, ledger):
         "By island [outline px,horizontal span px,measurements]. Each measurement is "
         "[occurrence ID,mm,optional axis and limits in page PDF points]. "
         "Compare ratios and corresponding axes after rotation or scale changes. The pair ID cites both endpoints. "
-        "Exact source numbers may be represented by their normalized measurement alone. Position and source mappings stay with Python. Dnnn is local to this island. For refs, expand a local suffix as islandID-Dnnn."
+        "Exact source numbers may be represented by their normalized measurement alone. Position and source mappings stay with Python. Dnnn is local to this island."
+        + ("" if island_refs_only else " For refs, expand a local suffix as islandID-Dnnn.")
     )
     for view in inventory:
         values = []
@@ -392,10 +396,21 @@ def overview_caption(page):
     )
 
 
-def check_delivery(wire, *, crops, overviews, catalog, delivery, input_audit):
+def check_delivery(wire, *, crops, overviews, catalog, input_audit, delivery=None, packet=None):
     """Compare the final provider envelope with the issued catalog and original image bytes."""
-    prompt = render_prompt(catalog, delivery, input_audit)
-    schema = contract()[1]
+    if packet is None:
+        prompt = render_prompt(catalog, delivery, input_audit)
+        schema = contract()[1]
+        full = delivery.full
+        labels = {uid: uid for uid in full}
+    else:
+        from agents.membership16.contract import build
+
+        prompt, schema, _ = build(packet.index)
+        full = set(catalog)
+        labels = packet.aliases
+        if wire["output_config"].get("effort") != "low":
+            raise ValueError("Unexpected Membership effort")
     messages = wire["messages"]
     if (
         wire["system"] != [{"type": "text", "text": prompt}]
@@ -417,7 +432,7 @@ def check_delivery(wire, *, crops, overviews, catalog, delivery, input_audit):
     originals = defaultdict(list)
     for crop in crops:
         key = crop["group_id"]
-        if key in delivery.full:
+        if key in full:
             if key not in catalog or crop["page_number"] != catalog[key]["page_number"]:
                 raise ValueError(f"Membership crop differs from inventory: {key}")
             originals[crop["page_number"]].append(crop)
@@ -428,13 +443,13 @@ def check_delivery(wire, *, crops, overviews, catalog, delivery, input_audit):
     if (
         len(crops) != len(catalog)
         or {c["group_id"] for c in crops} != set(catalog)
-        or not delivery.full <= catalog.keys()
+        or not full <= catalog.keys()
         or len(pages) != len(overviews)
         or set(pages) != required_pages
         or sorted(pages) != input_audit["overview_pages"]
-        or len(content) != 2 * (len(delivery.full) + len(pages)) + 1
-        or set(catalog) - delivery.full != set(input_audit["summarized_ids"])
-        or not (delivery.solo | delivery.sources | delivery.context) <= delivery.full
+        or len(content) != 2 * (len(full) + len(pages)) + 1
+        or set(catalog) - full != set(input_audit["summarized_ids"])
+        or (delivery is not None and not (delivery.solo | delivery.sources | delivery.context) <= full)
     ):
         raise ValueError("Missing or repeated Membership image")
 
@@ -461,7 +476,7 @@ def check_delivery(wire, *, crops, overviews, catalog, delivery, input_audit):
         for crop in originals.get(number, ()):
             key = crop["group_id"]
             check(
-                key, f"{catalog[key]['role']} {key}, PDF page {number}", crop["bytes"]
+                key, f"{catalog[key]['role']} {labels[key]}, PDF page {number}", crop["bytes"]
             )
     return {
         "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),

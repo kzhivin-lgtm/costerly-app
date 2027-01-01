@@ -452,7 +452,7 @@ def test_offline_through_file_review_and_frozen_evidence(monkeypatch):
     )
     assert snapshot["views"][0]["bbox"] == expected
     assert [fields[0] for fields in models] == [
-        "sheets", "rows", "answers" if DETECTION_1121 else "object_hypotheses"
+        "sheets", "rows", "pair_decisions" if DETECTION_1121 else "object_hypotheses"
     ]
     if DETECTION_1121:
         assert audit["membership_coverage"]["complete"] and not audit["shared_source_review"]

@@ -832,7 +832,8 @@ def run_detection_agent(
         from agents.detection_shared_sources import publish_zones
         contract = raw_registry_usage["source_zones"]
         publish_zones(contract, registry, _visual_map)
-        if contract.get("zones") and drawing_text:
+        # References cannot change the 16.0 technical partition or explicit note owners.
+        if contract.get("zones") and drawing_text and "membership_output" not in raw_registry_usage:
             published_views = [*_visual_map["visual_groups"], *_visual_map.get("_registry_owned_evidence", ())]
             drawing_text["annotation_bindings"] = bind_sheet_annotations(
                 drawing_text["annotation_regions"], drawing_text["annotation_proposals"], registry, published_views)

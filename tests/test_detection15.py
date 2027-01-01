@@ -11,7 +11,7 @@ from agents.detection_page_fusion import rectangle
 from agents.island_inventory import issue_ids, registry_projection
 from agents.membership_decisions import MembershipCoverageError, require_coverage, resolve
 from agents.membership_input import contract
-from island_fixture import card, image, mock_response, run, sheet, fact, observation
+from island_fixture import card, image, mock_response, run, sheet
 
 
 def island(key, status="Member", *, solo=False, owners=()):
@@ -121,7 +121,7 @@ def test_unissued_ids_and_unsupported_measurement_do_not_join():
     assert not r.edges and not r.coverage["complete"]
 
 
-@pytest.mark.parametrize("reply", ["complete", "incomplete", "truncated", "empty"])
+@pytest.mark.parametrize("reply", ["complete", "incomplete", "truncated", "empty", "regions", "review", "misclassified", "reuse"])
 def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, reply):
     drawings = [
         sheet(card(b=(5, 1, 120, 88)), card(b=(145, 1, 260, 88)), card("text_notes", (1, 94, 390, 180)))
@@ -155,30 +155,51 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
         assert "Page,kind,islands,notes" not in text and "SF000" not in text
         assert text.count('"Q001"') == 1 and text.count('"Grain"') == 1
         prompt = request["system"][0]["text"]
-        assert prompt.startswith(contract()[0].split("{WORKLIST}")[0])
-        assert "OPEN Q and X comparisons: 1." in prompt
-        assert f"SOLO (2): {first}, {second}" in prompt
-        assert f"SOURCE (1): {note}" in prompt
-        assert set(request["output_config"]["format"]["schema"]["properties"]) == {"answers", "issues"}
-        assert "SOLO 2, SOURCE 1." in text
-        assert re.search(rf"^{note}\|.*\|SOURCE$", text, re.M)
+        assert "Read all 1 queue rows" in prompt and "For refs, expand" not in text
+        schema = request["output_config"]["format"]["schema"]
+        assert set(schema["properties"]) == {"pair_decisions", "items", "unrelated", "review_required"}
+        assert schema["$defs"]["island_id"]["enum"] == ["1.1", "1.2", "1.3"]
+        assert '["Q001","1.1","1.2"]' in text and not any(x in text for x in issued)
+        assert re.search(r"^1\.3\|", text, re.M)
         if reply == "empty":
             return mock_response(None, request["model"], "max_tokens")
         if reply == "truncated":
             result, diagnostics = mock_response({}, request["model"], "max_tokens")
-            result.content[0].text = '{"answers": ['
+            result.content[0].text = '{"pair_decisions": {'
             return result, diagnostics
+        decision = dict(verdict="same_item", criteria=["G","S"],
+                        basis="The top joins the stepped return along its upper edge.", refs=[])
+        item = dict(item_id="I01", technical_views=["1.1","1.2"], pair_refs=["Q001"],
+                    supporting_evidence=[], basis="The face and its return form one unit.",
+                    annotations=[dict(source_id="1.3", scope="item", basis="Grain note points to lower edge.")])
+        if reply == "regions":
+            halves = [{**item,"item_id":f"I0{i+1}", "technical_views":[
+                dict(source_id="1.1",scope="region",region=box)],
+                "pair_refs":[], "annotations":[{**item["annotations"][0],"scope":"shared"}]}
+                for i,box in enumerate(([0,0,475,1000],[525,0,1000,1000]))]
+            return mock_response(dict(pair_decisions={"Q001":{**decision,"verdict":"no_direct_link"}},
+                items=halves,unrelated=[dict(source_id="1.2",reason="Only context.")],review_required=[]),request["model"])
+        if reply == "misclassified":
+            extra=dict(item_id="I02",technical_views=["1.3"],pair_refs=[],supporting_evidence=[],
+                annotations=[],basis="Despite the text label, this is a separately marked complete view.")
+            item["annotations"]=[]
+            return mock_response(dict(pair_decisions={"Q001":decision},items=[item,extra],
+                                      unrelated=[],review_required=[]),request["model"])
+        if reply == "review":
+            return mock_response(dict(pair_decisions={"Q001":decision},items=[item],unrelated=[],
+                review_required=[dict(affected_ids=["1.3"],question="Does the lower note also apply across sheets?",
+                                      alternatives=["One item", "Both items"])]),request["model"])
+        if reply == "reuse":
+            first_item={**item,"technical_views":["1.1"],"pair_refs":[]}
+            other={**item,"item_id":"I02","technical_views":["1.2"],"pair_refs":[],"annotations":[],
+                   "supporting_evidence":[dict(source_id="1.1",scope="region",region=[350,250,700,750],
+                                               basis="Detail on separate view.")]}
+            return mock_response(dict(pair_decisions={"Q001":{**decision,"verdict":"no_direct_link"}},
+                items=[first_item,other],unrelated=[],review_required=[]),request["model"])
         if reply == "incomplete":
-            return mock_response(dict(answers=[observation("Q001",fact("difference","The lower edge is visible only in the first view."))],issues=[]),request["model"])
-        return mock_response(dict(answers=[
-            observation("Q001",fact("correspondence","The upper and lower edges follow the same stepped return."),
-                        fact("correspondence","The top joins the end of the return along its upper edge.","Structural Continuity")),
-            observation(first, fact("completeness", "The complete stepped face is visible."),
-                        fact("alternative", "The other view could depict its matching end.")),
-            observation(second, fact("completeness", "Only the return is shown."),
-                        fact("alternative", "The first view shows the stepped face.")),
-            observation(note,fact("correspondence","Grain note points to the lower edge.","Documentary Relations",source_id=note,target_id=first))],
-            issues=[]),request["model"])
+            item["annotations"] = []
+        return mock_response(dict(pair_decisions={"Q001":decision},items=[item],unrelated=[],
+                                  review_required=[]),request["model"])
 
     monkeypatch.setattr(adapter, "create_claude_message_streamed", stream)
     registry = partial(
@@ -210,24 +231,49 @@ def test_joint_transport_uses_one_ocr_group_and_one_primary_call(monkeypatch, re
         return
     if reply == "incomplete":
         with pytest.raises(
-            adapter.DetectionVisualRegistryValidationError, match="island statuses 0/3"
+            adapter.DetectionVisualRegistryValidationError, match="membership review contract"
         ) as err:
             run_ordinary_membership(registry, file_bytes=b"", ocr_package=package, stage_callback=None)
         usage = err.value.usage_event
         raw = usage["raw_usage"]
         assert sent == ["primary"] and usage["status"] == "failed"
         check_receipt(raw)
-        assert raw["validation_stage"] == "membership_coverage"
-        assert raw["membership_coverage"]["answered_pairs"] == 1
-        assert raw["membership_decisions"]["pair_decisions"][0]["pair_id"] == "Q001"
+        assert raw["validation_stage"] == "membership_review_contract"
+        assert "unaccounted_source" in raw["membership_failure_detail"] and "1.3" in raw["membership_failure_detail"]
+        assert set(raw["membership_observations"]["pair_decisions"]) == {"Q001"}
         return
-    _, output, usage = run_ordinary_membership(
+    visual, output, usage = run_ordinary_membership(
         registry, file_bytes=b"", ocr_package=package, stage_callback=None
     )
     raw = usage["raw_usage"]
     check_receipt(raw)
     assert sent == ["primary"] and not raw["shared_source_review"]
+    assert not raw["membership_evidence"]["provisional"] and not raw["membership_evidence"]["ownership"]
+    result=raw["membership_output"]
+    if reply=="review":
+        assert not raw["membership_coverage"]["complete"] and result["island_statuses"][note]=="Member"
+        assert result["coverage"]["questions"]==1 and result["coverage"]["pending"]==0
+        assert raw["drawing_text"]["annotation_bindings"][0]["object_ids"]==["object-001"]
+        return
     assert raw["membership_coverage"]["complete"], raw["membership_coverage"]
+    if reply=="regions":
+        assert len(output["objects"])==2 and result["shared_sources"][first]==["I01","I02"]
+        parts = raw["membership_assembly"]["technical_regions"]
+        assert {o["visual_group_ids"][0] for o in output["objects"]}==set(parts)
+        assert set(issued).isdisjoint(parts) and all(v["source_id"]==first for v in parts.values())
+        assert len(raw["drawing_text"]["annotation_bindings"][0]["object_ids"])==2
+        return
+    if reply=="misclassified":
+        assert result["original_labels"][note]["type"]=="text_notes"
+        assert {frozenset(o["visual_group_ids"]) for o in output["objects"]}=={frozenset([first,second]),frozenset([note])}
+        return
+    if reply=="reuse":
+        from agents.detection_shared_sources import publish_zones
+        zones=raw["source_zones"]
+        publish_zones(zones,output,visual)
+        assert len(zones["zones"])==1 and not zones["unresolved"] and not zones["replaced_sources"]
+        assert set(o["visual_group_ids"][0] for o in output["objects"])=={first,second}
+        return
     assert raw["membership_contract"] == "joint_membership"
     assert raw["membership_input"]["ocr_records"] == len(facts)
     assert set(raw["membership_evidence"]["by_pair"]) == {"Q001"}

@@ -96,6 +96,12 @@ LINKS = {
         "format_document_context",
         "format_detection_v5_review_handoff",
         "membership_input",
+        "membership_variant",
+        "packet",
+        "prepare",
+        "registry_views",
+        "source_zones",
+        "annotation_bindings",
         "check_delivery",
         "assemble",
         "included",
@@ -151,6 +157,13 @@ LINKS = {
     "agents/membership_images.py#build_island_images": {"PixelMap", "_adaptive_side", "_page_image"},
     "agents/membership_delivery.py#prepare_delivery": {"compact_readings", "ambiguous_sheets", "printed_items", "Delivery"},
     "agents/membership_delivery.py#compact_readings": {"convert_stamp", "dim_ok"},
+    "agents/membership16/request.py#prepare": {
+        "worklist", "scope_ids", "compact_readings", "fingerprint_lines", "inventory_line",
+        "format_island_ocr", "format_document_context", "build", "Packet", "Compiler",
+    },
+    "agents/membership16/contract.py#build": {"schema_for", "prompt_for"},
+    "agents/membership16/handoff.py#assemble": {"compiler", "compile_payload", "Membership"},
+    "agents/membership16/output.py#Compiler": {"Draft202012Validator", "iter_errors", "resolve_region"},
     "agents/membership_input.py#prepare": {
         "prepare_delivery", "index_readings",
         "worklist", "format_island_ocr", "inventory_line", "format_document_context",
@@ -355,7 +368,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "15.4"
+        current.get("detection") != "16.0"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

@@ -96,7 +96,7 @@ def resemblance(g, h, left, right, scale, projection):
     ]
 
 
-def evaluate(doc, source, readings, pages):
+def evaluate(doc, source, readings, pages, *, observations_only=False):
     """Use only issued Q / X pairs. Extra references constrain source ownership, never seed links."""
     groups = doc["groups"]
     tech = set(doc["technical"])
@@ -163,6 +163,10 @@ def evaluate(doc, source, readings, pages):
         )
         details[p] = matches
     outside = {p: v for p, v in found.items() if p not in rows}
+    if observations_only:
+        # Detection 16 uses observations directly. Keep the old graph for offline 15.x controls.
+        return Evidence(rows, outside, {}, {}, details, {}, doc=doc, readings=readings,
+                        item_fields=documentary_data["item_fields"])
     ocr = defaultdict(set)
     for t in readings:
         for u in t.get("island_ids") or ():

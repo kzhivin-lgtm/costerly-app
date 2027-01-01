@@ -171,8 +171,12 @@ def test_source_ledger_is_required_even_for_assigned_sources():
         require_coverage(resolve(dict(payload, solo=[]), **c, routing=r))
 
 
-@pytest.fixture
-def joint_request():
+@pytest.fixture(params=["15.4 control", "16.0"])
+def joint_request(request):
+    from agents.membership16.contract import build
+    from agents.membership16.request import alias
+
+    current = request.param == "16.0"
     groups = [
         dict(group_id=f"sheet-1-view-{i}", page_number=1, representation_kind=kind, role=role)
         for i, (kind, role) in enumerate(
@@ -199,20 +203,30 @@ def joint_request():
     labeled = adapter.membership_image_inventory(
         crops, groups, {view, render, photo, fixed, hidden}, joint_membership=True
     )
-    labeled = [row for row in labeled if row["group_id"] in plan.full]
+    packet = None
     evidence = "OCR | ספה\nFingerprint\nQ001"
+    if current:
+        aliases = {uid: alias(uid) for uid in catalog}
+        packet = NS(aliases=aliases,index=dict(islands=list(aliases.values()),notes=[],pairs={"Q001":["1.1","1.2"]}))
+        labeled = [dict(row,group_id=aliases[row["group_id"]]) for row in labeled]
+        evidence = 'OCR | ספה\nFingerprint\n["Q001","1.1","1.2"]'
+    else:
+        labeled = [row for row in labeled if row["group_id"] in plan.full]
     content = adapter.build_detection_v5_membership_content_blocks(
         view_crops=labeled, page_context_images=pages, user_text=evidence, joint_membership=True
     )
     audit = dict(
-        summarized_ids=[hidden],
+        summarized_ids=[] if current else [hidden],
         overview_pages=[1, 2],
         open_pairs=1,
         independent_notes=[],
         evidence_sha256=hashlib.sha256(evidence.encode()).hexdigest(),
     )
-    prompt = membership_input.render_prompt(catalog, plan, audit)
-    schema = membership_input.contract()[1]
+    if current:
+        prompt, schema, _ = build(packet.index)
+    else:
+        prompt = membership_input.render_prompt(catalog, plan, audit)
+        schema = membership_input.contract()[1]
     request = dict(
         membership_stage="primary",
         model=adapter.CLAUDE_HAIKU_MODEL,
@@ -226,7 +240,8 @@ def joint_request():
         crops=crops,
         overviews=pages,
         catalog=catalog,
-        delivery=plan,
+        delivery=None if current else plan,
+        packet=packet,
         input_audit=audit,
     )
     return request, verify
@@ -234,7 +249,8 @@ def joint_request():
 
 def test_final_membership_body_reaches_sdk_exactly_once(joint_request):
     request, verify = joint_request
-    plan = adapter.plan_membership_request(request, [(64, 64)] * 7, pytest.fail, verify_delivery=verify)
+    current = verify.keywords["packet"] is not None
+    plan = adapter.plan_membership_request(request, [(64, 64)] * (8 if current else 7), pytest.fail, verify_delivery=verify)
     receipt = plan["delivery"]
     seen = []
 
@@ -248,14 +264,25 @@ def test_final_membership_body_reaches_sdk_exactly_once(joint_request):
         assert body["output_config"]["effort"] == receipt["effort"] == "low"
         content = body["messages"][0]["content"]
         assert "all comparisons" in content[0]["text"]
-        assert [v["text"] for v in content[2:10:2]] == [
-            "Product View sheet-1-view-1, PDF page 1",
-            "Supporting Evidence sheet-1-view-2, PDF page 1",
-            "Supporting Evidence sheet-1-view-3, PDF page 1",
-            "Document Context sheet-1-view-4, PDF page 1",
-        ]
+        if current:
+            assert [v["text"] for v in content[2:10:2]] == [
+                "Product View 1.1, PDF page 1", "Supporting Evidence 1.2, PDF page 1",
+                "Supporting Evidence 1.3, PDF page 1", "Document Context 1.4, PDF page 1",
+            ]
+            assert content[12]["text"] == "Product View 2.1, PDF page 2"
+            assert content[14]["text"] == "Product View 2.2, PDF page 2"
+            assert body["output_config"]["format"]["schema"] == request["output_config"]["format"]["schema"]
+            assert body["system"] == request["system"]
+        else:
+            assert [v["text"] for v in content[2:10:2]] == [
+                "Product View sheet-1-view-1, PDF page 1",
+                "Supporting Evidence sheet-1-view-2, PDF page 1",
+                "Supporting Evidence sheet-1-view-3, PDF page 1",
+                "Document Context sheet-1-view-4, PDF page 1",
+            ]
         assert content[10]["text"].startswith("PDF page 2 full-page context")
-        assert content[12]["text"] == "Product View sheet-2-view-1, PDF page 2"
+        if not current:
+            assert content[12]["text"] == "Product View sheet-2-view-1, PDF page 2"
         assert receipt["image_order"] == [
             "page-1",
             "sheet-1-view-1",
@@ -264,7 +291,7 @@ def test_final_membership_body_reaches_sdk_exactly_once(joint_request):
             "sheet-1-view-4",
             "page-2",
             "sheet-2-view-1",
-        ]
+        ] + (["sheet-2-view-2"] if current else [])
         raise Captured
 
     with httpx.Client(transport=httpx.MockTransport(intercept)) as http:
@@ -329,9 +356,8 @@ def test_malformed_delivery_stops_before_count_or_generation(joint_request, defe
     elif defect == "prompt":
         request["system"][0]["text"] += " Only use fixed pairs."
     elif defect == "schema":
-        request["output_config"]["format"]["schema"]["properties"]["answers"]["items"][
-            "description"
-        ] = "Skip."
+        field = "items" if verify.keywords["packet"] else "answers"
+        request["output_config"]["format"]["schema"]["properties"][field]["items"]["description"] = "Skip."
     elif defect == "extra message":
         request["messages"].append(request["messages"][0])
     monkeypatch.setattr(adapter, "get_anthropic_client", lambda: pytest.fail("client reached"))
@@ -342,6 +368,16 @@ def test_malformed_delivery_stops_before_count_or_generation(joint_request, defe
 def test_issued_prompt_and_schema_share_the_exact_tasks_and_vocabulary(joint_request):
     request, check = joint_request
     prompt = request["system"][0]["text"]
+    if check.keywords["packet"]:
+        schema = request["output_config"]["format"]["schema"]
+        assert schema["required"] == ["pair_decisions", "items", "unrelated", "review_required"]
+        assert schema["properties"]["pair_decisions"]["required"] == ["Q001"]
+        assert schema["$defs"]["decision"]["required"] == ["verdict", "criteria", "basis", "refs"]
+        assert "pair_refs" in schema["$defs"]["item"]["required"]
+        assert all(name in prompt for name in schema["$defs"]["decision"]["properties"]["verdict"]["enum"])
+        assert all(field not in prompt for field in ("SOLO", "SOURCE (", "FIXED", "task_id"))
+        return
+    # Retain the archived observation contract for comparative replays only.
     assert "OPEN Q and X comparisons: 1." in prompt
     assert "SOLO (1): sheet-1-view-1" in prompt
     assert "SOURCE (2): sheet-1-view-2, sheet-1-view-3" in prompt

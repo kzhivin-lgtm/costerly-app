@@ -45,8 +45,12 @@ def fact(kind, text, criterion="Geometric & Visual Compatibility", **fields):
 
 
 def solo_membership(group_id):
-    return dict(answers=[observation(group_id, fact("completeness","Complete dimensioned elevation."),
-        fact("alternative","No other views on this drawing."))],issues=[])
+    from agents.membership16.request import alias
+
+    return dict(pair_decisions={}, items=[
+        dict(item_id="I01", technical_views=[alias(group_id)], pair_refs=[], supporting_evidence=[],
+             annotations=[], basis="Complete dimensioned elevation with no competing view.")
+    ], unrelated=[], review_required=[])
 
 
 def mock_response(value, model, reason="end_turn"):
