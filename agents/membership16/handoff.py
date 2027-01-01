@@ -11,6 +11,9 @@ from .contract import CRITERIA
 
 def assemble(payload, *, packet, catalog, diagnostics, assemblies=None):
     output = packet.compiler.compile_payload(payload, assemblies=assemblies)
+    if "review_context" in diagnostics:
+        for issue, detail in zip(output["review_required"], diagnostics.pop("review_context"), strict=True):
+            issue.update(detail)
     diagnostics["output"] = output
     decisions = output["pair_decisions"]
     edges, links, notes, included = [], [], [], set()
@@ -127,7 +130,28 @@ def assemble(payload, *, packet, catalog, diagnostics, assemblies=None):
         complete=not output["review_required"],
         review_required=output["review_required"],
     )
+    if assemblies is not None:
+        coverage["pending_items"] = sorted({
+            i for issue in output["review_required"] if issue.get("scope") == "item"
+            for i in issue["item_ids"]
+        })
+        coverage["unmapped_observations"] = len(diagnostics.get("unmapped_observations", []))
+        coverage["complete"] &= not coverage["unmapped_observations"]
     return Membership(edges, [], links, notes, included, cross, coverage)
+
+
+def bind_review_objects(output, anchor_to_object_id):
+    """Bind provisional item IDs through their views, independently of Registry enumeration."""
+    mapping = {}
+    for item in output["items"]:
+        ids = {anchor_to_object_id[v["source_id"]] for v in item["technical_views"]}
+        if len(ids) != 1:
+            raise ValueError("Membership item spans multiple Registry objects")
+        mapping[item["item_id"]] = ids.pop()
+    for issue in output["review_required"]:
+        issue["object_ids"] = sorted({mapping[i] for i in issue["item_ids"]})
+    return sorted({o for issue in output["review_required"] if issue["scope"] == "item"
+                   for o in issue["object_ids"]})
 
 
 def registry_views(groups, included, projections):

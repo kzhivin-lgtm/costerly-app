@@ -21,6 +21,7 @@ from . import recipes
 from .contract import CRITERIA
 from .output import check, check_strings, unique
 from .request import digest, enc, require
+from .review import Review
 
 
 def preview(image, cap):
@@ -362,7 +363,8 @@ class Assembly:
         observations.extend(
             [
                 "Drawings addressing the same views with matching overall spans " + enc(self.sets),
-                "Layout separates " + enc(sorted(self.limits)),
+                "Layout separates [pair, views]. Within one product put the two views in distinct options. "
+                + enc([[k, *self.idx["pairs"][k]] for k in sorted(self.limits)]),
                 "Complementary projections "
                 + enc(sorted([self.aliases[x] for x in tri] for tri in self.ev.doc["tri"])),
                 "Pointers or registered spans [source,views] "
@@ -415,6 +417,8 @@ class Assembly:
                 m[1],
             ):
                 headings[m[1].casefold()][m[2]] = (x, source)
+        if not headings:
+            return []
         # Require both complete aligned columns and repeated headings. Never use
         # dimensional similarity across alternatives as an identity edge.
         parts = [{u} for u in views]
@@ -454,8 +458,11 @@ class Assembly:
         return []
 
     def group(self, reply):
+        self.review = Review(self)
+        self.unresolved = set()
+        reply = self.review.technical(reply)
         self.validate(reply, recipes.TECHNICAL)
-        self.questions = list(reply["uncertain"])
+        self.questions = self.review.questions
         assigned = [v for group in reply["groups"] for v in group["views"]] + reply["support_only"]
         unique(assigned, "view")
         check(set(assigned) <= self.catalog.keys() - self.admin, "unissued_view")
@@ -518,35 +525,15 @@ class Assembly:
                 ):
                     members.remove(v)
                     self.reports.setdefault("to_ownership", {})[v] = "attachment in a technical set"
-            check(members, "empty_technical_group")
-            parts = proposal["options"]
-            flat = [v for p in parts for v in p]
-            unique(flat, "alternative")
-            check(
-                len(parts) != 1 and all(parts) and set(flat) <= set(members),
-                "invalid_options",
-            )
-            inferred = self.partitions(members)
-            if inferred:
-                if parts:
-                    check(
-                        set(map(frozenset, parts)) == set(map(frozenset, inferred)),
-                        "different_options",
-                    )
-                else:
-                    self.reports.setdefault("recovered_options", []).append(inferred)
-                parts = inferred
-            option = {v: j for j, p in enumerate(parts) for v in p}
-            for k in self.limits:
-                a, b = self.idx["pairs"][k]
-                if a in members and b in members:
-                    check(
-                        a in option and b in option and option[a] != option[b],
-                        "unresolved_partition",
-                        k,
-                    )
+            if not members:
+                continue
+            if all(requires_technical_attachment(self.catalog[v]["representation_kind"]) for v in members):
+                self.review.ask("standalone_attachment", members)
+                continue
+            parts = self.review.options(members, proposal["options"])
             witnesses = self.order_views(set(proposal["witnesses"]) - set(members))
             groups.append(dict(proposal, views=members, witnesses=witnesses, options=parts))
+        check(groups, "no_usable_technical_group")
         groups.sort(key=lambda g: self.positions[g["views"][0]])
         self.groups = {f"I{i:02}": g for i, g in enumerate(groups, 1)}
         self.owner = {u: i for i, g in self.groups.items() for u in g["views"]}
@@ -557,13 +544,10 @@ class Assembly:
         ]
         for k in self.reports["conflicts"]:
             a, b = self.idx["pairs"][k]
-            self.questions.append(
-                {
-                    "affected_ids": [a, b],
-                    "question": "Do the measured relationships cross an item boundary? "
-                    + self.measured[k]["basis"],
-                    "alternatives": ["separate items", "one assembly"],
-                }
+            self.review.ask(
+                "measured_split", [a, b], scope="item", pairs=[k],
+                question="Do the measured relationships cross an item boundary? " + self.measured[k]["basis"],
+                alternatives=["separate items", "one assembly"],
             )
         self.remaining = self.order_views(
             self.full.keys() - self.owner.keys() - self.admin - (held & set(self.tech))
@@ -611,7 +595,7 @@ class Assembly:
         crops = {s: base64.b64decode(self.images[f[s]]["source"]["data"]) for s in prior if f[s] in self.images}
         with native.evidence(self.pdf, self.frames, crops) as (media, pdf):
             for case in self.reports["corner_proofs"] or [None]:
-                if case and len({owner.get(v) for v in case["views"]}) != 1:
+                if case and (not set(case["views"]) <= tech or len({owner[v] for v in case["views"]}) != 1):
                     continue
                 actions, measurements = corner.assess(
                     self.context,
@@ -627,6 +611,10 @@ class Assembly:
                 self.reports.setdefault("source_measurements", {}).update(measurements)
                 for s, row in actions.items():
                     facts[s] = {k: row[k] for k in ("rule", "target", "refs")}
+        facts = {
+            s: row for s, row in facts.items()
+            if f.get(s) in self.remaining and (not row["target"] or row["target"] in tech)
+        }
         self.reports["source_facts"] = facts
         return {
             f[s]: row["rule"] + (" on " + self.owner[f[row["target"]]] if row["target"] else "")
@@ -732,6 +720,7 @@ class Assembly:
         )
 
     def payload(self, reply):
+        reply = self.review.ownership(reply)
         self.validate(reply, recipes.ownership_schema(self.targets, list(self.groups)))
         uses = {
             "uncertain": reply["uncertain"],
@@ -740,12 +729,15 @@ class Assembly:
             "unrelated": [],
         }
         for row in [*self.fixed.values(), *reply["assignments"]]:
-            unique(row["owners"], "owner")
+            unique(row.get("owners", []), "owner")
             s = row["source"]
             kind = row["kind"]
             check(s in self.remaining, "unexpected_assignment", s)
             if kind == "unrelated":
-                check(not row["owners"] and "region" not in row, "owned_exclusion", s)
+                check(not row.get("owners") and "region" not in row, "owned_exclusion", s)
+                if any(s in q["affected_ids"] for q in self.questions):
+                    self.review.ask("overlapping_exclusion", [s])
+                    continue
                 uses["unrelated"].append({"source": s, "reason": row["basis"]})
                 continue
             check(row["owners"], "empty_owners", s)
@@ -781,8 +773,11 @@ class Assembly:
             same = a in self.owner and self.owner.get(b) == self.owner[a]
             opts = self.groups[self.owner[a]]["options"] if same else []
             across = any(a in x for x in opts) and any(b in x and a not in x for x in opts)
+            blocked = same and a in self.unresolved
             pair_scope[key] = (
-                "different_options"
+                "unresolved_partition"
+                if blocked
+                else "different_options"
                 if across
                 else "same_assembly"
                 if same
@@ -791,7 +786,7 @@ class Assembly:
                 else "source_comparison"
             )
             basis = "D/M/G/S screening: " + self.status[p] + ". No independent direct proof."
-            if key in self.limits or across:
+            if blocked or key in self.limits or across:
                 basis = "Separate alternatives or layout partitions. No direct identity."
             elif same and key in self.measured:
                 comparisons[key] = dict(pair_id=key, verdict="same_item", **self.measured[key])
@@ -810,6 +805,9 @@ class Assembly:
             }
         targets = set(self.remaining)
         assigned = set()
+        uses_by_owner = defaultdict(int)
+        for use in reply["uses"] + reply["annotations"]:
+            uses_by_owner[use["source"], use["item"]] += 1
         for slot, field in [
             ("uses", "supporting_evidence"),
             ("annotations", "annotations"),
@@ -828,7 +826,7 @@ class Assembly:
                         claim.update(scope="region")
                 # Use a directed comparison only when a measured pointer explicitly identifies
                 # an actual owner view. Never infer a random endpoint from group membership.
-                if slot == "uses":
+                if slot == "uses" and uses_by_owner[u, i] == 1 and "region" not in use:
                     for k, (a, b) in self.idx["pairs"].items():
                         if u not in (a, b):
                             continue
@@ -852,22 +850,16 @@ class Assembly:
                             criteria=[code],
                         )
                         if "pair_id" not in claim:
-                            claim.pop("source_id")
-                            claim.pop("basis")
-                            claim["pair_id"] = k
+                            claim = {"pair_id": k}
                 items[i][field].append(claim)
         excluded = [{"source_id": x["source"], "reason": x["reason"]} for x in reply["unrelated"]]
         check(all(x["source_id"] in targets for x in excluded), "unexpected_exclusion")
         excluded.extend(
             {"source_id": u, "reason": "Administrative document context"} for u in self.order_views(self.admin)
         )
-        issues = list(self.questions) + reply["uncertain"]
-        pending = {u for q in reply["uncertain"] for u in q["affected_ids"]}
-        check(
-            pending <= set(self.targets) | self.owner.keys()
-            and all(set(q["affected_ids"]) & set(self.targets) for q in reply["uncertain"]),
-            "issue_target",
-        )
+        issues = self.questions
+        pending = {u for q in issues for u in q["affected_ids"]}
+        self.review.receipt()
         missing = targets - assigned - pending - {x["source_id"] for x in excluded}
         check(not missing, "missing_ownership", sorted(missing))
         self.reports["ownership_targets"] = self.targets

@@ -61,7 +61,7 @@ def test_shared_database_separate_server(shared, monkeypatch):
     assert commit == SHA and env["COSTERLY_PUBLIC_URL"] == staging.PUBLIC + "/"
     monkeypatch.setenv("COSTERLY_DETECTION_VERSION", env["COSTERLY_DETECTION_VERSION"])
     flags = runpy.run_path(str(Path(__file__).resolve().parents[1] / "agents/detection_version.py"))
-    assert env["COSTERLY_DETECTION_VERSION"] == flags["VERSION"] == "16.1"
+    assert env["COSTERLY_DETECTION_VERSION"] == flags["VERSION"] == "16.2"
     assert flags["STAGED_MEMBERSHIP"] and flags["JOINT_MEMBERSHIP"]
     assert env["COMPANY_AUTH_ENABLED"] == "true"
     for name in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"):

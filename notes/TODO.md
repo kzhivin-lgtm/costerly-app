@@ -4793,10 +4793,26 @@ independent technical answers and two independent residual ownership
 answers produce the same 13 complete physical items after Python checks.
 One group for the coordinated N26 set. Preserve two options within N41B.
 The historical 16.0 and 15.4 controls remain available.
-[Active, P1] Owner authorized isolated QA deployment on 1 January. Check
-the exact commit on the wrapper and Railway, process the original Floor 06
-PDF, compare the physical inventory and verify File Review. Track the
-[QA evidence](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-1/staging/) separately from the fixed-input runs. No production approval.
+[Verified, 1 January] Isolated QA deployed 22fd208. The wrapper and
+Railway matched. Both release gates and 11 local browser suites passed.
+[Active, P1] Fresh [Floor 06 staging run a0d461c8](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-1/staging/report.md)
+failed before File Review. Ownership supplied all 28 sources, but the
+schema admitted unrelated source 1.1 with owner I01 and region whole.
+Python stopped at owned_exclusion. Require coherent exclusions on the
+wire and preserve the strict validator. Recheck technical omissions and
+conflicting dispositions from the separate partial OCR diagnostic.
+The separate local run with complete OCR failed at unresolved_partition
+Q110 on the sheet 13 options before Ownership. Verify both options
+inside N41B. Repeat the physical check through File Review. No production approval.
+[Active, P1, Detection 16.2] Owner approved scoped review and isolated staging.
+Preserve independent groups while holding the disputed source or partition
+for review. Verify both fresh N27 splits against the shared plan. See the
+[raw groups](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-1/staging/raw-groups.json).
+[Verified locally](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/report.md) The two previous errors now yield scoped questions.
+Both paid control pairs on e4553e1c matched the complete 13-item key.
+The staging replay accounts for 88 sources and 136 pairs. The separate
+technical-only replay never had an ownership response. Verify the deployed
+revision, a fresh island inventory, N27 and N41B before acceptance.
 [Pending, P1] Owner acceptance and a fresh upstream control on a different
 document with its own physical map. Test competing products on a sheet,
 cross-sheet views and scoped references. The 22 inventory controls are

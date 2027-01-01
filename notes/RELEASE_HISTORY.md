@@ -5,6 +5,14 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 16.2 · 1 January 2027 · isolated staging
+
+[Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)
+
+- Separate unrelated sources, visual evidence and written instructions. Preserve scoped review for missing or conflicting sources, splits and unresolved alternatives.
+- Keep the two-call limit, the original answers, the strict compiler and explicit item-to-object mapping. Review does not change quantity.
+- Previous staging revision 22fd208. Labor remains at 14.3. Physical acceptance on fresh upstream recognition is pending.
+
 ## Detection 16.1 · 1 January 2027 · isolated staging candidate
 
 [Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)

@@ -1,4 +1,4 @@
-"""Offline controls for the two-stage 16.1 contract. No project-specific labels."""
+"""Offline controls for the two-stage 16.2 contract. No project-specific labels."""
 
 import base64
 from copy import deepcopy
@@ -11,7 +11,7 @@ from PIL import Image
 from agents import compact_json
 from agents.membership16.contract import schema_for
 from agents.membership16.handoff import assemble
-from agents.membership16.output import Compiler, Violation
+from agents.membership16.output import Compiler
 from agents.membership16.request import digest
 from agents.membership16.staged import Assembly
 
@@ -94,7 +94,7 @@ def owner(s, i, kind="evidence", **kw):
 def finish(asm, assignments, issues=()):
     reply = {"assignments": assignments, "uncertain": list(issues)}
     payload = asm.payload(reply)
-    audit = {}
+    audit = asm.reports
     m = assemble(
         payload, packet=asm.packet, catalog=asm.context["catalog"], diagnostics=audit, assemblies=asm.groups
     )
@@ -117,12 +117,12 @@ def test_prompt_schema_and_delivery_coincide():
     for t, sha, fields in [
         (
             first,
-            "fd39a0b6ec931a3b2394aeb4e9977edb7cbba2b86d06b8ee16ad929448fbce65",
+            "c79c5208a76ab8d1def2603b0dd8b8a05b1a9d8ef342a4779386b456b615d26d",
             "groups views criteria basis witnesses options support_only uncertain affected_ids question alternatives",
         ),
         (
             second,
-            "0cb44ea89752e3ae269307b5ee624466c0792aafec664dda8c5d29373104318d",
+            "3665aafd30324cdd306a1e32b2a32fb5e8b1e940c5b5c3fc2d6ef61cbc296546",
             "assignments source owners kind basis region uncertain affected_ids question alternatives",
         ),
     ]:
@@ -136,6 +136,8 @@ def test_prompt_schema_and_delivery_coincide():
                 assert set(schema["properties"]) - set(schema["required"]) <= {"region"}
                 for row in schema["properties"].values():
                     visit(row)
+            for branch in schema.get("anyOf", []):
+                visit(branch)
             if "items" in schema:
                 visit(schema["items"])
 
@@ -185,8 +187,14 @@ def test_separate_options_are_never_direct_identity_edges():
     assert not m.edges and len(d["item_components"]) == 1
     assert len(d["output"]["items"][0]["options"]) == 2
     assert a.reports["pair_scope"] == {"Q001": "different_options"}
-    with pytest.raises(Violation, match="unresolved_partition"):
-        a.group(technical(group(["2.1", "2.2"])))
+    a.group(technical(group(["2.1", "2.2"])))
+    a.ownership()
+    m, d = finish(a, [owner("2.3", ["I01"]), owner("2.10", ["I01"], "item")])
+    assert not m.edges and not m.coverage["complete"]
+    assert m.coverage["pending_items"] == ["I01"]
+    issue, = m.coverage["review_required"]
+    assert issue["reason"] == "unresolved_partition" and issue["pair_ids"] == ["Q001"]
+    assert d["output"]["items"][0]["options"] == []
 
 
 @pytest.mark.parametrize(
@@ -198,25 +206,34 @@ def test_separate_options_are_never_direct_identity_edges():
     ],
 )
 def test_no_silent_group_repair(views, why):
-    with pytest.raises(Violation, match=why):
-        example().group(technical(group(views)))
+    a = example()
+    a.group(technical(group(views)))
+    a.ownership()
+    m, _ = finish(a, [owner("2.3", ["I01"]), owner("2.10", ["I01"], "item")])
+    assert not m.coverage["complete"]
+    assert [q["reason"] for q in m.coverage["review_required"]] == [why]
+    assert m.included <= set(a.full.values()) and len(m.included) == len(set(views) & a.full.keys())
 
 
 @pytest.mark.parametrize(
     "extra,why",
     [
         ([], "missing_ownership"),
-        ([owner("2.1", ["I01"])], "reply_schema"),
+        ([owner("2.1", ["I01"])], "unexpected_assignment"),
         ([owner("2.3", ["I01"]), owner("2.3", ["I01"])], "duplicate_use"),
-        ([owner("2.3", ["I03"])], "reply_schema"),
+        ([owner("2.3", ["I03"])], "invalid_assignment"),
         ([owner("2.3", ["I01"], "unrelated")], "owned_exclusion"),
         ([owner("2.3", [])], "empty_owners"),
         ([owner("2.3", ["I01"], region=[1, 1, 20, 1001])], "region_bounds"),
     ],
 )
 def test_ownership_must_be_issued_and_complete(extra, why):
-    with pytest.raises(Violation, match=why):
-        finish(both(), [owner("2.10", ["I01"], "item"), *extra])
+    a = both()
+    m, d = finish(a, [owner("2.10", ["I01"], "item"), *extra])
+    assert not m.coverage["complete"] and m.coverage["pending_ids"] == [a.full["2.3"]]
+    assert why in {q["reason"] for q in m.coverage["review_required"]}
+    assert not m.links and not d["output"]["unrelated"]
+    assert len(m.annotations) == 1 and len(m.included) == 2
 
 
 def test_uncertainty_is_not_an_exclusion_or_an_implicit_owner():
@@ -228,3 +245,131 @@ def test_uncertainty_is_not_an_exclusion_or_an_implicit_owner():
     )
     assert not m.coverage["complete"] and m.coverage["pending_islands"] == 1
     assert not m.links and not d["output"]["unrelated"]
+
+
+def test_wire_separates_exclusions_evidence_and_scoped_text():
+    from jsonschema import Draft202012Validator
+
+    a = both()
+    schema = a.ownership().schema
+    validator = Draft202012Validator(schema)
+
+    def accepted(row):
+        return validator.is_valid({"assignments": [row], "uncertain": []})
+
+    exclusion = {"source": "2.3", "kind": "unrelated", "basis": "Administrative label"}
+    assert accepted(exclusion)
+    assert not accepted(dict(exclusion, owners=[]))
+    assert not accepted(dict(exclusion, owners=["I01"], region="whole"))
+    assert not accepted(owner("2.3", ["I01"], region="whole"))
+    assert accepted(owner("2.10", ["I01"], "item", region="match finish"))
+    assert not accepted(owner("2.1", ["I01"]))
+    assert not accepted(owner("2.3", ["I05"]))
+
+
+def test_two_local_conflicts_keep_the_other_item_and_map_by_view():
+    from agents.membership16.handoff import bind_review_objects
+    from agents.membership_decisions import require_coverage
+
+    a = example()
+    first = technical(group(["2.1"], [["2.1"], ["2.1"]]), group(["2.2"]))
+    before = deepcopy(first)
+    a.group(first)
+    a.ownership()
+    rows = [owner("2.3", ["I01"], "unrelated", region="whole"), owner("2.10", ["I02"], "item")]
+    copy = deepcopy(rows)
+    m, audit = finish(a, rows)
+    assert first == before and rows == copy
+    require_coverage(m)
+    output = audit["output"]
+    assert len(output["items"]) == 2 and len(m.annotations) == 1
+    assert not output["unrelated"] and not m.links
+    assert output["island_statuses"][a.full["2.3"]] == "Need Review"
+    assert m.coverage["pending_items"] == ["I01"] and not m.coverage["complete"]
+    assert bind_review_objects(output, {a.full["2.1"]: "second", a.full["2.2"]: "first"}) == ["second"]
+    assert {(r["scope"], r["reason"]) for r in output["review_required"]} == {
+        ("item", "invalid_options"), ("island", "owned_exclusion")
+    }
+
+
+def test_only_valid_region_of_shared_source_reaches_registry():
+    a = both()
+    m, audit = finish(a, [owner("2.3", ["I01"], region=[0, 0, 500, 1000]),
+                          owner("2.3", ["I02"], region=[500, 0, 1200, 1000]),
+                          owner("2.10", ["I02"], "item")])
+    assert not m.coverage["complete"] and m.coverage["pending_islands"] == 0
+    assert len(m.links) == 1 and m.links[0]["anchor"] == a.full["2.1"]
+    assert m.links[0]["location"]["page_box"] == [10, 20, 60, 220]
+    assert not audit["output"]["shared_sources"]
+    assert m.coverage["review_required"][0]["reason"] == "region_bounds"
+
+
+@pytest.mark.parametrize("rows,code", [
+    ([owner("2.3", ["I01"]), dict(source="2.3", kind="unrelated", basis="Label")], "overlapping_exclusion"),
+    ([owner("2.3", ["I01", "I01"])], "duplicate_owner"),
+    ([owner("2.3", ["I01"], "shared")], "shared_without_other_owner"),
+    ([owner("2.3", ["I01", "I02"], "item")], "repeated_item_note"),
+    ([owner("2.3", ["I01"], "item", region="absent")], "unavailable_text_fragment"),
+    ([owner("2.3", ["I01"]), owner("2.3", ["I02"], region=[1, 2, 3, 4])], "whole_partial_overlap"),
+    ([owner("2.3", ["I01"], region="whole")], "invalid_assignment"),
+    ([owner("2.3", ["I01"], region=[1, 2])], "region_shape"),
+    ([owner("2.3", ["I01"], region=[True, 0, 5, 6])], "invalid_assignment"),
+])
+def test_quarantined_evidence_is_neither_used_nor_excluded(rows, code):
+    a = both()
+    m, audit = finish(a, [*rows, owner("2.10", ["I02"], "item")])
+    assert not m.links and len(m.annotations) == 1 and not audit["output"]["unrelated"]
+    assert [r["reason"] for r in m.coverage["review_required"]] == [code]
+    assert m.coverage["pending_ids"] == [a.full["2.3"]]
+
+
+def test_witness_is_not_a_disposition_and_shared_view_is_not_arbitrarily_owned():
+    for first, reason in [
+        (technical(dict(group(["2.1"]), witnesses=["2.2"])), "missing_view"),
+        (technical(group(["2.1", "2.2"]), group(["2.2"])), "conflicting_view"),
+    ]:
+        a = example()
+        a.group(first)
+        a.ownership()
+        m, audit = finish(a, [owner("2.3", ["I01"]), owner("2.10", ["I01"], "item")])
+        assert m.coverage["pending_ids"] == [a.full["2.2"]]
+        assert m.coverage["review_required"][0]["reason"] == reason
+        assert m.included == {a.full["2.1"]} and not m.edges
+        assert audit["output"]["coverage"]["accounted"] == 4
+
+
+def test_partition_blocks_all_identity_proofs_and_split_keeps_both_groups():
+    a = example()
+    a.measured["Q001"] = dict(basis="Corresponding span", criteria=["M"], refs=[])
+    a.limits.add("Q001")
+    a.group(technical(group(["2.1", "2.2"])))
+    a.ownership()
+    m, d = finish(a, [owner("2.3", ["I01"]), owner("2.10", ["I01"], "item")])
+    assert not m.edges and d["pair_scope"]["Q001"] == "unresolved_partition"
+    assert d["output"]["pair_decisions"]["Q001"]["verdict"] == "no_direct_link"
+    b = example()
+    b.measured = a.measured
+    b.group(technical(group(["2.1"]), group(["2.2"])))
+    b.ownership()
+    m, d = finish(b, [owner("2.3", ["I01", "I02"]), owner("2.10", ["I01"], "item")])
+    assert len(d["item_components"]) == 2 and not m.edges
+    assert m.coverage["pending_items"] == ["I01", "I02"]
+    assert m.coverage["review_required"][0]["reason"] == "measured_split"
+
+
+def test_global_failures_still_stop_and_strict_compiler_rejects_an_omission():
+    from agents.membership16.output import Violation, parse
+
+    with pytest.raises(Violation, match="json"):
+        parse('{"groups":')
+    with pytest.raises(Violation, match="duplicate_key"):
+        parse('{"groups":[],"groups":[]}')
+    with pytest.raises(Violation, match="no_usable_technical_group"):
+        example().group(technical(group(["99.22"])))
+    with pytest.raises(Violation, match="reply_schema"):
+        both().payload({"assignments": None, "uncertain": []})
+    a = both()
+    out = a.payload({"assignments": [], "uncertain": []})
+    out["review_required"] = []
+    with pytest.raises(Violation, match="unaccounted_source"):
+        a.packet.compiler.compile_payload(out, assemblies=a.groups)

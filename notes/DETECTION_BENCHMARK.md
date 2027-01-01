@@ -1,5 +1,17 @@
 # Detection Agent benchmark
 
+## Detection 16.2 Floor 06 on 1 January 2027
+
+[Verified controls](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/report.md) Two fresh pairs of Haiku answers on
+fixed e4553e1c input yielded 13 A items, TV 38/38, SE 28/28 and one
+correct note. The first ownership trial exposed a textual region for a
+visual source. The final schema limits textual fragments to instructions.
+Both earlier successful controls preserved every compiled field.
+Replay of the staging contradiction retained the proposed groups and
+reviewed the disputed source. The other archive stops after technical
+groups and only verifies isolation of the disputed option set. Physical
+scoring on fresh upstream recognition remains open.
+
 ## Detection 16.1 Floor 06 on 1 January 2027
 
 [verified] [Report and per-call receipts](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-1/report.md).

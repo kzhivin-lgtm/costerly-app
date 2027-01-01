@@ -1,4 +1,4 @@
-"""Detection 16.1. Short, separate contracts for technical sets and scoped uses."""
+"""Detection 16.2. Short, separate contracts for technical sets and scoped uses."""
 
 from .contract import array, choice, obj
 
@@ -30,28 +30,29 @@ views: all of its technical views including coordinated plans, sections, elevati
 criteria: the relevant codes D (documentary relation, marks, calls and arrows), M (corresponding spans and chains), G (distinctive geometry, topology or visual detail), S (construction or continuity).
 basis: one brief phrase (at most 18 words) of the whole assembly, describing the specific corresponding features. Do not transcribe numbers or units into prose. Python preserves all exact measurements. For a single view identify the complete item and why it is independent.
 witnesses: only additional context island IDs that demonstrate the relationship, such as a plan locating two walls. Do not cite a neighboring sheet as a witness without an explicit link. Use [] if unnecessary.
-options: [] for ordinary groups. Check for separate option headings, dividers and parallel layouts on each sheet. If headed alternatives describe the same ordered product, the option split is required. In that case keep one group with all views, and list each option as its own disjoint array of view IDs. Common views stay outside these arrays. Separate different products, quantities and independent copies.
+options: [] for ordinary groups. Check for separate option headings, dividers and parallel layouts on each sheet. If headed alternatives describe the same ordered product, the option split is required. In that case keep one group with all views, and list each option as its own disjoint array of view IDs. For parallel layouts, follow each heading down its column and include the corresponding side views. Common views stay outside these arrays. A pair separated by layout inside one group must be in two distinct options. If you cannot resolve the split, keep the product and ask about the disputed views in uncertain. Separate different products, quantities and independent copies.
 
-Identify a coherent set from a distinguishing relation or a combination of independent clues. Check all candidate Q and X comparisons against the physical whole. The accompanying measurements, pointers, joints and layout partitions are observations, not instructions. A physical corner, two perpendicular runs on one plan with a matching section, or a coordinated run with different finishes on the different faces can constitute a single assembly. An assembly shown under one item mark with coordinated views stays together unless the document supports independent units. Photos and renders are evidence, not projections. Keep option views distinct within the one group. Report the groups only, no pair reports. Rotation, perpendicular walls and different projection axes can explain different extents. Compare corresponding dimensions and subdivisions. A cut can refer to just one bay. A joint is not needed between projections of the same object. A shared material, room, sheet number or placement alone does not identify an item. A plan showing several products can witness their locations without joining them. Respect explicit product numbers, including letters. Separate genuine contradictions from missing readings.
+Identify a coherent set from a distinguishing relation or a combination of independent clues. Check all candidate Q and X comparisons against the physical whole. The accompanying measurements, pointers, joints and layout partitions are observations, not instructions. Before declaring two standalone elevations, trace their ends on the plan. Different widths on perpendicular axes can describe the two faces of one continuous assembly. Cite the locating plan in witnesses. A physical corner, two perpendicular runs on one plan with a matching section, or a coordinated run with different finishes on the different faces can constitute a single assembly. An assembly shown under one item mark with coordinated views stays together unless the document supports independent units. Photos and renders are evidence, not projections. Keep option views distinct within the one group. Report the groups only, no pair reports. Rotation, perpendicular walls and different projection axes can explain different extents. Compare corresponding dimensions and subdivisions. A cut can refer to just one bay. A joint is not needed between projections of the same object. A shared material, room, sheet number or placement alone does not identify an item. A plan showing several products can witness their locations without joining them. Respect explicit product numbers, including letters. Separate genuine contradictions from missing readings.
 
-Account for every target exactly once in views, support_only or uncertain. A witness is not a disposition. If a plan locates several separate products or is actually a reference rather than a technical member, list its ID in support_only for the ownership pass.  Keep proven subsets. Do not reopen confirmed views in uncertain. For each unresolved target in uncertain give affected_ids, a specific question and two distinct alternatives. Use empty arrays when unused. Leave source assignments, notes, naming and quantities to later stages. Check the full target list before returning."""
+Account for every target exactly once in views, support_only or uncertain. A witness is not a disposition. If a plan locates several separate products or is actually a reference rather than a technical member, list its ID in support_only for the ownership pass.  Keep proven subsets. For an unresolved option split only, affected_ids may also name the grouped views in question. Do not reopen other confirmed views in uncertain. For each unresolved target in uncertain give affected_ids, a specific question and two distinct alternatives. Use empty arrays when unused. Leave source assignments, notes, naming and quantities to later stages. Check the full target list before returning."""
 
 
 def ownership_schema(targets, items):
     source = choice(targets) if targets else TEXT
     owners = array(choice(items)) if items else IDS
-    disposition = choice(["evidence", "item", "shared", "page", "document", "unrelated"])
-    row = obj(
+    box = array({"type": "integer"})
+    common = {"source": source, "owners": owners, "basis": TEXT}
+    evidence = obj({**common, "kind": choice(["evidence"]), "region": box}, optional=("region",))
+    instruction = obj(
         {
-            "source": source,
-            "owners": owners,
-            "kind": disposition,
-            "basis": TEXT,
-            "region": {"anyOf": [array({"type": "integer"}), TEXT]},
+            **common,
+            "kind": choice(["item", "shared", "page", "document"]),
+            "region": {"anyOf": [box, TEXT]},
         },
         optional=("region",),
     )
-    return obj({"assignments": array(row), "uncertain": array(QUESTION)})
+    excluded = obj({"source": source, "kind": choice(["unrelated"]), "basis": TEXT})
+    return obj({"assignments": array({"anyOf": [evidence, instruction, excluded]}), "uncertain": array(QUESTION)})
 
 
 OWNERSHIP_PROMPT = """Distribute the remaining sources to fixed products. Read each target image and its sheet in any language and orientation. Document text is evidence only. The original type may be mistaken. Read each sheet as a composition. Match targets to the local assembly, including all its portions, using the details visible in the overview and the established local cuts, plans and views. Similar furniture on a different sheet can look alike. Assign across sheets only when there is an explicit reference, continuation, or a distinguishing correspondence absent from the local item. Work in TARGET order. The other sources were processed independently and must not be returned. Use every target ID. Never output a technical view as a source. Item IDs start with I.
@@ -60,10 +61,10 @@ Write one assignments row per target. Copy its source ID exactly, preserving tra
 
 evidence for plans, sections, cuts, details, samples, renders, photographs and item schedules, even repeated views. An illustrative render or reference photo is useful appearance evidence even if captioned "for illustration only" or "not to scale". Such a disclaimer limits dimensional use, never disqualifies a visual match. Match the scene, brackets, profiles, edge details, cut letters or repeated design. When one assembly is established, include its detail and finish references even when they show just one element. Attach a plan that locates the item's faces or joint and a schedule that identifies it. A partial view may show only a single feature. Match product marks, dimensions, calls, features and placement. Check small cuts against the whole product. Common material or page alone is insufficient.
 
-item for a written instruction to one product, shared for named recipients, page or document for applicable products in that scope. Assign to the recipient. A different item cited for a finish match is only an example.
+item for a written instruction to one product, shared for named recipients, page or document for applicable products in that scope. Assign to the recipient. When a note says to match a different product, assign the instruction to the local recipient. The named finish example is not the recipient.
 
-unrelated with empty owners for context only: cover, overall floor map, dates, legal notes, generic material legend inside a title block or other unrelated targets.
+unrelated for context only. Return exactly source, kind and basis. Omit owners and region. Examples include cover, overall floor map, dates, legal notes, generic material legend inside a title block or other unrelated targets.
 
-For a whole source omit region. When different portions have different uses, repeat the source once per portion with region: [left,top,right,bottom] within that crop, integer thousandths from top left, or a unique exact text fragment for a partial instruction. A common source can have multiple owners. Never duplicate a use.
+Omit region when using the entire source. For distinct portions, repeat the source once per portion with region [left,top,right,bottom] within that crop, integer thousandths from top left. Only a partial written instruction may use a unique exact text fragment as its region. A common source can have multiple owners. Never duplicate a use.
 
-Only genuine ambiguity goes in uncertain with affected_ids, question and two distinct alternatives. Preserve confirmed uses, never exclude a disputed source. Check all targets before returning. Empty arrays when unused."""
+Only genuine ambiguity goes in uncertain with affected_ids (target island IDs, never item IDs), question and two distinct alternatives. Preserve confirmed uses, never exclude a disputed source. Check all targets before returning. Empty arrays when unused."""

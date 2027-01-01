@@ -1,12 +1,12 @@
 {
-  "detection": "16.1",
+  "detection": "16.2",
   "status": "release",
   "count": 55,
-  "base": "ed5fcc361e2deb13725f75d14389def20c8b5dd1",
+  "base": "22fd208003c079f2e8dab9b2854e1569eaabbffd",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.38",
+      "revision": "1.39",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -31,9 +31,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Select the two-stage 16.1 route on isolated staging and assert the actual server settings activate both Membership flags. Retain the explicit 16.0 control.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "ddf041c3c552e655338dd829256f2af5b881dd7249019feb4be5dee94c945e89"
+      "note": "Bind the isolated QA server and intake profile to Detection 16.2.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "c1b5e50f3d25231014affc1ac932a6163bdf23cb636767239a387aab823f86ba"
     },
     "1.2": {
       "name": "Original",
@@ -308,7 +308,7 @@
     },
     "3.1": {
       "name": "Discovery entry",
-      "revision": "1.28",
+      "revision": "1.29",
       "components": [
         "config.py#CLAUDE_HAIKU_MODEL",
         "agents/island_discovery.py#REVIEW_MODEL",
@@ -329,9 +329,9 @@
         "3.3",
         "3.9"
       ],
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "note": "Shared adapter or control fingerprint for local two-stage Membership. Retain the accepted Discovery entry evidence and behavior.",
-      "sha256": "2318fe87234dd6594f348936e4ded0ff210d1b95926cf77c75a083c2a7b471d3"
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "note": "Shared Detection 16.2 adapter or test change. Preserve Discovery entry behavior and its accepted controls.",
+      "sha256": "30579fa8145e857bea3e743cb92ca20619e7bc51f74b58695c1fb74f5beb851b"
     },
     "3.2": {
       "name": "Page inputs",
@@ -733,7 +733,7 @@
     },
     "6.1": {
       "name": "Island Inventory",
-      "revision": "1.18",
+      "revision": "1.19",
       "components": [
         "agents/membership_inventory.py",
         "agents/island_inventory.py#registry_projection",
@@ -792,13 +792,13 @@
         "7.8",
         "8.3"
       ],
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "note": "Shared adapter or control fingerprint for local two-stage Membership. Retain the accepted Island Inventory evidence and behavior.",
-      "sha256": "affbe6cf1f46faf9418f6e95dfe2ebc743195bb101bb1de0f94e1341e6069324"
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "note": "Shared Detection 16.2 adapter or test change. Preserve Island Inventory behavior and its accepted controls.",
+      "sha256": "6f12acb6139e2a75d61100cfd7af448acc5e479d4eefd19765b6b661e5487018"
     },
     "6.2": {
       "name": "Island Images",
-      "revision": "1.17",
+      "revision": "1.18",
       "components": [
         "agents/membership_images.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -815,13 +815,13 @@
         "6.7",
         "8.1"
       ],
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "note": "Shared adapter or control fingerprint for local two-stage Membership. Retain the accepted Island Images evidence and behavior.",
-      "sha256": "b832c3597fea5a685b7cf68990c0d3d3bb3a15ebb71060c0d103543e2a082a5c"
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "note": "Shared Detection 16.2 adapter or test change. Preserve Island Images behavior and its accepted controls.",
+      "sha256": "125a5f6f66354c58086c75d23416cb19c70f7bdf9b76f7f50f5577ff087026c6"
     },
     "6.3": {
       "name": "Island OCR & Dimensions",
-      "revision": "1.16",
+      "revision": "1.17",
       "components": [
         "agents/membership_ocr.py",
         "agents/detection_view_text.py",
@@ -853,13 +853,13 @@
         "8.1",
         "8.7"
       ],
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "note": "Shared adapter or control fingerprint for local two-stage Membership. Retain the accepted Island OCR & Dimensions evidence and behavior.",
-      "sha256": "61bf2e8c05ced0706a4fd5bd945a1857c7bc62b92667b2aa71bb9d4276458595"
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "note": "Shared Detection 16.2 adapter or test change. Preserve Island OCR & Dimensions behavior and its accepted controls.",
+      "sha256": "52ac3da1bdea48ac0eab4675401b18d62f27db43e7a68782dd89289bc94861c9"
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.15",
+      "revision": "1.16",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -877,9 +877,9 @@
         "6.7",
         "8.1"
       ],
-      "note": "Shared adapter or control fingerprint for local two-stage Membership. Retain the accepted Page Context evidence and behavior.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "6e0078b1266d77225bcc675b9ee10da4c4df01c697829158cbb3ffd72ae16504"
+      "note": "Shared Detection 16.2 adapter or test change. Preserve Page Context behavior and its accepted controls.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "5a251e0e044595ae52574ff054767f17c87aba1afcbed8ab4611624bcb7c9b8c"
     },
     "6.5": {
       "name": "Document Context",
@@ -896,14 +896,14 @@
         "6.7",
         "8.3"
       ],
-      "revision": "1.14",
-      "sha256": "e8d7662118b02690a25869105fc78fb91640843668c6240cc4d922217b7d6ebf",
-      "note": "Shared adapter or control fingerprint for local two-stage Membership. Retain the accepted Document Context evidence and behavior.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint."
+      "revision": "1.15",
+      "sha256": "75b5b1703902e836e3ae9b3661d81343263bd563473b2931de1df6f3878934e6",
+      "note": "Shared Detection 16.2 adapter or test change. Preserve Document Context behavior and its accepted controls.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
-      "revision": "1.15",
+      "revision": "1.16",
       "components": [
         "agents/detection_membership_wire.py#check_membership_capacity",
         "agents/detection_membership_wire.py#compact_membership_reference_enums",
@@ -940,9 +940,9 @@
       "consumers": [
         "8.1"
       ],
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "note": "Shared adapter or control fingerprint for local two-stage Membership. Retain the accepted Input Volume & Request Planning evidence and behavior.",
-      "sha256": "a15327d1eab61140aee999cefecc9768959fbf04266eb19941e598aba5616db2"
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "note": "Shared Detection 16.2 adapter or test change. Preserve Input Volume & Request Planning behavior and its accepted controls.",
+      "sha256": "c7167d8cfe80df44d3553d09e2e019504179f4b8cb94860cd730774b455942ee"
     },
     "7.1": {
       "name": "Dimension Selection",
@@ -984,7 +984,7 @@
     },
     "7.3": {
       "name": "Dimensional Fingerprint",
-      "revision": "1.11",
+      "revision": "1.12",
       "components": [
         "agents/dimension_fingerprint.py",
         "use_cases/cycle_facts/references.py#dimension_token",
@@ -1003,9 +1003,9 @@
         "7.8",
         "8.1"
       ],
-      "note": "Shared adapter or control fingerprint for local two-stage Membership. Retain the accepted Dimensional Fingerprint evidence and behavior.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "733459375fd0e32b3b7bb342c293f8b1f196d136c3a69e58396ed9650e661501"
+      "note": "Shared Detection 16.2 adapter or test change. Preserve Dimensional Fingerprint behavior and its accepted controls.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "9ff76408cbb6e9593ac146facc88d383a7cbe166e484b62f371396e20a69a308"
     },
     "7.5": {
       "name": "Geometric Similarity",
@@ -1025,7 +1025,7 @@
     },
     "7.6": {
       "name": "Projection Compatibility",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/detection_projections.py",
         "agents/projection_geometry.py",
@@ -1037,13 +1037,13 @@
         "7.10",
         "8.1"
       ],
-      "note": "Shared adapter or control fingerprint for local two-stage Membership. Retain the accepted Projection Compatibility evidence and behavior.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "d4adcea73216addc184303109d071e2937087992a8ebe8092c625a6ab65645cd"
+      "note": "Shared Detection 16.2 adapter or test change. Preserve Projection Compatibility behavior and its accepted controls.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "108debdc0ba234847ed0fe47e1e219a1160705ced9a9567f9fac6b7d5683792e"
     },
     "7.7": {
       "name": "Visual Similarity",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/detection_pixel_outlines.py",
         "agents/schemas/detection_registry_schema.py#compile_detection_v5_dimension_graph",
@@ -1053,9 +1053,9 @@
         "7.10",
         "8.1"
       ],
-      "note": "Shared adapter or control fingerprint for local two-stage Membership. Retain the accepted Visual Similarity evidence and behavior.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "478f837bfd73c9bbcda9260047a2388bd039983259e27018b313ec6293297540"
+      "note": "Shared Detection 16.2 adapter or test change. Preserve Visual Similarity behavior and its accepted controls.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "1a9c9d0af4f3ec20414a533875797b2116a84532fa17ac5839814e97808d02db"
     },
     "7.8": {
       "name": "Candidate Pairs",
@@ -1077,7 +1077,7 @@
     },
     "7.10": {
       "name": "Candidate Pair Queue",
-      "revision": "1.8",
+      "revision": "1.9",
       "components": [
         "agents/candidate_queue.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1089,13 +1089,13 @@
         "6.7",
         "8.1"
       ],
-      "note": "Shared adapter or control fingerprint for local two-stage Membership. Retain the accepted Candidate Pair Queue evidence and behavior.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "856713bcda24fecd1aaf7824ea1664ebe562579f6b1bbdbf2ea15712bee6bce1"
+      "note": "Shared Detection 16.2 adapter or test change. Preserve Candidate Pair Queue behavior and its accepted controls.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "187cbf42c2185e94f26fd3dbbe4a733df55c04fe380bc8d5b14eb591f33cc37c"
     },
     "8.1": {
       "name": "Membership Prompt",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/prompts/membership.md",
         "agents/membership_input.py",
@@ -1118,19 +1118,20 @@
         "tests/test_detection16.py",
         "agents/membership16/staged.py",
         "agents/membership16/recipes.py",
-        "tests/test_detection161.py"
+        "tests/test_detection161.py",
+        "agents/membership16/review.py"
       ],
       "consumers": [
         "8.2",
         "8.3"
       ],
-      "note": "Check the original packet, then issue a reduced document set request and the remaining ownership targets. Keep all prompts and inline instructions in the delivery check.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "bc05e4a5dbfeac60575d4a4aff3c4f89d538c1878b54f74f98e8c1aad74a9eb1"
+      "note": "Keep the two requests and clarify corner views, alternatives and the recipient of a finish reference.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "08aa417018566d5adcb2317cf9dbff2da689597066387bac839a38a3fa88475e"
     },
     "8.2": {
       "name": "Membership JSON Schema",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/schemas/membership.json",
         "tests/test_detection15.py",
@@ -1151,18 +1152,19 @@
         "tests/detection16_queue.json",
         "agents/membership16/staged.py",
         "agents/membership16/recipes.py",
-        "tests/test_detection161.py"
+        "tests/test_detection161.py",
+        "agents/membership16/review.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Separate the two literal model contracts. Preserve the local alias, scope, region and Q/X validator.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "c37e9e892017fe5e2b877c4f8490c47ce5559a8c91ca30679a999d36f6e63cb0"
+      "note": "Separate exclusions, visual evidence and written instructions in the provider schema. Validate each row before the strict compiler.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "5a2cd423871c5e30defb28a2710643365de5ef87b85473dbdc99c6563e076eee"
     },
     "8.3": {
       "name": "Document Structure & Assembly Set",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/membership_input.py",
         "agents/membership_decisions.py",
@@ -1182,19 +1184,20 @@
         "tests/test_detection16.py",
         "agents/membership16/staged.py",
         "agents/membership16/recipes.py",
-        "tests/test_detection161.py"
+        "tests/test_detection161.py",
+        "agents/membership16/review.py"
       ],
       "consumers": [
         "8.4",
         "8.5"
       ],
-      "note": "Use measured sets, marked projections, original PDF lines and independent marks to assess complete assemblies across all sheets.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "08eb99888556ae279938ce3dcad9f52561e7c78d933c45a2cad9c944a5122f04"
+      "note": "Retain traceable assemblies when a local view is missing or contested. Stop if no usable technical group remains.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "0eca323123e3303b8666f1d844a9dc83a474c94bc0640b32de8a48de21039b89"
     },
     "8.4": {
       "name": "Technical View Grouping",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/membership_decisions.py",
         "agents/schemas/detection_registry_schema.py#derive_detection_proof_components",
@@ -1219,18 +1222,19 @@
         "tests/test_detection16.py",
         "agents/membership16/staged.py",
         "agents/membership16/recipes.py",
-        "tests/test_detection161.py"
+        "tests/test_detection161.py",
+        "agents/membership16/review.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Keep explicit group evidence, option partitions and direct link evidence distinct. Never force a cross-option edge.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "15006409f00cb1f379dca59ba5c7e0b66be30996561acc4d178fbc34feddccf2"
+      "note": "Record conflicting measured splits and unresolved alternatives for block 9. Withhold identity proofs in unresolved sets.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "484796db58e0e0c5a1670c85c68b77c2f9c2c4e903a722876a8d7fd1ca701a3b"
     },
     "8.5": {
       "name": "Supporting Evidence Assignment",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#normalize_detection_v711_presentation_render_decisions",
@@ -1255,19 +1259,20 @@
         "tests/test_detection16.py",
         "agents/membership16/staged.py",
         "agents/membership16/recipes.py",
-        "tests/test_detection161.py"
+        "tests/test_detection161.py",
+        "agents/membership16/review.py"
       ],
       "consumers": [
         "8.6",
         "8.7"
       ],
-      "note": "Assign local measured sources first. Use a closed remaining target list for the second request with complete owner checks.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "dfc18468fff9fbc0c56610c46e8bbda8b14e6a84868262dcb9ab6e3fb5453722"
+      "note": "Isolate local source errors, keep valid evidence and account for every missing target.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "8e6fd51b83ff3703a6c5bea7ac8fd66eaecfbf382d5dd4d37f17109bb3e6da95"
     },
     "8.6": {
       "name": "Shared Source Ownership",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_shared_sources.py#freeze_source_links",
@@ -1293,18 +1298,19 @@
         "agents/detection_agent.py#run_detection_agent",
         "agents/membership16/staged.py",
         "agents/membership16/recipes.py",
-        "tests/test_detection161.py"
+        "tests/test_detection161.py",
+        "agents/membership16/review.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Keep multi-owner evidence and scoped regions attached to the explicit technical partition. Preserve the 16.0 region projection control.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "ca5b83fcf15223c03ba602ab0e4e4b97d97280c1f44fa95245b616810332ddab"
+      "note": "Preserve valid scoped portions and remove conflicting ownership from the accepted uses.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "d5fcdc34a1bbf37ff3c2732af4414d672cfef9d1af5292c7559277c126e1a722"
     },
     "8.7": {
       "name": "Annotation Assignment",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_view_text.py#bind_sheet_annotations",
@@ -1323,18 +1329,19 @@
         "agents/detection_agent.py#run_detection_agent",
         "agents/membership16/staged.py",
         "agents/membership16/recipes.py",
-        "tests/test_detection161.py"
+        "tests/test_detection161.py",
+        "agents/membership16/review.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Reuse the addressed note and schedule checks. Keep independent notes, shared instructions and recipient IDs.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "ba6c11c408bac8f5838deb1e79444867d69c100a83641c859ef99dd40b314aad"
+      "note": "Validate the owner count, fragment and recipient scope before publishing a note.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "d472dda2d4f89328756d7a2643dfe9af91c4f93f12aa98e330913bb35cc6204d"
     },
     "8.8": {
       "name": "Membership Output",
-      "revision": "1.7",
+      "revision": "1.8",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1359,12 +1366,13 @@
         "tests/test_detection16.py",
         "agents/membership16/staged.py",
         "agents/membership16/recipes.py",
-        "tests/test_detection161.py"
+        "tests/test_detection161.py",
+        "agents/membership16/review.py"
       ],
       "consumers": [],
-      "note": "Deliver verified assembly sets to Registry. Preserve all source statuses, pair screening, physical references, unresolved questions and provider receipts.",
-      "approval": "Owner authorized Detection 16.1 for isolated staging and verification on 1 January 2027. No production approval or new checkpoint.",
-      "sha256": "2d74bb2f80edebc692e4ae4d08d3f541d884a48585b8cf7ca1d3144516bb9612"
+      "note": "Keep the strict 8.8 compiler. Deliver each review question with scope, reason, source, pair, item and mapped object IDs.",
+      "approval": "Owner approved Detection 16.2 for isolated staging on 1 January 2027. Production and checkpoint acceptance remain separate.",
+      "sha256": "dcb3293a002b2de132d4d216d8a8e92814bee2f7173b547997b12db1c74ca98e"
     }
   },
   "removed": {}

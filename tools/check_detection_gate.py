@@ -107,6 +107,7 @@ LINKS = {
         "registry_views",
         "source_zones",
         "annotation_bindings",
+        "bind_review_objects",
         "check_delivery",
         "assemble",
         "included",
@@ -220,8 +221,10 @@ LINKS = {
     "agents/ocr_adapter.py#_pixel_bbox": {"_literal_bounds"},
     "agents/ocr_adapter.py#_literal_bounds": {"fit_reading"},
     "agents/detection_coordinate_ocr.py#read_page_labels": {"fit_reading"},
+    "agents/membership16/review.py": {"resolve_region", "partitions", "ownership_schema", "ask", "check_strings"},
     "agents/membership16/staged.py": {
-        "ownership_case", "grade_context", "assess", "route", "ownership_schema", "partitions",
+        "Review", "receipt", "options",
+        "ownership_case", "grade_context", "assess", "route", "ownership_schema",
         "source_facts", "validate", "check_schema", "check_strings", "TECHNICAL_PROMPT", "OWNERSHIP_PROMPT",
     },
     "agents/ocr_pair_fusion.py#project_readings": {"fit_reading"},
@@ -378,7 +381,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "16.1"
+        current.get("detection") != "16.2"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

@@ -4690,7 +4690,7 @@ def run_anthropic_detection_visual_registry_agent(
         image_sizes = task.sizes
         review_initial_max_tokens = review_call["max_tokens"]
         verify_delivery = task.check
-        input_audit = dict(input_audit, variant="16.1", first_stage=task.stage, catalog_receipt=catalog_receipt)
+        input_audit = dict(input_audit, variant=detection_version.VERSION, first_stage=task.stage, catalog_receipt=catalog_receipt)
     review_plan = plan_membership_request(
         review_call, image_sizes, count_input_tokens, verify_delivery=verify_delivery
     )
@@ -4948,6 +4948,12 @@ def run_anthropic_detection_visual_registry_agent(
             _add_inventory_call_usage(failure_usage, ownership_audit)
             failure_usage["raw_usage"]["ownership_review"] = ownership_audit
         if joint_membership:
+            if staged:
+                # Keep enough source identity for physical review even when Registry was never built.
+                assembly_audit["source_regions"] = {
+                    uid: {key: source.get(key) for key in ("page_number", "bbox", "core_bbox", "representation_kind", "role")}
+                    for uid, source in zone_sources.items()
+                }
             failure_usage["raw_usage"].update(
                 membership_input={**input_audit, "pairs": issued_pairs},
                 membership_evidence=membership_evidence.receipt(observations16,issued_pairs),
@@ -5605,6 +5611,12 @@ def run_anthropic_detection_visual_registry_agent(
                 ),
             }
         )
+        if staged:
+            from agents.membership16.handoff import bind_review_objects
+
+            membership.coverage["pending_object_ids"] = bind_review_objects(
+                diagnostics["membership_output"], anchor_to_object_id
+            )
         registry_payload = {"objects": registry_objects}
         registry = validate_detection_registry(
             registry_payload,
