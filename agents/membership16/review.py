@@ -129,6 +129,8 @@ class Review:
         return dict(groups=[g for g in groups if g["views"]], support_only=support, uncertain=self.questions)
 
     def options(self, members, parts):
+        if len(parts) == 1 and sorted(parts[0]) == sorted(members):
+            self.a.reports.setdefault("single_option_claims", []).append(members)
         flat = [v for part in parts for v in part]
         error = None
         if (len(parts) == 1 or not all(parts) or len(set(flat)) != len(flat)

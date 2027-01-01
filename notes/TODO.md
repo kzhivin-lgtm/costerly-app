@@ -4861,7 +4861,10 @@ when the English heading is unavailable. Both inputs kept their measured
 sets, cuts and complementary links after Russian and Hebrew substitutions.
 Retest on independent layouts. Removing one shared photo citation
 also disabled the recovery of two separate option groups in the first
-response. Keep the independent-product negative controls. See the
+response. The 16.3 repeat reproduced this omission. Ownership subsequently
+confirmed the whole photograph for both views. Recheck the same layout
+proof with the validated shared use at 9.1. Retain the single product
+question and the independent-product negative controls. See the
 [Python sensitivity checks](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/staging/strong8/report.md#python-sensitivity-checks).
 [Pending, P2] Review Naming for N29 (glass partition) and N29B (N298) once
 evidence is stable. Keep membership and naming scores separate.

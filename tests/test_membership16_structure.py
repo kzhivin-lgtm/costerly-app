@@ -130,3 +130,38 @@ def test_preserve_independent_products_despite_similar_projections(conflict):
     else:
         proposals[1]["views"] = ["q"]
     assert structure.regroup_options(a, proposals) == proposals and not a.reports
+
+
+@pytest.mark.parametrize("reason", ["shared", "partial", "foreign", "single", "written", "unresolved", "ordinary"])
+def test_verified_shared_image_can_arrive_after_technical_proposals(reason):
+    from agents.membership16.verification import _late_options
+    a, proposals = layouts()
+    a.groups = {i: dict(g, options=[], witnesses=[]) for i, g in zip(["I03", "I08"], proposals)}
+    a.owner = {v: i for i, g in a.groups.items() for v in g["views"]}
+    a.unresolved = set(a.owner)
+    a.admin = set()
+    a.fixed = {"note": dict(kind="shared", owners=["I03", "I08"])}
+    a.reports["single_option_claims"] = [g["views"] for g in proposals]
+    use = dict(source="image", kind="evidence", owners=["I03", "I08"])
+    a.assignments = [use]
+    issues = []
+    if reason == "partial":
+        use["region"] = [10, 20, 490, 610]
+    if reason == "foreign":
+        a.ev.readings.append(dict(text="H48", page_number=2))
+    if reason == "single":
+        use["owners"].pop()
+    if reason == "written":
+        use["kind"] = "shared"
+    if reason == "unresolved":
+        issues.append(dict(affected_ids=["image"]))
+    if reason == "ordinary":
+        a.reports["single_option_claims"].pop()
+    remap, resolved = _late_options(a, issues)
+    if reason == "shared":
+        assert remap == {"I08": "I03"} and resolved == {frozenset(g["views"]) for g in proposals}
+        assert a.groups["I03"]["options"] == a.option_layouts[0] and set(a.groups) == {"I03"}
+        assert use["owners"] == ["I03"] and a.fixed["note"] == dict(kind="item", owners=["I03"])
+        assert not a.unresolved and set(a.owner.values()) == {"I03"}
+    else:
+        assert not remap and not resolved and len(a.groups) == 2 and len(a.unresolved) == 4

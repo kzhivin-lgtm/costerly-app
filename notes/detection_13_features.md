@@ -512,6 +512,8 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 - Compare all items and source statuses with the measured relationships, paired sections and original title-block geometry. Check for missing recipients of coordinated plans. Hold confirmed portions outside whole-source edits. Retain a separate 8.8 snapshot for grading and audit.
 - A question about a product boundary can coexist with a usable product. Coverage and physical correctness are distinct.
 
+- Recheck the same option proof if the common illustration first appears in Ownership. Require two or more complete single-option claims, a matching headed layout, one corroborated product mark and a shared whole image without a contested use. Collapse duplicate uses, remap all owners and retain the product question until resolved. A shared photo alone never licenses a merge.
+
 ### 9.2 Targeted Resolution · 1.0
 
 - Skip the call when there are no actionable disputes. Otherwise send the affected crops, local views, sheet context, measured references and reversible IDs once. Ask for sources or group_decisions only when issued. Use visual_evidence for depicted material and written scopes for instructions.

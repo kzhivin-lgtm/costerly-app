@@ -9,6 +9,7 @@ from agents.detection_page_fusion import valid as box
 from agents.membership_decisions import require_coverage
 from agents.membership_observations import recover
 
+from . import structure
 from .contract import array, choice, obj
 from .handoff import assemble
 from .output import Violation, check
@@ -67,16 +68,69 @@ def _working_copy(base):
     return a
 
 
+def _remap_uses(a, remap):
+    for use in [*a.assignments, *a.fixed.values()]:
+        if not use.get("owners"):
+            continue
+        use["owners"] = list(dict.fromkeys(remap.get(i, i) for i in use["owners"]))
+        if use["kind"] == "shared" and len(use["owners"]) == 1:
+            use["kind"] = "item"
+
+
+def _late_options(a, questions):
+    """Reapply the same 8.4 proof if a shared image was first confirmed in Ownership."""
+    claimed = {frozenset(v) for v in a.reports.get("single_option_claims", [])}
+    remap, resolved = {}, set()
+    for layout in a.option_layouts:
+        if not set(map(frozenset, layout)) <= claimed:
+            continue
+        members = {v for part in layout for v in part}
+        ids = sorted({a.owner[v] for v in members if v in a.owner})
+        if len(ids) != len(layout) or any(a.groups[i]["options"] for i in ids):
+            continue
+        common = [r["source"] for r in a.assignments
+                  if r["kind"] == "evidence" and "region" not in r and set(r["owners"]) == set(ids)
+                  and r["source"] in a.catalog and r["source"] not in a.admin
+                  and not any(r["source"] in q["affected_ids"] for q in questions)]
+        if not common:
+            continue
+        proposals = [dict(a.groups[i], options=[a.groups[i]["views"]],
+                          witnesses=a.order_views(set(a.groups[i]["witnesses"]) | set(common))) for i in ids]
+        check_layout = copy(a)
+        check_layout.option_layouts = [layout]
+        check_layout.reports = {}
+        result = structure.regroup_options(check_layout, proposals)
+        if len(result) != 1:
+            continue
+        a.groups[ids[0]] = result[0]
+        for i in ids[1:]:
+            del a.groups[i]
+            remap[i] = ids[0]
+        a.owner.update(dict.fromkeys(members, ids[0]))
+        a.unresolved.difference_update(members)
+        resolved.update(map(frozenset, layout))
+        a.reports.setdefault("verified_options", []).extend(check_layout.reports["regrouped_options"])
+    if remap:
+        _remap_uses(a, remap)
+        a.reports["option_owner_remap"] = remap
+    return remap, resolved
+
+
 def scan(a):
     """9.1. Check the entire inventory, including already assigned sources."""
     out = a.reports["output"]
     statuses = {**out["island_statuses"], **out["note_statuses"]}
     check(statuses.keys() == set(a.full.values()), "verification_inventory")
     draft = _working_copy(a)
+    remap, resolved = _late_options(draft, a.questions)
     for q in a.questions:
         detail = a.review.details[tuple(q["affected_ids"]), q["question"].strip().casefold()]
-        draft.review.ask(detail["reason"], q["affected_ids"], scope=detail["scope"], owners=detail["item_ids"],
+        if detail["reason"] == "invalid_options" and frozenset(q["affected_ids"]) in resolved:
+            continue
+        draft.review.ask(detail["reason"], q["affected_ids"], scope=detail["scope"],
+                         owners=[remap.get(i, i) for i in detail["item_ids"]],
                          pairs=detail["pair_ids"], question=q["question"], alternatives=q["alternatives"])
+    a = draft
     uses = defaultdict(list)
     for row in [*a.fixed.values(), *a.assignments]:
         uses[row["source"]].append(row)
@@ -237,11 +291,7 @@ def _group(a, q, row, counts):
                      witnesses=a.order_views(set(first["witnesses"] + second["witnesses"]) - set(views)))
         del a.groups[right]
         a.owner.update(dict.fromkeys(views, left))
-        for use in [*a.assignments, *a.fixed.values()]:
-            if right in use.get("owners", []):
-                use["owners"] = list(dict.fromkeys(left if i == right else i for i in use["owners"]))
-                if use["kind"] == "shared" and len(use["owners"]) == 1:
-                    use["kind"] = "item"
+        _remap_uses(a, {right: left})
         return {right: left}
     if decision == "keep":
         disputed = {v for i in ids for v in a.groups[i]["views"]} & a.unresolved
@@ -312,7 +362,8 @@ def resolve(a, sources, groups, reply, audit):
     require_coverage(final)
     check(set(a.owner) == {a.aliases[v] for v in final.included}, "changed_views")
     check(all(i in a.groups for q in a.reports["output"]["review_required"] for i in q["item_ids"]), "orphan_review")
-    audit.update(accepted=sorted([*changes, *closed]), owner_remap=remap)
+    early = a.reports.get("option_owner_remap", {})
+    audit.update(accepted=sorted([*changes, *closed]), owner_remap={**early, **remap})
     return final
 
 
@@ -327,10 +378,10 @@ def verify_membership(base, original, send):
         audit.update(status="scan_failed", error=type(error).__name__)
         return original, base.reports, audit
     audit.update(sources=sources, group_questions=groups)
-    if not sources and not groups:
+    if not sources and not groups and not a.reports.get("option_owner_remap"):
         return original, base.reports, audit
     try:
-        reply = send(task(a, sources, groups))
+        reply = send(task(a, sources, groups)) if sources or groups else {}
         audit["reply"] = reply
         final = resolve(a, sources, groups, reply, audit)
         audit["status"] = "verified" if final.coverage["complete"] else "partial"

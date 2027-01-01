@@ -236,3 +236,11 @@ def test_unplaced_views_block_cross_sheet_leakage_but_explicit_reference_survive
     a.addr["readings"]["2.3"] = []
     a.pointers["2.3"].add("3.1")
     assert not foreign_without_reference(a, "2.3", "I02")
+
+
+@pytest.mark.parametrize("bad", [None, {}, {"sources": {}}, {"sources": [], "group_decisions": []}])
+def test_broken_optional_envelope_returns_the_usable_baseline(bad):
+    a, answer = draft(held=["2.3"])
+    final, reports, audit = verify_membership(a, answer, lambda _: bad)
+    assert final is answer and reports is a.reports and audit["status"] == "fallback"
+    assert final.coverage["pending_ids"] == [a.full["2.3"]] and len(final.annotations) == 1

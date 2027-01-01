@@ -222,7 +222,7 @@ LINKS = {
     "agents/ocr_adapter.py#_pixel_bbox": {"_literal_bounds"},
     "agents/ocr_adapter.py#_literal_bounds": {"fit_reading"},
     "agents/detection_coordinate_ocr.py#read_page_labels": {"fit_reading"},
-    "agents/membership16/verification.py": {"scan", "task", "resolve", "assemble", "payload", "require_coverage"},
+    "agents/membership16/verification.py": {"_late_options", "scan", "task", "resolve", "assemble", "payload", "require_coverage"},
     "agents/membership16/review.py": {"resolve_region", "partitions", "ownership_schema", "ask", "check_strings", "foreign_without_reference"},
     "agents/membership16/staged.py": {
         "Review", "receipt", "options", "section_links", "nested_context", "complementary_proof", "regroup_options", "disputed_set",
