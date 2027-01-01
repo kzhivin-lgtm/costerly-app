@@ -4693,8 +4693,9 @@ once, and the local instruction went to N27. See
 observations-8.2/ownership-3/report.md. Pending owner acceptance and
 independent testing. 8.8 still fails with eight and five gaps.
 Ownership experiment 4 recovered 3.6, 3.13, 4.2 and the rear region of
-3.3. The foreground use with 3.10 remains a specific review question
-without losing 3.12. Four of five uses verified on one drawing.
+3.3. The historic run left its foreground unresolved. The owner has
+since confirmed both uses when N26 is split. That run still verified only
+four of five uses on one drawing.
 See observations-8.2/ownership-4/report.md. 8.8 fails at 85 and 88
 of 89. Retest the other gaps with hints (3.2, 3.7, 5.3 and 13.8).
 Next proposal, test 11.2 paired section proof before issuing tasks.
@@ -4811,28 +4812,116 @@ for review. Verify both fresh N27 splits against the shared plan. See the
 [Verified locally](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/report.md) The two previous errors now yield scoped questions.
 Both paid control pairs on e4553e1c matched the complete 13-item key.
 The staging replay accounts for 88 sources and 136 pairs. The separate
-technical-only replay never had an ownership response. Verify the deployed
-revision, a fresh island inventory, N27 and N41B before acceptance.
+technical-only replay never had an ownership response.
+[Verified, isolated QA](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/release.json) Detection 16.2 at 0c25846
+passed both release gates. Cloudflare Pages QA and Railway QA served the
+same revision. The sign-in smoke test passed. Health recovered after a
+transient HTTP 502 on cutover. Main stayed at fb86692.
+[Verified, P1] [Fresh staging run fdfc8c47](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/staging/report.md)
+reached File Review on 0c25846 with 16 cards. N27 kept the instruction and
+N41B separated both options. Isolation worked, physical completeness failed.
+[Active, P1] [Local block 8 candidate](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/staging/strong8/report.md).
+The original 4/27 Ownership shortfall repeated on the first inventory.
+Only two of 22 remaining targets received responses, both exclusions.
+The second inventory returned all 22. Explicit count instructions failed
+to ensure coverage. Proposed next test, subject to owner decision, is to
+require one disposition per issued target without losing shared uses.
+Preserve valid answers and scoped review on partial replies.
+[Active, P1] N26 split into four groups. A section misclassified as a product
+view suppressed the measured set. The local subset test recovered both
+references and the B-B caption. Haiku still proposed one and three cards
+in separate focused trials. Local full-input calls now kept both portions,
+two plans and two cuts under one item twice. No false standalone plan or
+section. The first still missed illustrations and the edge detail. Retest
+the two-owner interpretation, independent products and shared sources.
+[Verified, P1] [Fresh staging run 7005e801](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/staging/second-run.md)
+on the same PDF and build recovered 13 groups, N26 as one set, 38/38
+technical sources and 28/28 supporting uses. Ownership answered 27/27.
+The earlier 4/27 failure remains open. No 8.8 questions were raised.
+[Active, P1] Check unsupported partitions and whole generic legend assignments.
+The A-A pointer plus two registered spans was present in all four inputs.
+One focused trial recovered N31 but split N26 and N41B. Prompt alone failed.
+Gate option splits on independent evidence and verify nested sources
+irrespective of preliminary type. Do not exclude all title-block content.
+The N31 elevation boundary moved by five pixels. Replaying that edge alone
+reversed the layout barrier. Q051 then required false alternatives.
+N33, NT35 and N51 received title-block fragments in published uses.
+[Verified locally, retest] The two full inputs kept N31 together and the
+N33 schedule attached. The second excluded all three repeated legends.
+N41B preserved both triples twice. In the first case a local recovery added
+after observing the model proposal reunited two single-option groups.
+One question remains on N41B in the first run and N26 in the second.
+Require independent controls before accepting these changes.
+[Verified locally, P1] Changing only the sheet 3 OCR caption from
+DRAWING NAME to its Russian equivalent disabled coordinated-set detection
+on both inputs despite unchanged stamp_match, pointers and dimensions.
+The plan became eligible as a product twice and the cut once.
+[Verified locally, 16.3] Require the registered mark in the title block
+when the English heading is unavailable. Both inputs kept their measured
+sets, cuts and complementary links after Russian and Hebrew substitutions.
+Retest on independent layouts. Removing one shared photo citation
+also disabled the recovery of two separate option groups in the first
+response. Keep the independent-product negative controls. See the
+[Python sensitivity checks](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/staging/strong8/report.md#python-sensitivity-checks).
+[Pending, P2] Review Naming for N29 (glass partition) and N29B (N298) once
+evidence is stable. Keep membership and naming scores separate.
+[Pending, P2] Investigate the recurring separate Workers Builds error and
+QA switch-over 502. Check provider logs before proposing infrastructure changes.
+[Active, P1] Owner requested the physical benchmark review before block 8
+generalization. [Five verified files and 36 working positions](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/physical-reference/README.md).
+[Completed, P1, owner decisions] Accept N26 together or split. Require
+the shared render for the set or both recipients. Accept N57 together or
+partitioned into real components, retaining shared plan uses. Prefer one
+TV Unit set with its floor shelf. A separate shelf card is also valid.
+Keep one grade per reference position. No automatic EX for a permitted split.
+[Active, P1] Check role mapping, local recipients and the accepted splits.
+On Floor 07 count 32 physical depictions and keep the N57 chain as dimensions.
+Apartment needs four shared technical regions and three locators across
+05/06 and 08/09. Map TV Unit base and supporting evidence and scope the
+Adda sheet 1 notes. Freeze per-position omissions
+and compare roles against each inventory before scoring. The 22 archived
+inventory controls are offline transfer checks only.
 [Pending, P1] Owner acceptance and a fresh upstream control on a different
-document with its own physical map. Test competing products on a sheet,
-cross-sheet views and scoped references. The 22 inventory controls are
-offline transfer checks only. The proposed full vs compact input ablation
-remains deferred. No claim about an isolated causal factor.
+document with its own physical map. Proposed study after reference signoff.
+Compare the current candidate and revised Python on both Floor 06 inventories,
+Floor 07 lookalike kitchens, Apartment 02 and 07, TV Unit and Adda_2. Reserve the Silver Park joinery PDF outside this set
+for a final blind evaluation. Freeze physical boundaries and owners before
+scoring. Vary IDs, language, native text availability, layout, orientation,
+scale, common photos and type labels independently. Include both true
+alternatives and separate lookalikes. Record per-rule gains and new errors
+alongside the 8.8 dashboard and review counts. Keep the proposed full vs
+compact input ablation deferred. No claim about an isolated causal factor.
 [Pending, P1] Extend the staged model contract for different technical
 portions of one island and independent instructions embedded within an
 already assigned technical view. Test with the existing 16.0 projection
-controls. Keep the 3.3 foreground ungraded until the owner settles it.
+controls. Test the owner-approved split uses of the N26 render at 8.6.
 [Pending, P2] Recheck measurement and feature wording in brief model
 rationales against the original facts. Do not transfer generated prose
 as a dimensional fact. Preserve the independent logging and gate records.
-[Deferred, P1] Block 9 remains separate. Do not add an implicit verification
-call or publish a new checkpoint from this single-document result.
-
-[owner direction, 1 Jan 2027] Keep initial assembly in block 8. Preserve
-the 8.8 completeness check and evidence of disagreements. Membership
-Verification belongs to block 9, including any focused model check at 9.8.
-There is no additional verification pass planned inside block 8.
-No new inference, release or implementation of block 9 is authorized.
+[Owner approved, P1] Keep 8.8 immutable. Membership Verification has three
+stages. 9.1 Coverage & Conflict Detection checks all items and islands,
+including unflagged conflicts. 9.2 Targeted Resolution asks Haiku only about
+disputed uses or groups, once. 9.3 Final Membership validates affected items
+and references. No recursive review. Compare 8.8 to 9.3 including regressions.
+The earlier nine-stage proposal is superseded. The owner requested an isolated staging trial of both blocks together.
+[Verified locally, partial] [Saved-input experiment](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/staging/review-probe/report.md).
+fdfc8c47 retained 20 of 24 pending islands and an unresolved N26 set.
+7005e801 released three incorrect title-block uses and held N31 options.
+Both clean controls were unchanged. The model returned all 29 rows with
+the array schema after an HTTP 400 for the per-source keyed schema.
+[Pending, P1] Retest on independent documents. Preserve N41B options and
+the genuine N33 schedule. Verify real joins and split ownership on unseen inputs. A synthetic join
+checks that group references, notes and evidence move together in 16.3.
+[Active, P1] [Detection 16.3 isolated QA trial](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/report.md).
+The three approved stages now feed Registry in the staging profile.
+The first two saved-input tests retained 13 cards each. Verification
+restored 19 of 20 affected uses in the first input without moving
+uncontested evidence. The incomplete plan fragment remains open.
+The second kept its complete physical evidence. One item question per
+input. Compare fresh 8.8 and 9.3 against the approved position map and
+check both release gates and the deployed revision before acceptance.
+The 22 transfer controls check accounting and draft preservation only.
+Do not close the cross-document generalization or physical audit here.
 
 [approved, covered in the 16.0 local candidate] Preserve single views and
 scoped source uses alongside every issued pair in the 8.8 contract.
@@ -4977,8 +5066,9 @@ the use to a visual region, text or table entry, or the whole source
 when explicitly applicable. Reuse an issued pair as evidence when
 available. Count distinct item owners after deduplicating repeated view
 references. Preserve source coordinates and avoid identity links through
-shared evidence. Include the confirmed rear and disputed foreground of
-the Floor 06 photograph as a partial-ownership control.
+shared evidence. Use the N26 render to test ownership. Require one use
+for the set, or both foreground and rear recipients for a split. A missing
+use must survive review even if the other recipient is correct.
 [8.7 Annotation Assignment, approved 16.0 contract] Scope each
 instruction within embedded notes, separate text islands and uncovered OCR.
 Trace its addressee through callouts, wording and the affected view or
@@ -5020,8 +5110,8 @@ The two N41B options belong to one item. No technical group count target.
 is 1 set. The single marked location on sheet 2 supports this decision.
 Keep the alternatives separate. One set uses either one 166 cm backrest
 or two 83 cm sections. The choice of option remains unspecified.
-Check variant attribution with the approved response format, the
-foreground use of 3.3 and the consequences of lost or redundant evidence.
+Check variant attribution and the consequences of lost or redundant evidence.
+The current physical reference supersedes the old 3.3 foreground exclusion.
 [verified offline] The [working map](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-ac/floor06-ac-rubric.json)
 covers 38 core views, 28 supports, one note and 22 context IDs. These are
 provisional scoring roles. Physical scoring still requires real A/C results.

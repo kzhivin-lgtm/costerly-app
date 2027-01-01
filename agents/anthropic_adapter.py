@@ -4449,6 +4449,8 @@ def run_anthropic_detection_visual_registry_agent(
     staged = None
     two_tasks = False
     ownership_audit = []
+    verification_calls = []
+    verification_audit = None
     if joint_membership:
         from agents import membership_input, membership_evidence, detection_version
         from agents.membership16.request import prepare
@@ -4862,6 +4864,36 @@ def run_anthropic_detection_visual_registry_agent(
                 source_payload = staged.payload(observations_reply["ownership"])
             membership = assemble(source_payload, packet=packet, catalog=zone_sources, diagnostics=assembly_audit,
                                   assemblies=staged.groups if staged else None)
+            if staged:
+                from agents.membership16.verification import verify_membership
+
+                def send_verification(dispute):
+                    nonlocal review_diagnostics
+                    check_membership_capacity(review_model, images=len(dispute.sizes))
+                    request = dispute.request(review_model)
+                    plan = plan_membership_request(request, dispute.sizes, count_input_tokens,
+                                                   verify_delivery=dispute.check)
+                    request["expected_membership_sha256"] = plan["delivery"]["request_sha256"]
+                    client = get_anthropic_client().with_options(max_retries=0)
+                    try:
+                        result, timing = stream_message(client, **request)
+                    except (anthropic.APIError, TimeoutError, OSError) as error:
+                        raise RuntimeError("Verification transport failure") from error
+                    provider = summarize_detection_provider_call(
+                        response=result, diagnostics=timing, requested_model=review_model,
+                        prompt_characters=len(dispute.prompt), context_characters=len(dispute.blocks[-1]["text"]),
+                        image_count=len(dispute.sizes), image_bytes=dispute.image_bytes(),
+                    )
+                    verification_calls.append(dict(provider=provider, plan=plan))
+                    review_diagnostics = {**review_diagnostics, "request_finished_at": timing["request_finished_at"]}
+                    if result.stop_reason != "end_turn":
+                        raise ValueError("Incomplete verification answer")
+                    return membership_input.parse_answer(extract_text_from_claude_response(result))
+
+                membership, assembly_audit, verification_audit = verify_membership(
+                    staged, membership, send_verification
+                )
+                verification_audit["calls"] = verification_calls
         except (ValueError, TypeError, AttributeError, KeyError, IndexError, RuntimeError, ArithmeticError) as error:
             review_diagnostics["membership_contract_error"] = type(error).__name__
             review_diagnostics["membership_failure_detail"] = str(error)[:600]
@@ -4945,7 +4977,7 @@ def run_anthropic_detection_visual_registry_agent(
             request_diagnostics=failure_diagnostics,
         )
         if staged:
-            _add_inventory_call_usage(failure_usage, ownership_audit)
+            _add_inventory_call_usage(failure_usage, ownership_audit + verification_calls)
             failure_usage["raw_usage"]["ownership_review"] = ownership_audit
         if joint_membership:
             if staged:
@@ -5069,6 +5101,8 @@ def run_anthropic_detection_visual_registry_agent(
     if membership:
         diagnostics["membership_input"] = {**input_audit, "pairs": issued_pairs}
         diagnostics["membership_evidence"] = membership_evidence.receipt(observations16, issued_pairs)
+        if verification_audit is not None:
+            diagnostics["membership_verification"] = verification_audit
         diagnostics["membership_output"] = assembly_audit.pop("output")
         diagnostics["membership_observations"] = observations_reply
         diagnostics["membership_assembly"] = assembly_audit
@@ -5721,7 +5755,7 @@ def run_anthropic_detection_visual_registry_agent(
         )
         failure_usage["status"] = "failed"
         if staged:
-            _add_inventory_call_usage(failure_usage, ownership_audit)
+            _add_inventory_call_usage(failure_usage, ownership_audit + verification_calls)
         failure_usage["error_message"] = str(exc)
         raise DetectionVisualRegistryValidationError(
             f"Detection visual-registry response failed validation: {exc}", usage_event=failure_usage
@@ -5905,6 +5939,7 @@ def run_anthropic_detection_visual_registry_agent(
         *diagnostics["v6_13_proposal_truncation_retry"]["attempts"],
         *diagnostics["v6_41_review_truncation_retry"]["attempts"],
         *(row["provider"] for row in diagnostics["ownership_review"]),
+        *(row["provider"] for row in verification_calls),
         *report["verification_calls"],
         *report.get("classification_calls", []),
     ]

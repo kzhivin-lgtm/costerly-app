@@ -57,7 +57,7 @@ def component(spec):
 
 INVENTORY = {
     f"{s}.{n}" for s, count in ((1, 5), (2, 9), (3, 9), (4, 6), (5, 4), (6, 5), (7, 3)) for n in range(1, count + 1)
-} | {"6.7", "7.5", "7.6", "7.7", "7.8", "7.10"} | {f"8.{i}" for i in range(1, 9)}
+} | {"6.7", "7.5", "7.6", "7.7", "7.8", "7.10"} | {f"8.{i}" for i in range(1, 9)} | {"9.1", "9.2", "9.3"}
 LINKS = {
     "agents/detection_agent.py#run_detection_agent": {
         "prepare_primary",
@@ -98,6 +98,7 @@ LINKS = {
         "membership_input",
         "membership_variant",
         "STAGED_MEMBERSHIP",
+        "verify_membership",
         "technical",
         "ownership",
         "payload",
@@ -221,9 +222,10 @@ LINKS = {
     "agents/ocr_adapter.py#_pixel_bbox": {"_literal_bounds"},
     "agents/ocr_adapter.py#_literal_bounds": {"fit_reading"},
     "agents/detection_coordinate_ocr.py#read_page_labels": {"fit_reading"},
+    "agents/membership16/verification.py": {"scan", "task", "resolve", "assemble", "payload", "require_coverage"},
     "agents/membership16/review.py": {"resolve_region", "partitions", "ownership_schema", "ask", "check_strings"},
     "agents/membership16/staged.py": {
-        "Review", "receipt", "options",
+        "Review", "receipt", "options", "section_links", "nested_context", "complementary_proof", "regroup_options",
         "ownership_case", "grade_context", "assess", "route", "ownership_schema",
         "source_facts", "validate", "check_schema", "check_strings", "TECHNICAL_PROMPT", "OWNERSHIP_PROMPT",
     },
@@ -381,7 +383,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "16.2"
+        current.get("detection") != "16.3"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):

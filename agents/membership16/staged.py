@@ -17,7 +17,7 @@ from agents.membership_inventory import is_membership_view
 from agents.membership_observations import corner, joint, native, recover
 from agents.schemas.detection_registry_schema import requires_technical_attachment
 
-from . import recipes
+from . import recipes, structure
 from .contract import CRITERIA
 from .output import check, check_strings, unique
 from .request import digest, enc, require
@@ -173,10 +173,20 @@ class Assembly:
         with native.evidence(file_bytes, frames, {}) as (_, pdf):
             corners = joint.ownership_case(ctx, jobs, state, readings, joint.titles(catalog, readings), pdf)
         self.reports["corner_proofs"] = corners
+        titles = joint.titles(catalog, readings)
+        self.product_marks = {entry[0] for entry in titles.values()}
+        for page in self.pages_meta.values():
+            if mark := recover.printed((page.get("stamp_match") or {}).get("text") or ""):
+                self.product_marks.add(mark)
+        self.context_sources = structure.nested_context(
+            catalog, readings, {self.full[u] for u in self.admin}, self.product_marks
+        )
+        self.context_sources = {u: v for u, v in self.context_sources.items() if not self.pointers.get(f[u])}
         self.sets = []
-        # Two independently labelled or measured drawings must locate the same complete
-        # set of projections. A common page or a room plan alone never qualifies.
-        for page, title in sorted(joint.titles(catalog, readings).items()):
+        # Require the same complete set of referenced projections, not the entire
+        # page roster. Independent candidates outside it must stay eligible.
+        marks = structure.drawing_marks(titles, catalog, readings, self.pages_meta)
+        for page, mark in sorted(marks.items()):
             local = {u for u in self.tech if self.pages[u] == page}
             for source, targets in sorted(self.pointers.items()):
                 if self.pages[source] != page or len(targets) < 2 or not targets <= local:
@@ -184,7 +194,7 @@ class Assembly:
                 peers = [
                     k for k, vs in sorted(self.pointers.items()) if vs == targets and self.pages[k] == page
                 ]
-                if len(peers) < 2 or peers[0] != source or local - set(peers) != targets:
+                if len(peers) < 2 or peers[0] != source or targets.intersection(peers):
                     continue
                 spans = {
                     t: sorted(
@@ -197,7 +207,7 @@ class Assembly:
                     continue
                 if any(max(map(float, self.dims[t])) != float(ss[-1]) for t, ss in spans.items()):
                     continue
-                self.sets.append({"drawing": title[0], "plans": peers, "spans_mm": spans})
+                self.sets.append({"drawing": mark, "plans": peers, "spans_mm": spans})
         self.reports["coordinated_sets"] = self.sets
         self.status = {edge(a, b): s for a, b, s in observations.graph["status"]}
         codes = {label: c for c, (label, _) in CRITERIA.items()}
@@ -237,16 +247,76 @@ class Assembly:
         for row in observations.readings:
             p = row["page_number"]
             box = row.get("bbox")
-            if row.get("island_ids") or not box or p not in frames:
+            if not box or p not in frames:
+                continue
+            text = " ".join(row["text"].strip("# ").split())
+            # A separate heading island and free page OCR carry the same label.
+            if row.get("island_ids") and not structure.OPTION_HEADING.fullmatch(text):
                 continue
             size = frames[p]["fusion_dimensions"]
             if box["top_left_y"] > 0.25 * size["height"]:
                 continue
-            text = " ".join(row["text"].strip("# ").split())
             if not (1 < len(text) <= 100 and re.search(r"[^\W\d_]", text)):
                 continue
             pos = round(50 * (box["top_left_x"] + box["bottom_right_x"]) / size["width"])
             self.headings[p].append((pos, text, row["fact_id"]))
+
+        self._prepare_structure(tech)
+
+    def _prepare_structure(self, technical):
+        """Route supported references before asking for product boundaries."""
+        refs = structure.section_links(self.context["catalog"], self.ev.readings, technical)
+        self.section_uses = {}
+        self.complementary = set()
+        self.reported_lines = set(self.limits)
+        labelled_pages = {
+            p for p, headings in self.headings.items()
+            if any(len(labels) > 1 for labels in structure.option_labels(headings).values())
+        }
+        # A divider alone is not proof of mutually exclusive executions.
+        self.limits = {q for q in self.limits if all(self.pages[v] in labelled_pages for v in self.idx["pairs"][q])}
+        plans = {s for group in self.sets for s in group["plans"]}
+        endpoints = {frozenset(v): k for k, v in self.packet.pairs.items()}
+        potential = defaultdict(list)
+        for link in refs:
+            potential[link["cut"]].append(link)
+        for cut, links in potential.items():
+            if len(links) != 1:
+                continue
+            link = links[0]
+            plan = link["plan"]
+            u, v = self.aliases[plan], self.aliases[cut]
+            if u in plans and v not in plans:
+                self.section_uses[v] = dict(plan=u, label=link["label"], refs=link["refs"])
+                continue
+            q = endpoints.get(frozenset([plan, cut]))
+            if cut not in technical or not q or q in self.limits:
+                continue
+            proof = structure.complementary_proof(link, self.ev.rows[edge(plan, cut)]["dims"])
+            if proof:
+                self.complementary.add(q)
+                self.traces[q] = [*self.traces.get(q, []), *proof]
+                prev = self.measured.get(q, {})
+                self.measured[q] = dict(
+                    criteria=list(dict.fromkeys([*prev.get("criteria", []), "D", "M"])),
+                    basis=". ".join(z["observation"] for z in proof),
+                    refs=prev.get("refs", []),
+                )
+        self.supports = plans | set(self.section_uses)
+        self.reserved = self.supports | {self.aliases[k] for k in self.context_sources}
+        self.tech = [v for v in self.tech if v not in self.reserved]
+        self.option_layouts = []
+        for p in sorted(labelled_pages):
+            layout = self.partitions([v for v in self.tech if self.pages[v] == p], record=False)
+            if layout:
+                self.option_layouts.append(layout)
+        self.reports.update(
+            option_layouts=self.option_layouts,
+            section_uses=self.section_uses,
+            complementary_pairs=sorted(self.complementary),
+            unconfirmed_lines=sorted(self.reported_lines - self.limits),
+            reference_only=self.order_views(self.reserved),
+        )
 
     def words(self, u, limit):
         seen = set()
@@ -330,7 +400,7 @@ class Assembly:
                 for x, t, _ in sorted(self.headings[p], key=lambda k: -len(k[1])):
                     if not any(t in prior and abs(x - x0) <= 8 for x0, prior in kept):
                         kept.append((x, t))
-                lines.append("Unassigned headings [horizontal center %, text] " + enc(sorted(kept[:12])))
+                lines.append("Page headings [horizontal center %, text] " + enc(sorted(kept[:12])))
             lines.extend(self.line(u, focus) for u in ids)
         if queue:
             lines.append("Candidate order [key,A,B]. A selection is not a decision.")
@@ -341,6 +411,10 @@ class Assembly:
             if stage == "technical_groups"
             else "Targets in sheet order. Account for each, including all applicable owners."
         )
+        if stage == "verification":
+            lines[-1] = "Issued source IDs by sheet." if targets else "Only the issued group question IDs are targets."
+        if stage == "ownership":
+            lines.append(f"Check all {len(targets)} targets. Continue after sheets with only unrelated sources.")
         for p, ids in sorted(self.order.items()):
             if row := [u for u in ids if u in targets]:
                 lines.append(enc(row))
@@ -354,7 +428,7 @@ class Assembly:
             if u not in self.admin
             and self.catalog[u]["representation_kind"] in {"floor_plan", "architectural_plan", "plan_view"}
         }
-        focus = set(self.tech) | other
+        focus = set(self.tech) | other | self.supports
         focus.update(self.pointers)
         pictures = {u: 640 if u in self.tech else 512 for u in focus}
         observations = ["Registered observations [key, criteria, evidence, additional sources]."]
@@ -363,8 +437,13 @@ class Assembly:
         observations.extend(
             [
                 "Drawings addressing the same views with matching overall spans " + enc(self.sets),
-                "Layout separates [pair, views]. Within one product put the two views in distinct options. "
+                "Locating drawings and their cuts (evidence only, not standalone products) "
+                + enc(self.order_views(self.supports)),
+                "Paired section calls [cut, locating drawing, letter] "
+                + enc([[k, v["plan"], v["label"]] for k, v in self.section_uses.items()]),
+                "Headed layout boundaries [pair, views]. Verify the headings and each set of projections. "
                 + enc([[k, *self.idx["pairs"][k]] for k in sorted(self.limits)]),
+                "Parallel sets of matching projections under distinct option headings " + enc(self.option_layouts),
                 "Complementary projections "
                 + enc(sorted([self.aliases[x] for x in tri] for tri in self.ev.doc["tri"])),
                 "Pointers or registered spans [source,views] "
@@ -399,7 +478,7 @@ class Assembly:
     def order_views(self, views):
         return sorted(views, key=self.positions.__getitem__)
 
-    def partitions(self, views):
+    def partitions(self, views, *, record=True):
         """Extract alternatives only inside a single proposed product."""
         limits = [
             set(self.idx["pairs"][q]) for q in sorted(self.limits) if set(self.idx["pairs"][q]) <= set(views)
@@ -409,14 +488,7 @@ class Assembly:
         pages = {self.pages[v] for v in views}
         if len(pages) != 1:
             return []
-        headings = defaultdict(dict)
-        for x, t, source in self.headings[next(iter(pages))]:
-            m = re.fullmatch(r"(.{2,30}?)\s+([\w]{1,2})", t)
-            if m and re.fullmatch(
-                r"(?i:option|alternative|variant|variante|alternativa|opci[oó]n|вариант|опция|אופציה|חלופה)",
-                m[1],
-            ):
-                headings[m[1].casefold()][m[2]] = (x, source)
+        headings = structure.option_labels(self.headings[next(iter(pages))])
         if not headings:
             return []
         # Require both complete aligned columns and repeated headings. Never use
@@ -448,6 +520,8 @@ class Assembly:
             offsets = [x - o for (x, _), o in zip(sorted(labels.values()), origins)]
             if max(offsets) - min(offsets) > 5 or len(set(origins)) != len(parts):
                 continue
+            if not record:
+                return [self.order_views(c) for c in parts]
             self.reports.setdefault("heading_matches", []).append(
                 [
                     {"heading": h, "fact": fact, "views": self.order_views(c)}
@@ -504,19 +578,16 @@ class Assembly:
             set(self.tech) - set(assigned) - held,
         )
         groups = []
-        for proposal in reply["groups"]:
+        for proposal in structure.regroup_options(self, reply["groups"]):
             members = self.order_views(proposal["views"])
             check(members and proposal["criteria"], "empty_group")
             unique(proposal["criteria"], "criterion")
             unique(proposal["witnesses"], "witness")
             check(set(proposal["witnesses"]) <= self.catalog.keys(), "unissued_witness")
-            # Multiple coordinated portions on an overview need one scoped ownership
-            # decision, regardless of the preliminary role or the proposed role.
-            for case in self.sets:
-                if set(case["spans_mm"]) <= set(members):
-                    for v in set(case["plans"]) & set(members):
-                        members.remove(v)
-                        self.reports.setdefault("to_ownership", {})[v] = "coordinated location drawing"
+            # Never let a provisional type reintroduce a measured reference as an independent item.
+            for v in self.order_views(set(members) & self.reserved):
+                members.remove(v)
+                self.reports.setdefault("to_ownership", {})[v] = "reserved source"
             for v in members[:]:
                 if (
                     v not in self.tech
@@ -569,10 +640,10 @@ class Assembly:
         readings, pages, titles, codes, attached = recover.grade_context(self.context, draft)
         heads = joint.titles(cat, readings)
         prior = {}
-        facts = {}
+        facts = {k: v for k, v in self.context_sources.items() if f[k] in self.remaining}
         for source in self.remaining:
             s = self.full[source]
-            if s not in cat:
+            if s not in cat or s in facts or source in self.supports:
                 continue
             typ = cat[s]["representation_kind"]
             here = pages[cat[s]["page_number"]]
@@ -581,6 +652,14 @@ class Assembly:
             if scope:
                 facts[s] = {"rule": scope[0], "refs": scope[1], "target": ""}
                 continue
+            if typ == "specification_table" and (heading := heads.get(cat[s]["page_number"])):
+                local = sorted(here & tech)
+                mark = heading[0]
+                named = [r for r in readings[s] if recover.printed(r["text"]) == mark]
+                competing = {recover.printed(r["text"]) for r in readings[s]} & self.product_marks
+                if named and competing == {mark} and len({owner[v] for v in local}) == 1:
+                    facts[s] = dict(rule="Schedule explicitly names local product " + mark.upper(),
+                                    refs=[heading[2], named[0]["fact_id"]], target=local[0])
             if typ in recover.SECTION:
                 proof = recover.section(s, here, readings, tech, owner)
                 if proof:
@@ -643,14 +722,14 @@ class Assembly:
             peers = {self.owner.get(v) for v in group["spans_mm"]}
             if len(peers) != 1 or None in peers:
                 continue
-            for s in group["plans"]:
+            uses = {s: "Coordinated projection calls and overall spans on " + group["drawing"]
+                    for s in group["plans"]}
+            for s, cut in self.section_uses.items():
+                if cut["plan"] in group["plans"]:
+                    uses[s] = "Section " + cut["label"] + " on coordinated drawing " + cut["plan"]
+            for s, basis in uses.items():
                 if s in self.remaining and s not in self.fixed:
-                    self.fixed[s] = {
-                        "source": s,
-                        "owners": sorted(peers),
-                        "kind": "evidence",
-                        "basis": "Coordinated projection calls and overall spans on " + group["drawing"],
-                    }
+                    self.fixed[s] = dict(source=s, owners=sorted(peers), kind="evidence", basis=basis)
         self.reports["local_sources"] = self.fixed
         targets = self.targets = [u for u in self.remaining if u not in self.fixed]
         active = set(targets)
@@ -686,6 +765,9 @@ class Assembly:
                 recipients = [i for i, g in self.groups.items() if u in g["witnesses"]]
                 if recipients:
                     evidence.append("Locates features of " + ",".join(recipients))
+                if u in self.section_uses:
+                    z = self.section_uses[u]
+                    evidence.append("Paired section " + z["label"] + " on drawing " + z["plan"])
                 if u in self.pointers:
                     evidence.append("Pointers and registered spans to " + enc(sorted(self.pointers[u])))
                 box = self.catalog.get(u, {}).get("bbox")
@@ -721,6 +803,7 @@ class Assembly:
 
     def payload(self, reply):
         reply = self.review.ownership(reply)
+        self.assignments = reply["assignments"]
         self.validate(reply, recipes.ownership_schema(self.targets, list(self.groups)))
         uses = {
             "uncertain": reply["uncertain"],

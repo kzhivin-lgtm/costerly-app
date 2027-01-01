@@ -1,0 +1,213 @@
+"""Independent page evidence for the two Membership tasks. Keep the original roles intact."""
+
+import re
+from collections import defaultdict
+
+from agents.detection_page_fusion import valid
+from agents.membership_observations import recover
+from .contract import CRITERIA
+
+
+OPTION_HEADING = re.compile(
+    r"(option|alternative|variant|variante|alternativa|opci[oó]n|вариант|опция|אופציה|חלופה)\s+([\w]{1,2})",
+    re.IGNORECASE,
+)
+
+
+def option_labels(readings):
+    labels = defaultdict(dict)
+    for x, text, source in readings:
+        match = OPTION_HEADING.fullmatch(text)
+        if match:
+            labels[match[1].casefold()][match[2].casefold()] = (x, source)
+    return labels
+
+
+def _adjacent(box, caption):
+    """A caption immediately beyond an edge, in the drawing's own text scale."""
+    for i in (0, 1):
+        j = 1 - i
+        unit = caption[j + 2] - caption[j]
+        if unit > caption[i + 2] - caption[i]:
+            continue
+        gap = max(caption[j] - box[j + 2], box[j] - caption[j + 2])
+        overhang = max(caption[i] - box[i + 2], box[i] - caption[i + 2])
+        if 0 <= gap <= 8 * unit and overhang <= 4 * unit:
+            return True
+    return False
+
+
+def section_links(catalog, readings, plans):
+    """Bind a unique section caption to two independent registered marks, including exterior captions."""
+    by_page = defaultdict(dict)
+    for uid, g in catalog.items():
+        box = valid(g.get("core_bbox")) or valid(g.get("bbox"))
+        if box and g["representation_kind"] != "title_block":
+            by_page[g["page_number"]][uid] = box
+    caps = defaultdict(dict)
+    letters = defaultdict(list)
+    for row in readings:
+        box = valid(row.get("bbox"))
+        if not box:
+            continue
+        p = row["page_number"]
+        text = row["text"].strip()
+        label = recover.LABEL.fullmatch(text)
+        if label:
+            caps[p, label[1].casefold()][box] = row["fact_id"]
+        elif len(text) == 1 and text.isalpha():
+            letters[p, text.casefold()].append(row)
+
+    result = []
+    for (p, letter), positions in caps.items():
+        if len(positions) != 1:
+            continue
+        caption, fact = next(iter(positions.items()))
+        targets = {}
+        for uid, box in by_page[p].items():
+            if uid not in plans:
+                continue
+            marks = recover.two_marks(
+                [r for r in letters[p, letter] if recover.same_area(box, valid(r["bbox"]))]
+            )
+            if marks:
+                targets[uid] = marks
+        if len(targets) != 1:
+            continue
+        plan, marks = next(iter(targets.items()))
+        candidates = {
+            k: box for k, box in by_page[p].items()
+            if k != plan and _adjacent(box, caption)
+            and (k in plans or catalog[k]["representation_kind"] in recover.SECTION)
+        }
+        # A broad crop may contain two cuts. Only the unique innermost core can disambiguate it.
+        nearest = [k for k, box in candidates.items() if not any(
+            other != k and recover.same_area(box, bb) for other, bb in candidates.items()
+        )]
+        if len(nearest) == 1:
+            result.append(dict(plan=plan, cut=nearest[0], label=letter.upper(), refs=[fact, *marks]))
+    return result
+
+
+def complementary_proof(link, dims):
+    """A shared size alone cannot establish identity or overturn an option split."""
+    spans = {}
+    for row in dims:
+        values = row.get("z", ())
+        ids = row.get("ids", ())
+        if (row.get("why") == "registered" and len(values) == 2 and values[0] == values[1]
+                and len(ids) == 2 and all(ids)):
+            spans[values[0]] = [i for side in ids for i in side]
+    if len(spans) < 2:
+        return []
+    symbol = link["label"]
+    return [
+        dict(criterion=CRITERIA["D"][0], observation=f"Paired {symbol} marks and section {symbol}-{symbol}",
+             source_ids=link["refs"]),
+        dict(criterion=CRITERIA["M"][0], observation="Registered spans in mm: " + ", ".join(sorted(map(str, spans))),
+             source_ids=[u for ids in spans.values() for u in ids]),
+    ]
+
+
+def nested_context(catalog, readings, administrative, marks):
+    """Recognize repeated title-block legends across provisional types. Preserve local references."""
+    titles = {
+        k: valid(g.get("core_bbox")) or valid(g.get("bbox"))
+        for k, g in catalog.items()
+        if k in administrative and g["representation_kind"] == "title_block"
+    }
+
+    def tokens(uid):
+        return {r["text"].strip().casefold() for r in readings[uid] if len(r["text"].strip()) > 2}
+
+    known = {t: tokens(t) for t in titles}
+    result = {}
+    for uid, g in catalog.items():
+        if uid in administrative or g.get("detail_parent"):
+            continue
+        box = valid(g.get("core_bbox")) or valid(g.get("bbox"))
+        if not box:
+            continue
+        parents = [k for k, bb in titles.items() if catalog[k]["page_number"] == g["page_number"]
+                   and bb and bb != box and recover.same_area(bb, box)]
+        if len(parents) != 1:
+            continue
+        parent = parents[0]
+        facts = readings[uid]
+        if not facts or any(parent not in r["island_ids"] for r in facts):
+            continue
+        values = tokens(uid)
+        if any(recover.printed(r["text"]) in marks for r in facts):
+            continue
+        # A repeated legend does not license excluding a distinct line of local instructions.
+        other = [k for k in titles if catalog[k]["page_number"] != g["page_number"]]
+        if not other:
+            continue
+        peer = max(other, key=lambda t: (len(values & known[t]), t))
+        count = len(values & known[peer])
+        if count < 3 or count * 2 <= len(values):
+            continue
+        # OCR providers can emit both a serialized table and individual readings.
+        # Keep unfamiliar instructions and named uses out of automatic exclusions.
+        other_words = {word for t in other for line in known[t] for word in re.findall(r"\w{2,}", line)}
+        local = [set(re.findall(r"\w{2,}", text)) for text in values if "<table" not in text]
+        if any(len(words) >= 4 and 2 * len(words & other_words) < len(words) for words in local):
+            continue
+        result[uid] = dict(rule="repeated title-block legend", refs=[parent, peer, str(count), str(len(values))], target="")
+    return result
+
+
+def regroup_options(assembly, groups):
+    """Recover an explicit single-option-per-group encoding only with independent support.
+
+    Keep any model question on the item. Parallel geometry or a shared witness
+    alone cannot turn separately ordered items into alternatives.
+    """
+    for layout in assembly.option_layouts:
+        members = {v for part in layout for v in part}
+        page = assembly.pages[layout[0][0]]
+        stamp = (assembly.pages_meta.get(page, {}).get("stamp_match") or {}).get("text")
+        if not stamp or not recover.printed(stamp):
+            continue
+        candidates = [g for g in groups if members.intersection(g["views"])]
+        if len(candidates) != len(layout) or any(
+            len(g["options"]) != 1 or sorted(g["options"][0]) != sorted(g["views"])
+            for g in candidates
+        ):
+            continue
+        if {frozenset(g["views"]) for g in candidates} != set(map(frozenset, layout)):
+            continue
+        common = set.intersection(*(set(g["witnesses"]) for g in candidates)) - members
+        media = [v for v in common if assembly.pages[v] == page
+                 and assembly.catalog[v]["representation_kind"] in recover.MEDIA]
+        if not media:
+            continue
+        # A conflicting mark on the sheet overrides the inferred layout.
+        seen = {recover.printed(r["text"]) for r in assembly.ev.readings if r["page_number"] == page}
+        if seen & assembly.product_marks != {recover.printed(stamp)}:
+            continue
+        witnesses = assembly.order_views({s for g in candidates for s in g["witnesses"]} - members)
+        groups = [g for g in groups if g not in candidates]
+        groups.append(dict(
+            views=assembly.order_views(members), options=layout, witnesses=witnesses,
+            criteria=list(dict.fromkeys(["D", *(c for g in candidates for c in g["criteria"])])),
+            basis="One drawing mark, distinct option headings, corresponding projection sets and a common visual reference.",
+        ))
+        assembly.reports.setdefault("regrouped_options", []).append(
+            dict(mark=stamp, shared=assembly.order_views(media), proposals=candidates)
+        )
+    return groups
+
+
+def drawing_marks(titles, catalog, readings, pages):
+    """Use a registered mark on the physical title block even without an English field label."""
+    marks = {page: title[0] for page, title in titles.items()}
+    for uid, g in catalog.items():
+        page = g["page_number"]
+        if page in titles or g["representation_kind"] != "title_block":
+            continue
+        stamp = (pages.get(page, {}).get("stamp_match") or {}).get("text")
+        mark = recover.printed(stamp or "")
+        if mark and any(recover.printed(row["text"]) == mark for row in readings.get(uid, ())):
+            marks[page] = mark
+    return marks

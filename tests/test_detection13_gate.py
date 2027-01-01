@@ -50,8 +50,10 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         "membership16/output.py",
         "membership16/handoff.py",
         "membership16/review.py",
+        "membership16/verification.py",
         "membership16/recipes.py",
         "membership16/staged.py",
+        "membership16/structure.py",
         "membership.md",
         "membership.json",
         "membership_decisions.json",
@@ -80,7 +82,7 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
     for name in ("select_working_evidence", "_drawing_core", "refine", "trace_edges", "layout_gaps", "improved_sheet", "prepare_dimensions", "resolve_unit", "bind_labels",
                  "document_weights", "refresh_stamp_pages", "_primary_page_inventory", "parse_bytes",
                  "comparison_sets", "_resolve_competitors", "projection_markers", "enclosures",
-                 "resolve_overlap", "nominations", "projection_links", "CandidatePairQueue", "cross_lines", "scope_ids", "compile_payload", "source_zones", "annotation_bindings", "bind_review_objects", "_directed", "_references", "tasks_from"):
+                 "resolve_overlap", "nominations", "projection_links", "CandidatePairQueue", "cross_lines", "scope_ids", "compile_payload", "source_zones", "annotation_bindings", "bind_review_objects", "verify_membership", "_directed", "_references", "tasks_from"):
         assert list(gate.missing_links(lambda spec, name=name: gate.component(spec).replace(name, "unwired")))
     edited = deepcopy(baseline)
     del edited["blocks"]["2.3"]
@@ -127,6 +129,8 @@ def test_detection_13_offline():
             "tests/test_detection15.py",
             "tests/test_detection16.py",
             "tests/test_detection161.py",
+            "tests/test_detection163.py",
+            "tests/test_membership16_structure.py",
             "tests/test_detection15_audit.py",
             "tests/test_membership_evidence.py",
             "tests/test_membership_resolution.py",
@@ -193,7 +197,7 @@ def test_detection_13_offline():
             "tests/test_detection_11_7.py",
             "tests/test_detection_11_9.py",
         ],
-        env={**os.environ, "COSTERLY_DETECTION_VERSION": "16.2"},
+        env={**os.environ, "COSTERLY_DETECTION_VERSION": "16.3"},
         check=True,
         cwd=Path(__file__).resolve().parents[1],
         timeout=120,

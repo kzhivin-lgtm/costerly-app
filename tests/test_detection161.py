@@ -1,4 +1,4 @@
-"""Offline controls for the two-stage 16.2 contract. No project-specific labels."""
+"""Offline controls for the two-stage 16.3 contract. No project-specific labels."""
 
 import base64
 from copy import deepcopy
@@ -117,7 +117,7 @@ def test_prompt_schema_and_delivery_coincide():
     for t, sha, fields in [
         (
             first,
-            "c79c5208a76ab8d1def2603b0dd8b8a05b1a9d8ef342a4779386b456b615d26d",
+            "2a72b637eafe42bd1fffa162e8d715b34c41145f555d90ca1f321a2994eaf637",
             "groups views criteria basis witnesses options support_only uncertain affected_ids question alternatives",
         ),
         (
@@ -373,3 +373,33 @@ def test_global_failures_still_stop_and_strict_compiler_rejects_an_omission():
     out["review_required"] = []
     with pytest.raises(Violation, match="unaccounted_source"):
         a.packet.compiler.compile_payload(out, assemblies=a.groups)
+
+
+@pytest.mark.parametrize("split", [True, False])
+def test_reserved_locations_and_cuts_follow_a_single_owner_only(split):
+    a = example()
+    a.sets = [dict(drawing="H47", plans=["2.3"], spans_mm={"2.1": ["333"], "2.2": ["501"]})]
+    a.section_uses = {"2.10": dict(plan="2.3", label="G", refs=["m1", "m2", "cap"])}
+    a.reserved = a.supports = {"2.3", "2.10"}
+    proposals = [group(["2.1"]), group(["2.2"])] if split else [group(["2.1", "2.2"])]
+    a.group(technical(*proposals, group(["2.3"]), group(["2.10"])))
+    assert set(a.owner) == {"2.1", "2.2"}
+    task = a.ownership()
+    if split:
+        assert len(a.groups) == 2 and not a.fixed and task.targets == ["2.3", "2.10"]
+        assert "Paired section G on drawing 2.3" in task.blocks[-1]["text"]
+    else:
+        assert len(a.groups) == 1 and not task.targets
+        assert {k: v["owners"] for k, v in a.fixed.items()} == {"2.3": ["I01"], "2.10": ["I01"]}
+
+
+def test_confirmed_section_contradicting_a_model_option_is_scoped_to_the_item():
+    a = example()
+    a.complementary.add("Q001")
+    a.group(technical(group(["2.1", "2.2"], [["2.1"], ["2.2"]])))
+    a.ownership()
+    m, audit = finish(a, [owner("2.3", ["I01"]), owner("2.10", ["I01"], "item")])
+    question, = m.coverage["review_required"]
+    assert question["reason"] == "section_across_options" and question["scope"] == "item"
+    assert question["pair_ids"] == ["Q001"] and not m.edges
+    assert audit["output"]["items"][0]["options"] == []

@@ -147,6 +147,11 @@ class Review:
             a, b = self.a.idx["pairs"][k]
             if a in members and b in members and (a not in option or b not in option or option[a] == option[b]):
                 conflicts.append(k)
+        for k in sorted(self.a.complementary):
+            a, b = self.a.idx["pairs"][k]
+            if a in option and b in option and option[a] != option[b]:
+                conflicts.append(k)
+                error = "section_across_options"
         if error or conflicts:
             code = error or "unresolved_partition"
             self.ask(code, members, scope="item", pairs=conflicts,

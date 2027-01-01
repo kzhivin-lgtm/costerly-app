@@ -1,5 +1,26 @@
 # Detection Agent benchmark
 
+## Membership physical reference for the five control documents
+
+[Owner decision] See the [current position map](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/physical-reference/README.md).
+Score N26, N57 and the TV Unit once each across accepted representations.
+Require every applicable use of the N26 render and N57 plans. Prefer one
+TV Unit with its base, accepting a separate floor shelf. Keep historical
+results tied to their original keys. Live split handling remains unverified.
+
+## Detection 16.3 joint staging trial
+
+[Verified locally] [Saved-input comparisons](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/report.md).
+Compare the same 8.8 groups and attachments before and after one conditional
+verification. Both inputs kept their 13 products, paired section, schedule,
+directed instruction and two alternatives. In the first, 19 visual uses
+returned to their correct owners. The remaining fragment does not cover
+the corner plan. No invented view. In the second, all uses stayed intact.
+One boundary question remains per input. Check these separately from
+physical coverage. The historical 8.8 responses were reused. Only 9.2 was
+fresh in this comparison. The five-document offline controls cover stable
+handoff, not fresh product recognition. No production acceptance.
+
 ## Detection 16.2 Floor 06 on 1 January 2027
 
 [Verified controls](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/report.md) Two fresh pairs of Haiku answers on
@@ -9,8 +30,17 @@ visual source. The final schema limits textual fragments to instructions.
 Both earlier successful controls preserved every compiled field.
 Replay of the staging contradiction retained the proposed groups and
 reviewed the disputed source. The other archive stops after technical
-groups and only verifies isolation of the disputed option set. Physical
-scoring on fresh upstream recognition remains open.
+groups and only verifies isolation of the disputed option set.
+
+[Staging](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/staging/second-run.md) Both inventories scored 69.2% A+B.
+The first had two extra cards. The second assigned three title fragments
+and split the N31 views into false alternatives.
+
+[Local block 8 candidate](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/staging/strong8/report.md) Both reconstructed inputs
+yielded 13 cards. The first scored 76.9%, TV 37/38, SE 9/28, ERR 0, EX 0.
+The second scored 100%, TV 38/38, SE 28/28, ERR 0, EX 0. First Ownership
+stopped after two of 22 targets again. One item question per input.
+Physical coverage and contract completion differ. This was the pre-verification local candidate. Fresh recognition and repeatability remain open.
 
 ## Detection 16.1 Floor 06 on 1 January 2027
 
@@ -401,7 +431,7 @@ See benchmarks/detection/membership-8/schema-8.2/integration-15.4/.
 
 [verified offline, partial, retest] Four of five expected uses on both
 archived replies. Three complete sources and one confirmed region of
-3.3. Its front counter remains an additional review question. No false
+3.3. The front counter was still unresolved in that experiment. No false
 new uses or technical merges observed. Pair coverage stayed at 116/116,
 28/28 compatible linked and 0/24 incompatible linked. Status counts
 rose from 81 to 85 and 84 to 88 of 89. Both 8.8 attempts still fail.

@@ -115,6 +115,10 @@ def island_classification_schema(schema):
 def membership_observation_schema(schema):
     """Identify the literal joint request across routing, transport and grammar handling."""
     props = schema.get("properties", {})
+    if props and props.keys() <= {"sources", "group_decisions"}:
+        fields = {"sources": {"source", "kind", "owners", "basis"},
+                  "group_decisions": {"question_id", "decision", "basis"}}
+        return all(set(spec.get("items", {}).get("properties", {})) == fields[k] for k, spec in props.items())
     if set(props) in ({"groups", "support_only", "uncertain"}, {"assignments", "uncertain"}):
         return True
     if set(props) == {"pair_decisions", "items", "unrelated", "review_required"}:
