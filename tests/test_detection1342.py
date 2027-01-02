@@ -59,6 +59,34 @@ def test_many_zones_share_one_sheet_and_only_failed_key_retries(monkeypatch):
     assert all(local[k] >= 0 for k in ("layout_seconds", "inspection_seconds", "input_seconds", "finalize_seconds"))
 
 
+def test_verification_grammar_batches_keep_all_zones_and_page_context(monkeypatch):
+    from agents import anthropic_adapter
+    from island_fixture import mock_response
+
+    monkeypatch.setattr(anthropic_adapter, "get_anthropic_client", lambda: object())
+    rows = [dict(p=p, z=f"p{p}z{i}", images=[drawing(), drawing()],
+                 sizes=[(400, 300), (400, 300)], text="zone")
+            for p, count in [(1, 2), (2, 21), (3, 3)] for i in range(1, count + 1)]
+    batches = list(di.plan(rows, 0))
+    assert [len(batch) for batch in batches] == [12, 12, 2]
+    assert sum(batches, []) == rows
+
+    def answer(client, **request):
+        checks = request["output_config"]["format"]["schema"]["properties"]["checks"]
+        keys = checks["required"]
+        assert set(checks["properties"]) == set(keys) and len(keys) <= 12
+        return mock_response(dict(checks=[dict(z=z, action="no_mistake", why="Confirmed")
+                                          for z in keys]), request["model"])
+
+    report = {"verification_calls": []}
+    results = list(di.request_batches(batches, answer, report, verify=True))
+    assert [v["z"] for _, reply in results for v in reply["checks"]] == [r["z"] for r in rows]
+    assert [call["image_count"] for call in report["verification_calls"]] == [14, 14, 3]
+    # Ordinary Discovery page planning has no keyed zone decision branches.
+    regular = [dict(p=i, text="sheet", images=[], sizes=[]) for i in range(1, 16)]
+    assert list(di.plan(regular, 0)) == [regular]
+
+
 def test_planner_recounts_the_full_sheet_on_a_new_batch(monkeypatch):
     rows = [dict(p=1, z=f"p1z{i}", images=[bytes(200), bytes(12)],
                  sizes=[(30, 28), (28, 28)], text="z") for i in range(7)]

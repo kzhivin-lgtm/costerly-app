@@ -357,7 +357,7 @@
     },
     "3.3": {
       "name": "Request planning",
-      "revision": "1.20",
+      "revision": "1.21",
       "components": [
         "agents/island_discovery.py",
         "agents/island_layout.py#page_outlines",
@@ -369,9 +369,9 @@
         "3.8",
         "3.9"
       ],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Plan using the single Discovery contract without the optional unit switch.",
-      "sha256": "b10ade519a34115e8f094300b475de745497f218da614883b3ef43dfcdd92c28"
+      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
+      "note": "Keep the ordinary Discovery plan unchanged. Preserve every verification zone across multiple requests.",
+      "sha256": "c15dc45a24f4c51f0f2183cb6fdc51b1f5a5a6a2390e1c6a30f0a46641c5b785"
     },
     "3.4": {
       "name": "Discovery prompt",
@@ -566,7 +566,7 @@
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.17",
+      "revision": "1.18",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
@@ -574,16 +574,17 @@
         "agents/island_discovery.py#request_batches",
         "agents/island_discovery.py#plan",
         "agents/island_discovery.py#no_mistake_evidence",
-        "agents/island_discovery.py#discover"
+        "agents/island_discovery.py#discover",
+        "tests/test_detection1342.py#test_verification_grammar_batches_keep_all_zones_and_page_context"
       ],
       "consumers": [
         "4.4",
         "4.5",
         "4.6"
       ],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Remove the unused argument from verification requests without changing their selection.",
-      "sha256": "41b516494585487f8d0d1af863155cbbdea8209920942a93621746fac490f53f"
+      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
+      "note": "Split verification and retries at 12 zones. Haiku rejected the larger repeated grammar and accepted the smaller one.",
+      "sha256": "bae25402d884c272fd10dc6fe7142f69a588d797f47c57fa7b44a5d5347bffa1"
     },
     "4.4": {
       "name": "Verification prompt",

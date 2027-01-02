@@ -17,6 +17,12 @@ The order list and technical views use one row per position per originating
 sheet. Retire the draft with separate model-generated order and group lists.
 It omitted products and produced an unusable Floor 06 result.
 
+- A larger Island Verification request prevented evaluation of Membership on
+  complete inputs. A text-only probe reproduced HTTP 400 at 26 keyed zones
+  (schema too complex). The same Haiku route accepted all 12 decisions in
+  the smaller probe. Keep the same per-zone schema and split the transport
+  without dropping any zones. Twelve is a tested batch size, not a claimed
+  provider limit.
 - Keep the input delivery change. Rebuilding the four archived inputs covered
   286/286 sources including independent notes and 261/261 issued comparisons.
   No selected alphanumeric reference was omitted. This tests transport,

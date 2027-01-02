@@ -53,6 +53,9 @@ CONTEXT_TARGET = 105000
 # Separate visual workload from transport limits. A single sheet is never split.
 REGIONS_PER_BATCH = 20
 READINGS_PER_BATCH = 800
+# Each required zone expands to a three-branch decision in the provider grammar.
+# This constraint is independent of the text, image and output token budgets.
+VERIFICATION_ZONES_PER_BATCH = 12
 REPLY_ALLOWANCE = 16384
 IMAGE_LIMIT = 100
 REQUEST_BYTES = 28_000_000
@@ -102,7 +105,8 @@ def plan(rows, overhead, *, prepare_row=None):
         limit = CONTEXT_TARGET * 85 // 100 if verify else CONTEXT_TARGET
         byte_limit = REQUEST_BYTES * 85 // 100 if verify else REQUEST_BYTES
         if batch and (
-            regions + row.get("region_count", 0) > REGIONS_PER_BATCH
+            (verify and len(batch) >= VERIFICATION_ZONES_PER_BATCH)
+            or regions + row.get("region_count", 0) > REGIONS_PER_BATCH
             or readings + row.get("reading_count", 0) > READINGS_PER_BATCH
             or tokens + expense > limit
             or bytes_used + size > byte_limit

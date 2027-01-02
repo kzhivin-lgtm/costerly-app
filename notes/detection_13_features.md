@@ -169,7 +169,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.3 Request planning · 1.20
+### 3.3 Request planning · 1.21
 
 - Plan batches by page workload, estimated context and reply size, image count and encoded bytes. A page remains whole. The planning targets of 20 regions and 800 readings split batches without deleting evidence.
 - Process up to two independent batches concurrently. Keep valid pages and retry a missing, ambiguous or invalid page individually. Incomplete delivery after retry is an error.
@@ -260,10 +260,10 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_checks.py](../agents/island_checks.py)
 
-### 4.3 Conditional verification · 1.17
+### 4.3 Conditional verification · 1.18
 
 - Emit local validation times before Classification. Retain them in the comparison manifest even if the later Membership stage fails.
-- Call Haiku only for remaining zones. Send the full page once per batch and sheet, with local crops and evidence. Reserve input headroom and run at most two batches concurrently.
+- Call Haiku only for remaining zones. Send the full page once per batch and sheet, with local crops and evidence. Reserve input headroom and run at most two batches concurrently. Issue at most 12 verification zones per request, preserving every zone in order. A 26-key verification grammar was rejected by the provider even without images. Repeat the full page when its remaining zones continue in the next batch. Apply the same planning to the bounded second attempt.
 - Record residual evidence after each accepted no_mistake, including uncovered zones, unassigned candidates and outlines still sharing a core across a gutter. This audit cannot change the verdict or trigger another request.
 - Preserve accepted decisions. Request a second attempt only for missing or rejected answers.
 
