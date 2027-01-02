@@ -372,6 +372,8 @@ class OCRComparison:
             }
 
             def resolve_chain(number, region, readings, dims, sheet, *, local):
+                if region.get("conflict_kind") == "item_mark":
+                    return False
                 decision = chain_decision(number, region, readings, sheet, dims,
                                           comparisons.get(number, {}), vectors[number])
                 geometry = self.vector_pages.get(number)

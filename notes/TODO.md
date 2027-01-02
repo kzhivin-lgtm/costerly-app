@@ -4084,8 +4084,11 @@ preserved frozen decisions but lost fallback evidence in 5 of 44
 single-position cases and two positive synthetic links. See
 DETECTION_BENCHMARK.md and private visual-similarity-7.7/off/report.md.
 
-[Owner deferred beyond block 7. The 8.1 diagnosis is now active.] Retain
-the full cross-block findings in architecture.md in the parent folder.
+[Owner-requested cross-block audit, updated for staging 16.3, 1 Jan 2027]
+The read-only review is complete. Implementation proposals remain pending.
+See the owner report DETECTION_16_3_OPTIMIZATION_1_14_RU.md and private
+benchmarks/detection/membership-8/detection-16-3/optimization-measurements.json.
+Keep architecture.md for historical comparisons.
 - P1, 8.1–8.2 consuming 6.1 and 6.7. Use existing structured views
   instead of reading the prepared request text back into the render selector.
   Keep the catalog and capacity planner. The parser is in Membership.
@@ -4093,12 +4096,20 @@ the full cross-block findings in architecture.md in the parent folder.
   saved inputs the two selectors agreed on 634 eligible views, 1,045
   local pairs and 81 attachment IDs. Only technical_groups was exercised.
   Validate complete requests, annotation scope and fallback routing.
+  [16.3, partial] Assembly still parses page and crop IDs from image labels.
+  Carry structured IDs and frames through each scoped request. Check actual
+  wire inputs, OCR literals, captions and image digests against the catalog.
+  Technical Groups and Ownership have distinct inputs and dependencies.
 - P1, 8 through 10. Profile repeated Registry work alongside the existing
   replay issue. Reuse invariant facts, images and candidates only with
   matching inputs. Eight local recompilations on three 14.13 traces
   (4, 3, 1). Separate OCR assignment, overviews, contours, pair work
   and request preparation from answer-dependent validation. Reuse the
   verified composition and shared owner links in Registry.
+  [16.3, retain as regression coverage] No unconditional legacy replay on
+  the ordinary staged path. On edb9d79a the Registry stage markers were
+  64 ms apart. Check invalidation when verification changes owners or
+  merges groups. Do not use 14.13 replay counts to estimate current savings.
 - P1, 7.3, 10 and 11. [Owner deferred, 30 December] At the Fingerprint
   handoff to Evidence Package, carry the primary and additional dimension
   records with source IDs, page coordinates and ownership. Reuse 7.3
@@ -4106,8 +4117,17 @@ the full cross-block findings in architecture.md in the parent folder.
   frequencies in 11. Reconcile COCR references before retiring the
   coordinate builder. Preserve aliases and conflicts in Cycle Facts,
   Calculation and saved estimates. Keep this separate from the BBox trial.
+  [16.3, diagnostic] Of 179 supplementary occurrences, 146 overlapped a
+  primary occurrence of the same view and mm on edb9d79a. Inspect the other
+  33 (2 different views, 4 different values, 27 unmatched by location).
+  Verify source aliases and actual occurrences before removing any rows.
 - P2, 6.2, 11, 12 and 14. Reuse compatible crops, OCR lookups, source codes
   and immutable evidence. Preserve manual edits and provenance.
+  [16.3, proposed] Share page renders and frame transforms across Registry,
+  Naming and Preview. All 13 edb9d79a targets share the source box but
+  need distinct crops. Index OCR once per revision. Keep printed product,
+  drawing and sheet marks separate. Profile OCR archive encoding (4.307 s
+  of 6.383 s persistence) and deep copies separately. Keep durable receipts.
 - P1, 3, 6.2–6.3 and 13.1–13.2. See the existing deferred full title-block
   task below. Keep the overview and a fallback for missing stamps.
 
@@ -4866,8 +4886,9 @@ confirmed the whole photograph for both views. Recheck the same layout
 proof with the validated shared use at 9.1. Retain the single product
 question and the independent-product negative controls. See the
 [Python sensitivity checks](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-2/staging/strong8/report.md#python-sensitivity-checks).
-[Pending, P2] Review Naming for N29 (glass partition) and N29B (N298) once
-evidence is stable. Keep membership and naming scores separate.
+[Pending, P2] Review Naming for N29 (Glass partition) and N29B (N298).
+Both recurred in edb9d79a despite correct Membership. Include the N26
+set named Display cabinet. Keep membership and naming scores separate.
 [Pending, P2] Investigate the recurring separate Workers Builds error and
 QA switch-over 502. Check provider logs before proposing infrastructure changes.
 [Active, P1] Owner requested the physical benchmark review before block 8
@@ -4916,7 +4937,9 @@ the array schema after an HTTP 400 for the per-source keyed schema.
 the genuine N33 schedule. Verify real joins and split ownership on unseen inputs. A synthetic join
 checks that group references, notes and evidence move together in 16.3.
 [Active, P1] [Detection 16.3 isolated QA trial](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/report.md).
-The three approved stages now feed Registry in the staging profile.
+[Verified, delivery] [Staging receipt](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/release.json). Cloudflare Pages
+QA and Railway QA served 9178291. Both gates passed for both branches.
+The three approved verification stages now feed Registry in the QA profile.
 [Verified, P1] A fresh Haiku response on the first inventory held both
 local elevations as a question. The first candidate lost N33 and leaked
 three sources to N27. Withhold this candidate. The revised draft needs
@@ -4927,8 +4950,126 @@ The first two saved-input tests retained 13 cards each. Verification
 restored 19 of 20 affected uses in the first input without moving
 uncontested evidence. The incomplete plan fragment remains open.
 The second kept its complete physical evidence. One item question per
-input. Compare fresh 8.8 and 9.3 against the approved position map and
-check both release gates and the deployed revision before acceptance.
+input. All six saved-input results including the repeats kept 13 cards.
+Five retained a question. The held product returned without cross-sheet
+leaks. The late shared use restored the single N41B on the repeat.
+The two controls with no actionable questions skipped the verification call.
+Local Chrome showed 13 distinct rows for both inputs and a verification
+timeout. Three archived incidents and five optional failures were tested.
+[Verified on staging, provisional physical score] edb9d79a reached File Review.
+13/13 positions, TV 38/38, SE 28/28, zero wrong owners or extras.
+The 8.8 output survived unchanged. All 97 sources and 13 groups were
+checked. No 9.2 call. The 115 issued comparisons were accounted for.
+[Verified, P1, missed goal] [Four live 16.3 runs](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/four-runs.md).
+Floor 06 repeated with a false N41B split. Floor 07 omitted N76B.
+Apartment missed 04, split 02 and 07, and merged 05/06 and 08/09.
+All four retained the same visual groups after verification. Seven
+apartment notes changed scope. Complete accounting missed product errors.
+[Active, P1, owner approved] Include complete selected OCR in Membership and
+Verification in Detection 16.4 on isolated staging. The change removes
+length priority, character truncation, heading suppression by substring and
+count, the fallback number cap and the 2–100 character and upper-quarter
+restrictions on page text. Keep the actual request capacity checks.
+The Apartment probe found a remaining gap for damaged or numeric marks
+without letters. Preserve their location and original readings as possible
+identifiers separately from normalized spans. Supply each mark with its
+local caption and coordinates, retaining the original fact IDs. Confirm
+coverage on the wire.
+See DETECTION_BENCHMARK.md for the offline checks on four archived runs.
+[Verified locally, 16.4] All 286 sources and 261 comparisons were included.
+The retained inputs yielded 13/9/11 cards for Floor 06, Floor 07 and
+Apartment after handling disputed shared technical portions in 9.2.
+Retest physical ownership, region placement and repeatability on fresh
+runs before accepting the new path. Card counts are not grades.
+Resolve the mismatch between the three archived floor technical task text
+hashes and the local reconstruction before using those replays for exact
+comparisons. On a separately authorized model run check request volume,
+timing, complete text delivery and physical grades before acceptance.
+[Completed, P1, owner-requested explanation] [Initial Hebrew OCR and text selection](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/postprocessing/hebrew-comparison.csv). Reproduced the 7.2 excerpt cutoff. See DETECTION_BENCHMARK.md for the distinction between OCR and excerpt loss.
+[Completed, P1, owner-requested diagnosis] Checked RapidOCR's pinned decoder
+and raw text on the four saved runs. The recognizer has no Hebrew alphabet.
+The separate measurement-only admission rule is intentional. See
+DETECTION_BENCHMARK.md for the Latin control and the numeric false reading.
+[Completed, P1, owner-requested assessment] [Apartment Hebrew, pages 7, 8 and 11](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/postprocessing/apartment-hebrew.md).
+[Active, P1, owner approved] Improve recognition of damaged and conflicting
+item marks and captions in Detection 16.4 using the existing
+localized reread path. Retain both readings and evaluate exact code, full
+caption and correct spatial binding on the frozen reference. Check Hebrew
+words and mixed item marks separately, including the short prefixes.
+Include a check for labels mistaken for digits before accepting numerical
+readings. Any proposed extra Hebrew reader needs a Hebrew-capable vocabulary.
+Retain a separate test of available evidence and text delivered to Membership.
+[Deferred, P1, owner request] Revisit broader technical notes and material
+legend transcription after Membership and Verification.
+[Completed, P1, owner-requested assessment] [Non-dimension text recovery](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/postprocessing/text-fields.csv).
+265/318 drawing text fields matched after selection, including 84/101 notes.
+Only 44/170 material legend fields matched. The score measures local text
+availability and requires all words in a field from the same provider.
+[Completed, P1, owner-requested benchmark] [Nine-sheet OCR baseline](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/README.md).
+Compare the same pages before postprocessing, with dimensions first, title
+blocks and the remaining left column separate. All four archived runs replayed.
+Use these cases for the pending dimension checks below. OCR quality remains partial.
+[Completed, P1] [Postprocessing comparison on the same 820 labels](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/postprocessing/README.md).
+The 163 remaining gaps include 149 on N76B and one newly lost reading on Apartment p7. Keep the reconciliation task below open.
+[Completed, P1, owner-requested review] [N76B overlay](/Users/qb/Documents/ChatGPT/Costerly/output/pdf/detection-16-3-ocr-n76b.pdf). One duplicate PDF paint explains one of the 149 recorded gaps. Use 148 unique gaps on N76B for visual review. Frozen counts remain reproducible.
+[Completed, P1, owner-requested review] [Overlay of all 14 remaining gaps outside N76B](/Users/qb/Documents/ChatGPT/Costerly/output/pdf/detection-16-3-ocr-14-dimensions.pdf). Verified 6 missing and 8 incorrect or merged labels across three sheets.
+[Completed, P1, owner-requested inspection] [16.3 preparation audit](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/preparation/audit.html).
+See DETECTION_BENCHMARK.md for the nine-sheet scope, limits and repeat.
+Original storage passed. Preparation acceptance remains partial.
+[Deferred, P1, owner request] Revisit difficult dimensions during verification
+when OCR recovery work resumes. No implementation or live calls requested now.
+- Evaluate a focused model review of dense, repetitive structures such as
+  partitions and shelving when tick marks, geometry and individual readings
+  do not resolve the chain. Use the original crop, adjacent structure and
+  available Python evidence. Distinguish merged digits from separate values.
+  Check cases where filtering rejects an otherwise supported level mark.
+- Use the two overlays above as regression cases. Cover both N76B chains,
+  the alternating 1 and 11 on Floor 06 p5, and the Apartment p7 level 90
+  read by all three engines but excluded. Include the overlapping 2, 6, 2
+  and the 3 read as 70 on Apartment p11. Check why 2620 mm survived unbound.
+- Before normalization, reconcile text operations, overlapping numbers,
+  direction markers and finish codes. Retest the 19 false entries and 30
+  possible duplicates or shifts. Preserve genuine repeated dimensions and
+  distinguish coincident duplicate paint. Measure recoveries, false additions
+  and losses at the original locations on the nine sheets and independent
+  drawings. The examples are test cases only.
+[Active, P1, owner approved] Detection 16.4, prevent a single Type,
+Role or modifier error from hiding an ordered product. Scope is isolated
+staging. Physical performance and repeatability require separate evidence.
+- Keep original classification as a hint.
+  Make every island visible before the item roster freezes. Use page and
+  source evidence independent of the label to identify possible products.
+  Supporting Evidence is a final relationship to one or more items. Check
+  unrepresented positions even on sheets that already have a product.
+- Compare identical saved inputs while varying Type or detail only. Cover
+  N76B, Apartment 04 and 08, the detached N74 chain and repeated N33 plan.
+  Preserve valid support, headings and shared regions. Measure missed and
+  extra products, assignment, tokens and latency on independent drawings.
+[Pending, P1, owner request] Diagnose the four 16.3 runs across blocks 8
+and 9 before resuming OCR work. Distinguish the effects of repeated Floor 06
+tuning, source layout, evidence routing and verification. Check both Floor 06
+runs, Floor 07 and Apartment against their physical references. Compare
+independent layouts before attributing differences to tuning. The 7.2
+cutoff was traced to text delivery. The Apartment routing and schema probe
+is in DETECTION_BENCHMARK.md. Provider effects remain unknown.
+[Active, P1, owner approved] Extend Documentary Relations
+to identify distinct ordered positions before grouping, including on a
+shared drawing. Bind mark, caption and region to supporting facts. Preserve
+explicit sets, variants and cross-sheet views. Reuse the existing technical
+region handoff and allow evidence to correct the initial role. Test 04,
+05/06 and 08/09 against the position map with 02, 07, N26, N41B and N57
+as controls. The owner approved Type and Role as provisional signals in 16.4.
+[Active, P1, owner approved] Compare the identified order positions with
+assembled items in 9.1. Refer conflicting counts and assignments to scoped
+verification. Use the four archived inputs to test omitted orders, shared
+regions, repeated marks across sheets and conflicting option groups.
+Preserve the clean first case and the seven valid note repairs.
+[Pending, P2, agent observation] On edb9d79a, 8.5 duplicates a front
+inside 8.3 on N31. All its readings and vector indices are contained.
+Test general containment against separately detailed sections before
+changing Discovery. Review p5z3 on sheet 5, where an annotation crossed
+a drawing, and the four observed evidence role differences. Preserve
+the correct owner of each view. See the staging section in the report.
 The 22 transfer controls check accounting and draft preservation only.
 Do not close the cross-document generalization or physical audit here.
 
@@ -5512,16 +5653,27 @@ revisions and source evidence with Naming and Understanding.
 
 **P1, deferred by owner to blocks 11 through 13, File Review readiness.**
 On 1 Jan 2027 the owner reserved the scheduling redesign for those blocks.
-Keep the current dependencies within blocks 1 through 5. Continue block 8
-now. The target is a first editable File Review with names, quantities,
+Keep the current dependencies within blocks 1 through 5.
+The target is a first editable File Review with names, quantities,
 document fields and previews already available, without late autofill.
 Compare time to first usable screen and time to complete, stable fields
 with deferred publication on both small and multi-item documents.
 Preserve manual edits, saved runs, missing-field handling and failure
 isolation. Keep a technical failure distinct from missing information.
-This is a design discussion. Block 8 remains the active implementation
-boundary. Revisit the existing 3.17.4.17 late-name safeguards before
-changing publication.
+Revisit the existing 3.17.4.17 late-name safeguards before changing publication.
+
+[16.3 owner review, schedule experiment proposed, pending approval]
+On edb9d79a the Naming and Identity tasks finished 0.221 s before and
+1.320 s after the server render marker respectively. Browser readiness
+is unknown. Compare current scheduling, early Identity alone, then both
+early with identical inputs. Start from the existing 6.5 readiness point
+after stamp corrections. Wait for confirmed 9.3/10 owners, stable IDs and
+selected views for Naming. Separate inference and publication. Merge
+only confirmed current results before widget initialization. Test late
+edits, restored reviews and storage failure. Measure time to editable
+screen separately from time to complete fields. On 16.2 fdfc8c47 and
+7005e801 Naming resent its entire input after max_tokens. Check first
+output budget separately. One 16.3 success does not establish repeatability.
 
 [sequence to revisit at 11–13] Keep functional blocks 8 through 14.
 Run Document Identity from 6.5 Document Context alongside the remaining
@@ -7453,6 +7605,13 @@ Preserve the assertion. No change to auth or the gate is approved.
 
 ### UI release gate reliability
 
+[P2, agent observation, deferred until recurrence] Detection 16.3, 9178291.
+[Profile job 164688725401](https://github.com/kzhivin-lgtm/costerly-app/actions/runs/53182302105/job/164688725401)
+timed out at profile_save.mjs:197 waiting for Saved after Add Worker.
+Local Profile and the failed-job retry in run 53182302105 passed with
+unchanged timeouts. Capture the write, rerun and visible acknowledgement
+on recurrence. The cause is unknown. Keep this distinct from Profile ready.
+
 [P2, agent observation, deferred until recurrence] On Detection 15.0,
 GitHub job 163667351848 timed out waiting for a new tab after Ctrl-click
 on APPROVE. The fixture journal showed zero approval writes. The same
@@ -7461,6 +7620,10 @@ assertions and timeout. If repeated, capture the tab event and target
 readiness before changing the test or interaction. Cause unknown.
 
 ### Разобрать отдельную legacy Workers Builds интеграцию
+
+[Verified, deferred] Detection 16.3, 9178291. Legacy Workers failure IDs
+164692941988, 164688628874. QA Pages 164693461904 and Railway QA 9010244283 succeeded.
+No changes to Workers or remote enforcement. See the [route samples](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/release.json).
 
 [verified, deferred] Detection 15.4 ed5fcc3. Legacy Workers candidate
 check 164175431600 failed. Pages QA 164182262969, Railway QA

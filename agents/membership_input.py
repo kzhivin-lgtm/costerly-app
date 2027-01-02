@@ -412,7 +412,7 @@ def check_delivery(wire, *, crops, overviews, catalog, input_audit, delivery=Non
         labels = packet.aliases
         expected = {
             uid: (group["page_number"], labels[uid])
-            for uid, group in catalog.items() if is_membership_view(group)
+            for uid, group in catalog.items() if input_audit.get("all_islands") or is_membership_view(group)
         }
         rendered = [
             (box["group_id"], (page["page_number"], box["label"]))
@@ -449,7 +449,7 @@ def check_delivery(wire, *, crops, overviews, catalog, input_audit, delivery=Non
             originals[crop["page_number"]].append(crop)
     pages = {p["page_number"]: p["bytes"] for p in overviews}
     required_pages = {
-        g["page_number"] for g in catalog.values() if is_membership_view(g)
+        g["page_number"] for g in catalog.values() if input_audit.get("all_islands") or is_membership_view(g)
     }
     if (
         len(crops) != len(catalog)

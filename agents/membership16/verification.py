@@ -12,16 +12,20 @@ from agents.membership_observations import recover
 from . import structure
 from .contract import array, choice, obj
 from .handoff import assemble
-from .output import Violation, check
+from .output import Violation, check, resolve_region
 from .recipes import TEXT
 from .request import enc
-from .review import Review, envelope, valid
+from .review import Review, envelope, separate_boxes, valid
 
 
 FIELDS = {
     "sources": array(obj({
         "source": TEXT, "kind": choice(["visual_evidence", "written_item", "written_shared", "written_page", "written_document", "unrelated", "review"]),
         "owners": array(TEXT), "basis": TEXT,
+    })),
+    "portions": array(obj({
+        "question_id": TEXT,
+        "parts": array(obj({"order_key": TEXT, "region": array({"type": "integer"})})),
     })),
     "group_decisions": array(obj({
         "question_id": TEXT, "decision": choice(["keep", "join", "alternatives", "complementary", "review"]),
@@ -33,7 +37,21 @@ PROMPT = """Verify only the issued disputes in shop drawings for a manufacturing
 
 SOURCES = """sources: one row per issued source in sheet order through the last target. Give source, kind, owners (all applicable existing I IDs) and basis. Check the actual crop, local product views, captions, calls and distinctive geometry in context. Use visual_evidence for any drawing, photograph, render, sample or product schedule, including a source for just ONE product. An approximate type, a shared room or a common material alone proves nothing. Match cuts, details, plans, schedules, samples, photos and illustrative renders to their products as visual_evidence. A small part can carry a distinctive feature of the whole. A common drawing or illustration may apply to multiple products. Use written_item, written_shared, written_page or written_document ONLY for a written instruction addressing one, several, a page or the entire document. Never use a written kind for an illustration, schedule or technical drawing. An example mentioned in a finish note is not necessarily its recipient. Use unrelated with [] for pure context such as a site map or a generic stamp legend. Preserve local schedules and named instructions even near a stamp. Use review with [] for insufficient proof, separate regions, a new product or a needed technical view. Never infer missing content from an overview."""
 
-GROUPS = """group_decisions: one row per group question. Give question_id, decision and basis. Use keep to confirm the existing product boundary and its current options, join for two groups demonstrably forming one product, alternatives for a single product with separate headed variants, complementary for projections of the same product used together, review for unresolved cases or other boundary changes. Check ordered marks, repeated references, matching spans and section letters. A divider alone cannot establish alternatives. Keep independently ordered products distinct. Assess the evidence yourself. An earlier question is not proof of separate ordering. Under one mark, related drawings of one complete coordinated set may stay together unless there is evidence of separate ordering."""
+GROUPS = """group_decisions: one row per group question. Give question_id, decision and basis. Use keep to confirm the existing product boundary and its current options, join for two groups demonstrably forming one product, alternatives for a single product with separate headed variants, complementary for projections of the same product used together, review for unresolved cases or other boundary changes. Check ordered marks, repeated references, matching spans and section letters. A divider alone cannot establish alternatives. Keep independently ordered products distinct. Assess the evidence yourself. Compare position marks, captions and the per-item regions. Use review for a missing or misassigned position, a required split or a region correction. An earlier question is not proof of separate ordering. Under one mark, related drawings of one complete coordinated set may stay together unless there is evidence of separate ordering."""
+
+
+PORTIONS = """portions: one row per issued regional question_id. Inspect the actual crop and trace the local product marks, call letters, sides and partitions. Return parts, one per listed order_key, with its region [left,top,right,bottom] in integer thousandths of that island crop, origin upper left. Separate product geometry, excluding adjacent products. Use non-overlapping boxes. An entire crop for each order is invalid. Use [] for parts when the boundary cannot be established. The same products can appear in a different orientation in another crop."""
+
+
+def _disputes(groups):
+    regional = {k: q for k, q in groups.items() if q["reason"] == "regional_boundary"}
+    return regional, {k: q for k, q in groups.items() if k not in regional}
+
+
+def _fields(sources, groups):
+    regional, regular = _disputes(groups)
+    return {key: FIELDS[key] for key, issued in (("sources", sources), ("group_decisions", regular),
+                                                 ("portions", regional)) if issued}
 
 
 def _inside_stamp(a, u):
@@ -58,6 +76,8 @@ def _working_copy(base):
                  if k not in ("output", "item_components", "review_context", "technical_regions")}
     a.groups = deepcopy(base.groups)
     a.owner = base.owner.copy()
+    a.scoped = set(base.scoped)
+    a.shared_views = set(base.shared_views)
     a.unresolved = base.unresolved.copy()
     a.fixed = deepcopy(base.fixed)
     a.targets = list(base.targets)
@@ -131,6 +151,54 @@ def scan(a):
                          owners=[remap.get(i, i) for i in detail["item_ids"]],
                          pairs=detail["pair_ids"], question=q["question"], alternatives=q["alternatives"])
     a = draft
+    # Reconcile the independent documentary roster even on already covered pages.
+    by_key = defaultdict(list)
+    for i, g in a.groups.items():
+        key = g.get("order_key", "-")
+        if key in a.orders:
+            by_key[key].append(i)
+        elif a.orders or key != "-":
+            a.review.ask("unknown_order", g["views"], scope="item", owners=[i])
+    for key, order in a.orders.items():
+        ids = by_key[key]
+        u = order["source"]
+        if not ids and any(key in claims for claims in a.portion_claims.values()):
+            continue  # The regional question already retains the original position.
+        if len(ids) != 1:
+            relevant = [u] if u not in a.admin else [v for v in a.order[a.pages[u]]
+                                                      if v in a.catalog and v not in a.admin]
+            a.review.ask("missing_order" if not ids else "split_order",
+                         [*relevant, *(v for i in ids for v in a.groups[i]["views"])],
+                         scope="item", owners=ids)
+        elif u in a.owner and ids[0] not in a.recipients([u]):
+            a.review.ask("misplaced_order", [u, *a.groups[ids[0]]["views"]], scope="item", owners=ids)
+    for p, codes in a.position_index.items():
+        local = a.recipients(a.order[p])
+        if not a.portion_claims.keys() & set(a.order[p]) and len(local) < len(codes) and not any(
+            a.pages[order["source"]] == p and not by_key[key] for key, order in a.orders.items()
+        ):
+            affected = [v for v in a.order[p] if v in a.catalog and v not in a.admin]
+            a.review.ask("unrepresented_position", affected, scope="item", owners=local)
+    # Stamps are independent of the model roster. Never infer a product from
+    # a page number or from a lone text fragment.
+    for page, views in a.order.items():
+        stamp = (a.pages_meta.get(page, {}).get("stamp_match") or {}).get("text") or ""
+        code = recover.printed(stamp)
+        if not code:
+            continue
+        local = a.recipients(views)
+        if not local:
+            measured = [v for v in views if v in a.catalog and v not in a.admin and a.dims.get(v)]
+            if measured:
+                a.review.ask("unrepresented_stamp", measured, scope="item")
+        elif len(local) == 1:
+            i = next(iter(local))
+            g = a.groups[i]
+            recorded = a.orders.get(g.get("order_key"), {}).get("mark", "-")
+            observed = recover.printed(recorded)
+            if observed and code != observed and observed in a.product_marks:
+                a.review.ask("conflicting_stamp", g["views"], scope="item", owners=[i])
+    a.reports["order_coverage"] = {k: by_key[k] for k in a.orders}
     uses = defaultdict(list)
     for row in [*a.fixed.values(), *a.assignments]:
         uses[row["source"]].append(row)
@@ -149,14 +217,14 @@ def scan(a):
                 draft.review.ask("missing_ownership", [u])
         elif owners and _inside_stamp(a, u):
             draft.review.ask("title_block_scope", [u], owners=owners)
-        pointed = {a.owner[v] for v in a.pointers.get(u, ()) if v in a.owner}
+        pointed = a.recipients(a.pointers.get(u, ()))
         if u in shared_plans and pointed - owners:
             draft.review.ask("missing_plan_recipient", [u], owners=owners | pointed)
         elif pointed and owners and not pointed.intersection(owners):
             draft.review.ask("conflicting_pointer", [u], owners=owners | pointed)
     for i, g in a.groups.items():
         members = g["views"]
-        check(all(a.owner.get(v) == i for v in members), "verification_group")
+        check(all(a.owner.get(v) == i or v in a.shared_views for v in members), "verification_group")
         parts = {v: j for j, part in enumerate(g["options"]) for v in part}
         conflicts = [k for k in sorted(a.complementary) if set(a.idx["pairs"][k]) <= parts.keys()
                      and len({parts[v] for v in a.idx["pairs"][k]}) > 1]
@@ -166,7 +234,7 @@ def scan(a):
             draft.review.ask("unconfirmed_options", members, scope="item", owners=[i])
     for k in sorted(a.measured):
         ids = a.idx["pairs"][k]
-        if len({a.owner[v] for v in ids if v in a.owner}) > 1 and not any(
+        if not a.scoped.intersection(ids) and len(a.recipients(ids)) > 1 and not any(
             k in d["pair_ids"] for d in draft.review.details.values()
         ):
             draft.review.ask("measured_split", ids, scope="item", pairs=[k])
@@ -191,16 +259,25 @@ def task(a, sources, groups):
     lines = ["Current item IDs with technical views and option sets " + enc({
         i: [g["views"], g["options"]] for i, g in a.groups.items()
     })]
+    lines.append("Recorded positions and portions by item " + enc({
+        i: [g.get("order_key"), g.get("regions", [])] for i, g in a.groups.items()
+    }))
+    lines.append("Order evidence " + enc(a.orders))
     instructions = [PROMPT]
-    fields = {}
+    regional, regular = _disputes(groups)
+    fields = _fields(sources, groups)
     if sources:
         instructions.append(SOURCES)
-        fields["sources"] = FIELDS["sources"]
         lines.append("Issued source disputes " + enc(sources))
-    if groups:
+    if regular:
         instructions.append(GROUPS)
-        fields["group_decisions"] = FIELDS["group_decisions"]
-        lines.append("Issued group questions by question_id " + enc(groups))
+        lines.append("Issued group questions by question_id " + enc(regular))
+    if regional:
+        instructions.append(PORTIONS)
+        for k, q in regional.items():
+            v, = q["affected_ids"]
+            lines.append("Regional question " + k + " for crop " + v + " with order_key and evidence " +
+                         enc({key: a.orders[key] for key in a.portion_claims[v]}))
     for p in sorted(pages):
         stamp = (a.pages_meta.get(p, {}).get("stamp_match") or {}).get("text", "")
         lines.append(f"Sheet {p} " + enc(stamp))
@@ -208,7 +285,7 @@ def task(a, sources, groups):
             if u in focus or u in a.owner:
                 lines.append(a.line(u, {u}))
             if u in sources:
-                local = sorted({a.owner[v] for v in a.order[p] if v in a.owner})
+                local = sorted(a.recipients(a.order[p]))
                 refs = a.order_views(a.pointers.get(u, ()))
                 lines.append(enc(dict(source=u, local_items=local, pointers=refs, inside_stamp=_inside_stamp(a, u))))
     for group in a.sets:
@@ -247,8 +324,8 @@ def _source(a, row):
     u, kind, ids = row["source"], row["kind"], row["owners"]
     check(kind != "review", "undecided")
     check(set(ids) <= a.groups.keys() and len(set(ids)) == len(ids), "invalid_owners")
-    links = {a.owner[v] for v in a.pointers.get(u, ()) if v in a.owner}
-    local = {a.owner[v] for v in a.order[a.pages[u]] if v in a.owner}
+    links = a.recipients(a.pointers.get(u, ()))
+    local = a.recipients(a.order[a.pages[u]])
     seen = {recover.printed(t) for t, _ in a.addr["readings"].get(u, ())} & a.product_marks
     if kind == "unrelated":
         check(not ids and not links and not seen and u not in a.supports, "protected_source")
@@ -264,7 +341,7 @@ def _source(a, row):
     else:
         # A written instruction needs a text source or a readable fragment.
         check(u not in a.catalog or a.catalog[u]["representation_kind"] == "text_notes"
-              or a.words(u, 165), "no_instruction")
+              or a.words(u), "no_instruction")
         kind = kind.removeprefix("written_")
         check(kind != "item" or len(ids) == 1, "single_note")
         check(kind != "shared" or len(ids) > 1, "shared_note")
@@ -275,12 +352,20 @@ def _group(a, q, row, counts):
     ids, decision = q["item_ids"], row["decision"]
     check(ids and decision != "review", "undecided")
     check(all(v in a.owner for v in q["affected_ids"]), "incomplete_group")
+    check(q["reason"] not in {"missing_order", "unknown_order", "misplaced_order", "invalid_region",
+                              "duplicate_order", "unrepresented_position", "missing_sheet"}, "requires_new_boundary")
+    if q["reason"] == "split_order":
+        check(decision == "join", "order_conflict")
     if decision == "join":
         # Only a directly corroborated pair may retire an ID. Never infer a chain
         # of merges or flatten two alternatives because they look alike.
         check(len(ids) == 2 and all(counts[i] == 1 for i in ids), "interacting_groups")
         left, right = ids
         first, second = (a.groups[i] for i in ids)
+        check(not first.get("regions") and not second.get("regions")
+              and (first.get("order_key") == second.get("order_key")
+                   or all(a.orders.get(g.get("order_key"), {}).get("mark") == "-" for g in (first, second))),
+              "distinct_orders")
         views = a.order_views(first["views"] + second["views"])
         check(any(k in a.complementary and {a.owner[v] for v in a.idx["pairs"][k]} == set(ids)
                   for k in q["pair_ids"]), "unproven_join")
@@ -290,6 +375,8 @@ def _group(a, q, row, counts):
                      criteria=sorted(set(first["criteria"] + second["criteria"] + ["D", "M"])),
                      witnesses=a.order_views(set(first["witnesses"] + second["witnesses"]) - set(views)))
         del a.groups[right]
+        if second.get("order_key") != first.get("order_key"):
+            a.orders = {k: v for k, v in a.orders.items() if k != second.get("order_key")}
         a.owner.update(dict.fromkeys(views, left))
         _remap_uses(a, {right: left})
         return {right: left}
@@ -320,9 +407,38 @@ def _group(a, q, row, counts):
     return {}
 
 
+def _restore_portions(a, question, row):
+    """Restore only the original claims, atomically for all owners of this crop."""
+    v, = question["affected_ids"]
+    claims = a.portion_claims[v]
+    boxes = {p["order_key"]: p["region"] for p in row["parts"]}
+    check(boxes.keys() == claims.keys() and len(boxes) == len(row["parts"]), "incomplete_portions")
+    for region in boxes.values():
+        resolve_region(v, region, a.addr)
+    check(separate_boxes(boxes.values()), "overlapping_portions")
+    check(v not in a.owner and v not in a.remaining, "already_owned")
+    for key, proposal in claims.items():
+        existing = [i for i, g in a.groups.items() if g.get("order_key") == key]
+        check(len(existing) <= 1 and not (existing and a.groups[existing[0]]["options"]), "protected_options")
+    for key, proposal in claims.items():
+        i = next((i for i, g in a.groups.items() if g.get("order_key") == key), None)
+        if not i:
+            number = 1 + max(int(i[1:]) for i in a.groups)
+            i = f"I{number:02}"
+            a.groups[i] = dict(proposal, views=[], witnesses=[], regions=[])
+        group = a.groups[i]
+        group["views"] = a.order_views([*group["views"], v])
+        group["regions"].append(dict(view=v, region=boxes[key]))
+        group["witnesses"] = [k for k in group["witnesses"] if k != v]
+        a.owner[v] = i
+    a.scoped.add(v)
+    a.shared_views.add(v)
+
+
 def resolve(a, sources, groups, reply, audit):
     """9.3. Amend the draft, then recompile references, pair scope and Registry components together."""
-    fields = {key: FIELDS[key] for key, issued in (("sources", sources), ("group_decisions", groups)) if issued}
+    regional, regular = _disputes(groups)
+    fields = _fields(sources, groups)
     envelope(reply, obj(fields))
     changes, closed, remap = {}, set(), {}
     for u, row in _answers(reply, "sources", sources, "source", audit):
@@ -336,7 +452,13 @@ def resolve(a, sources, groups, reply, audit):
             a.targets.append(u)
     a.assignments = [r for r in a.assignments if r["source"] not in changes] + list(changes.values())
     counts = Counter(i for q in groups.values() for i in q["item_ids"])
-    for key, row in _answers(reply, "group_decisions", groups, "question_id", audit):
+    for key, row in _answers(reply, "portions", regional, "question_id", audit):
+        try:
+            _restore_portions(a, regional[key], row)
+            closed.add(key)
+        except Violation as err:
+            audit["held"][key] = err.code
+    for key, row in _answers(reply, "group_decisions", regular, "question_id", audit):
         try:
             remap.update(_group(a, groups[key], row, counts))
             closed.add(key)
@@ -354,13 +476,17 @@ def resolve(a, sources, groups, reply, audit):
                          owners=[remap.get(i, i) for i in detail["item_ids"]],
                          question=q["question"], alternatives=q["alternatives"])
     a.reports.update(technical_groups=a.groups, local_sources=a.fixed)
-    a.reports["conflicts"] = [k for k in a.measured if len({
-        a.owner[v] for v in a.idx["pairs"][k] if v in a.owner
-    }) > 1]
+    a.reports["conflicts"] = [k for k in a.measured if not a.scoped.intersection(a.idx["pairs"][k])
+                              and len(a.recipients(a.idx["pairs"][k])) > 1]
+    a.reports["order_coverage"] = {
+        key: [i for i, g in a.groups.items() if g.get("order_key") == key] for key in a.orders
+    }
     payload = a.payload(dict(assignments=a.assignments, uncertain=[]))
     final = assemble(payload, packet=a.packet, catalog=a.context["catalog"], diagnostics=a.reports, assemblies=a.groups)
     require_coverage(final)
-    check(set(a.owner) == {a.aliases[v] for v in final.included}, "changed_views")
+    projections = a.reports["technical_regions"]
+    check(set(a.owner) == {a.aliases[projections[v]["source_id"] if v in projections else v]
+                           for v in final.included}, "changed_views")
     check(all(i in a.groups for q in a.reports["output"]["review_required"] for i in q["item_ids"]), "orphan_review")
     early = a.reports.get("option_owner_remap", {})
     audit.update(accepted=sorted([*changes, *closed]), owner_remap={**early, **remap})
@@ -377,7 +503,7 @@ def verify_membership(base, original, send):
     except (ValueError, KeyError, TypeError, RuntimeError, ArithmeticError, IndexError) as error:
         audit.update(status="scan_failed", error=type(error).__name__)
         return original, base.reports, audit
-    audit.update(sources=sources, group_questions=groups)
+    audit.update(sources=sources, group_questions=groups, order_coverage=a.reports["order_coverage"])
     if not sources and not groups and not a.reports.get("option_owner_remap"):
         return original, base.reports, audit
     try:
@@ -393,7 +519,7 @@ def verify_membership(base, original, send):
         audit.update(status="fallback", error=getattr(error, "code", None) or type(error.__cause__ or error).__name__,
                      accepted=[], held={u: "fallback" for u in (*sources, *groups)})
         a, sources, groups = scan(base)
-        empty = {k: [] for k, issued in (("sources", sources), ("group_decisions", groups)) if issued}
+        empty = {k: [] for k in _fields(sources, groups)}
         if len(a.questions) != len(base.questions):
             try:
                 return resolve(a, sources, groups, empty, audit), a.reports, audit

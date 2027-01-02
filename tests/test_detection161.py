@@ -1,6 +1,7 @@
-"""Offline controls for the two-stage 16.3 contract. No project-specific labels."""
+"""Offline controls for the two-stage 16.4 contract. No project-specific labels."""
 
 import base64
+import json
 from copy import deepcopy
 from io import BytesIO
 from types import SimpleNamespace
@@ -16,7 +17,7 @@ from agents.membership16.request import digest
 from agents.membership16.staged import Assembly
 
 
-def example():
+def example(*, page_readings=()):
     ids = ["2.1", "2.2", "2.3", "2.10"]
     inv = {u: "sheet-2-view-" + u.split(".")[1] for u in ids}
     index = {"islands": ids, "notes": [], "pairs": {"Q001": ids[:2]}}
@@ -54,7 +55,7 @@ def example():
         },
         ownership={},
         outside={},
-        readings=[],
+        readings=list(page_readings),
         doc={"tri": []},
     )
     buf = BytesIO()
@@ -70,11 +71,13 @@ def example():
     content = [{"type": "text", "text": "PDF page 2 overview"}, img]
     for key, u in inv.items():
         content.extend([{"type": "text", "text": catalog[u]["role"] + " " + key + ", PDF page 2"}, img])
-    return Assembly(packet, catalog, [], obs, {"pages": [{"page": 2}]}, [], content, {}, "mm")
+    frames = {2: {"fusion_dimensions": {"width": 1000, "height": 1000}}} if page_readings else {}
+    return Assembly(packet, catalog, [], obs, {"pages": [{"page": 2}]}, [], content, frames, "mm")
 
 
 def group(views, options=()):
     return {
+        "regions": [],
         "views": list(views),
         "options": list(options),
         "criteria": ["G"],
@@ -84,7 +87,8 @@ def group(views, options=()):
 
 
 def technical(*items):
-    return {"groups": list(items), "support_only": [], "uncertain": []}
+    return {"orders": {"S2": [dict(mark="-", caption="-", source=g["views"][0], **g) for g in items]},
+            "support_only": [], "uncertain": []}
 
 
 def owner(s, i, kind="evidence", **kw):
@@ -117,12 +121,12 @@ def test_prompt_schema_and_delivery_coincide():
     for t, sha, fields in [
         (
             first,
-            "2a72b637eafe42bd1fffa162e8d715b34c41145f555d90ca1f321a2994eaf637",
-            "groups views criteria basis witnesses options support_only uncertain affected_ids question alternatives",
+            "53a21947a24692978be2bc19e2d5d595f7d9c92d79a1027c3b1155069570a561",
+            "orders mark caption source views regions view region criteria basis witnesses options support_only uncertain affected_ids question alternatives",
         ),
         (
             second,
-            "3665aafd30324cdd306a1e32b2a32fb5e8b1e940c5b5c3fc2d6ef61cbc296546",
+            "3830b486484b877c0f553fd4a8c5c4c0e1699ee11da54ef1b62163909c8a6fee",
             "assignments source owners kind basis region uncertain affected_ids question alternatives",
         ),
     ]:
@@ -132,16 +136,21 @@ def test_prompt_schema_and_delivery_coincide():
         def visit(schema, keys=keys):
             if "properties" in schema:
                 assert not schema["additionalProperties"]
-                keys.update(schema["properties"])
+                keys.update(k for k in schema["properties"] if k != "S2")
                 assert set(schema["properties"]) - set(schema["required"]) <= {"region"}
                 for row in schema["properties"].values():
                     visit(row)
+            for definition in schema.get("$defs", {}).values():
+                visit(definition)
             for branch in schema.get("anyOf", []):
                 visit(branch)
             if "items" in schema:
                 visit(schema["items"])
 
         visit(t.schema)
+        if t.stage == "technical_groups":
+            assert set(t.schema["properties"]["orders"]["properties"]) == {"S2"}
+            assert "S2 Sheet 2" in t.blocks[-1]["text"]
         assert keys == set(fields.split())
         assert all(k in t.prompt for k in keys)
         assert "pair_decisions" not in t.prompt and "pair_decisions" not in t.blocks[-1]["text"]
@@ -159,6 +168,65 @@ def test_prompt_schema_and_delivery_coincide():
                 bad["messages"][0]["content"][-1]["text"] += "2.11"
             with pytest.raises(ValueError, match="delivery changed"):
                 t.check(bad)
+
+
+def test_scoped_ocr_keeps_complete_readings_in_source_order():
+    a = example()
+    note = " ".join(["instruction"] * 20)
+    expected = "A1 / " + note + " / דלת"
+    for u in ("2.1", "2.10"):
+        a.addr["readings"][u] = [
+            ("A1", "a"), (note, "b"), ("  A1 ", "c"), ("74", "d"), ("דלת", "e"),
+        ]
+    a.dims["2.1"] = ["740"]
+    first = a.technical().request("offline")["messages"][0]["content"][-1]["text"]
+    assert "2.1 | front_elevation | mm 740 | " + expected in first
+    assert first.count(expected) == 2
+    a.group(technical(group(["2.1", "2.2"])))
+    second = a.ownership().request("offline")["messages"][0]["content"][-1]["text"]
+    assert "2.10 | text_notes | " + expected in second
+    assert second.count(expected) == 2
+
+
+def test_page_text_is_not_gated_by_length_or_vertical_position():
+    def reading(text, y):
+        return dict(page_number=2, island_ids=[], text=text, fact_id=f"f{y}",
+                    bbox=dict(top_left_x=100, top_left_y=y, bottom_right_x=300, bottom_right_y=y + 10))
+
+    long_text = "complete drawing note " * 8 + "end"
+    a = example(page_readings=[reading("א", 10), reading(long_text, 80), reading("Option A", 950)])
+    for c in a.catalog.values():
+        c["bbox"] = {"top_left_x": 0, "bottom_right_x": 100}
+    text = a.technical().blocks[-1]["text"]
+    assert all(f'[20,{y},"{value}"]' in text for y, value in [(2, "א"), (8, long_text), (96, "Option A")])
+    assert not a.option_layouts
+
+
+def test_page_headings_keep_distinct_short_labels_and_all_positions():
+    a = example()
+    a.frames[2] = {"fusion_dimensions": {"width": 1000}}
+    for c in a.catalog.values():
+        c["bbox"] = {"top_left_x": 0, "bottom_right_x": 100}
+    a.headings[2] = [(i, f"Panel {i}", str(i)) for i in range(15)]
+    a.headings[2] += [(0, "Panel", "short"), (0, "Panel", "repeat")]
+    text = a.technical().blocks[-1]["text"]
+    assert text.count('[0,"Panel"]') == 1
+    for i in range(15):
+        assert f'[{i},"Panel {i}"]' in text
+
+
+def test_ownership_printed_numbers_are_complete_only_without_normalized_values():
+    a = example()
+    readings = [(str(i), str(i)) for i in range(100, 124)]
+    for u in ("2.3", "2.10"):
+        a.catalog[u]["bbox"] = dict(top_left_x=0, top_left_y=0, bottom_right_x=100, bottom_right_y=100)
+        a.addr["readings"][u] = readings + readings[:1]
+    a.dims["2.3"] = ["220"]
+    a.group(technical(group(["2.1", "2.2"])))
+    text = a.ownership().blocks[-1]["text"]
+    label = "Printed readings in original units "
+    numbers = [json.loads(line.removeprefix(label)) for line in text.splitlines() if line.startswith(label)]
+    assert numbers == [[t for t, _ in readings]]
 
 
 def test_shared_crops_and_note_have_distinct_owners_outside_queue():

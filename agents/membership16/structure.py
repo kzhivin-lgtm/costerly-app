@@ -171,6 +171,8 @@ def regroup_options(assembly, groups):
         if not stamp or not recover.printed(stamp):
             continue
         candidates = [g for g in groups if members.intersection(g["views"])]
+        if any(g.get("regions") for g in candidates) or len({g.get("order_key") for g in candidates}) > 1:
+            continue
         if len(candidates) != len(layout) or any(
             len(g["options"]) != 1 or sorted(g["options"][0]) != sorted(g["views"])
             for g in candidates
@@ -191,6 +193,7 @@ def regroup_options(assembly, groups):
         groups = [g for g in groups if g not in candidates]
         groups.append(dict(
             views=assembly.order_views(members), options=layout, witnesses=witnesses,
+            order_key=candidates[0].get("order_key", "-"), regions=[],
             criteria=list(dict.fromkeys(["D", *(c for g in candidates for c in g["criteria"])])),
             basis="One drawing mark, distinct option headings, corresponding projection sets and a common visual reference.",
         ))
@@ -269,3 +272,85 @@ def foreign_without_reference(a, source, item):
     remote = {recover.printed((a.pages_meta.get(a.pages[v], {}).get("stamp_match") or {}).get("text") or "")
               for v in views}
     return not (remote & seen - {None})
+
+
+def position_index(a):
+    """Recover recurring incomplete codes from an independent register and local labels.
+
+    Keep digits and leading zeros literal. Only cross-referenced fragments enter
+    the checklist. Never resolve an unreadable prefix or turn a measurement into
+    an identifier by stripping its units.
+    """
+    fragment = re.compile(r"(?:\d+\s*[-‐‑־–]|[-‐‑־–]\s*\d+)")
+    found = defaultdict(lambda: defaultdict(list))
+    for r in a.ev.readings:
+        text = r["text"].strip()
+        if not fragment.fullmatch(text):
+            continue
+        token = re.sub(r"\s+", "", text)
+        found[r["page_number"]][token].append(r)
+    # A register names several independently repeated items. Do not infer an
+    # index from one shared drawing, dimensions, or a stamp without recurrence.
+    recurrence = defaultdict(set)
+    for p, codes in found.items():
+        for code in codes:
+            recurrence[code].add(p)
+    registers = {}
+    for p, codes in found.items():
+        recurrent = {c for c in codes if len(recurrence[c]) > 1}
+        if len(recurrent) >= 3 and not (a.pages_meta.get(p, {}).get("stamp_match") or {}).get("text"):
+            registers[p] = recurrent
+    index = {}
+    for p, codes in found.items():
+        if p in registers or (a.pages_meta.get(p, {}).get("stamp_match") or {}).get("text"):
+            continue
+        facts = {code: [r["fact_id"] for r in rows] for code, rows in codes.items()
+                 if any(code in listed for listed in registers.values())}
+        if facts:
+            index[p] = facts
+    return index, registers
+
+
+def continuations(a, groups):
+    """Bind separately reported sheet fragments only with independent local corroboration."""
+    result = []
+    prior = {}
+    for group in groups:
+        key = group.get("order_key")
+        order = a.orders.get(key, {})
+        mark = order.get("mark", "-").casefold()
+        pages = {a.pages[v] for v in group["views"]}
+        result.append(group)
+        if mark == "-" or len(pages) != 1 or group["regions"] or group["options"] or "D" not in group["criteria"]:
+            continue
+        page = next(iter(pages))
+        if set(a.position_index.get(page, {})) != {mark}:
+            continue
+        left = prior.get(mark)
+        prior[mark] = group
+        if not left or a.pages[left["views"][-1]] + 1 != page:
+            continue
+        if len([g for g in groups if pages.intersection(a.pages[v] for v in g["views"])]) != 1:
+            continue
+        def kinds(row):
+            return {a.catalog[v]["representation_kind"] for v in row["views"]}
+        def spans(row):
+            return {s for v in row["views"] for s in a.dims.get(v, [])}
+        left_plan, right_plan = [bool(kinds(g) & (recover.PLAN | {"plan_view"})) for g in (left, group)]
+        complementary = left_plan != right_plan and any(
+            k.endswith("elevation") for k in kinds(group if left_plan else left)
+        )
+        if not complementary and len(spans(group) & spans(left)) < 2:
+            continue
+        result.pop()
+        prior[mark] = left
+        first = left["order_key"]
+        left["views"] = a.order_views(set(left["views"]) | set(group["views"]))
+        left["witnesses"] = a.order_views((set(left["witnesses"]) | set(group["witnesses"])) - set(left["views"]))
+        left["criteria"] = sorted(set(left["criteria"]) | set(group["criteria"]))
+        left["basis"] = "Same registered position across adjacent sheets with " + (
+            "complementary projections." if complementary else "corresponding spans."
+        )
+        a.reports.setdefault("continuations", {})[key] = first
+        del a.orders[key]
+    return result

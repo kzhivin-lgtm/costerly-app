@@ -2,7 +2,7 @@
 
 import base64
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
 from io import BytesIO
@@ -62,7 +62,8 @@ class Task:
                 32000,
                 max(
                     4096,
-                    1024 + (156 if self.stage == "technical_groups" else 320) * len(self.targets),
+                    1024 + (156 * len(self.sizes) if self.stage == "technical_groups"
+                            else 320 * len(self.targets)),
                 ),
             ),
             "system": [{"type": "text", "text": self.prompt}],
@@ -243,24 +244,27 @@ class Assembly:
         self.unit = unit
         self.frames = frames
         self.headings = defaultdict(list)
-        # Preserve unassigned headings lost when OCR is filtered to island crops.
+        self.centers = {}
+        # Preserve page text outside the crops. Only explicit option labels drive partitions.
         for row in observations.readings:
             p = row["page_number"]
             box = row.get("bbox")
             if not box or p not in frames:
                 continue
-            text = " ".join(row["text"].strip("# ").split())
+            text = " ".join(row["text"].split())
+            size = frames[p]["fusion_dimensions"]
+            pos = round(50 * (box["top_left_x"] + box["bottom_right_x"]) / size["width"])
+            y = round(50 * (box["top_left_y"] + box["bottom_right_y"]) / size["height"])
+            self.centers[row["fact_id"]] = (pos, y)
             # A separate heading island and free page OCR carry the same label.
             if row.get("island_ids") and not structure.OPTION_HEADING.fullmatch(text):
                 continue
-            size = frames[p]["fusion_dimensions"]
-            if box["top_left_y"] > 0.25 * size["height"]:
+            if not self.literal(text):
                 continue
-            if not (1 < len(text) <= 100 and re.search(r"[^\W\d_]", text)):
-                continue
-            pos = round(50 * (box["top_left_x"] + box["bottom_right_x"]) / size["width"])
             self.headings[p].append((pos, text, row["fact_id"]))
 
+        self.position_index, self.registers = structure.position_index(self)
+        self.reports["position_index"] = self.position_index
         self._prepare_structure(tech)
 
     def _prepare_structure(self, technical):
@@ -318,17 +322,29 @@ class Assembly:
             reference_only=self.order_views(self.reserved),
         )
 
-    def words(self, u, limit):
+    @staticmethod
+    def literal(text):
+        # Bare measurements travel as spans. Keep printed prefixes and damaged
+        # punctuation in identifiers even if OCR found no alphabetic characters.
+        return bool(re.search(r"[^\W\d_]", text) or
+                    (re.search(r"\d", text) and not re.fullmatch(r"[+-]?(?:[1-9]\d*|0)(?:[.,]\d+)?", text)))
+
+    def words(self, u):
+        """Keep complete, distinct text readings in the order supplied for this source."""
         seen = set()
         selected = []
-        for text, _ in self.addr["readings"].get(u, ()):
+        for text, fid in self.addr["readings"].get(u, ()):
             t = " ".join(text.split())
-            if t in seen or not re.search(r"[^\W\d_]", t):
+            pos = self.centers.get(fid)
+            if (t, pos) in seen or not self.literal(t):
                 continue
-            seen.add(t)
-            selected.append(t)
-        selected.sort(key=lambda t: -min(len(t), limit))
-        return " / ".join(selected)[:limit]
+            seen.add((t, pos))
+            selected.append((f"@{pos[0]},{pos[1]} " if pos else "") + t)
+        return " / ".join(selected)
+
+    def recipients(self, views):
+        members = set(views)
+        return {i for i, g in self.groups.items() if members.intersection(g["views"])}
 
     def line(self, u, focus):
         c = self.catalog.get(u, {})
@@ -348,7 +364,7 @@ class Assembly:
             seq = self.dims.get(u, [])
             if seq:
                 body.append("mm " + " ".join(seq))
-            s = self.words(u, 165)
+            s = self.words(u)
             if s:
                 body.append(s)
         return " | ".join(body)
@@ -380,7 +396,7 @@ class Assembly:
                 if u in previews and u in self.images:
                     tag = "Island " + u
                     if stage == "ownership":
-                        local = sorted({self.owner[v] for v in ids if v in self.owner})
+                        local = sorted(self.recipients(ids))
                         tag = "TARGET " + u + " on sheet " + str(p) + " with local items " + enc(local)
                     image(u, tag, previews[u])
         lines = [
@@ -392,22 +408,20 @@ class Assembly:
                 "TARGET crops are labelled with the local items. Fixed views are already assigned. Values tagged mm are normalized. Original drawing unit "
                 + str(self.unit)
             ]
+        lines.append("OCR @x,y gives the text center as page percentages from top left.")
         for p, ids in sorted(self.order.items()) if stage == "technical_groups" else ():
             stamp = self.pages_meta.get(p, {}).get("stamp_match") or {}
             lines.append("Sheet " + str(p) + " " + enc(stamp.get("text", "")))
             if self.headings[p]:
-                kept = []
-                for x, t, _ in sorted(self.headings[p], key=lambda k: -len(k[1])):
-                    if not any(t in prior and abs(x - x0) <= 8 for x0, prior in kept):
-                        kept.append((x, t))
-                lines.append("Page headings [horizontal center %, text] " + enc(sorted(kept[:12])))
+                headings = sorted({(*self.centers.get(fid, (x,)), t) for x, t, fid in self.headings[p]})
+                lines.append("Page text [x %, y % when available, text] " + enc(headings))
             lines.extend(self.line(u, focus) for u in ids)
         if queue:
             lines.append("Candidate order [key,A,B]. A selection is not a decision.")
             lines.extend(enc([q, *uv]) for q, uv in queue.items())
         lines.extend(extra)
         lines.append(
-            "Targets in sheet order. Account for each once."
+            "FINAL SHEET CHECKLIST. Inspect each drawing below. Make a complete orders row for every product on every drawing sheet. Include views outside Q/X."
             if stage == "technical_groups"
             else "Targets in sheet order. Account for each, including all applicable owners."
         )
@@ -416,28 +430,42 @@ class Assembly:
         if stage == "ownership":
             lines.append(f"Check all {len(targets)} targets. Continue after sheets with only unrelated sources.")
         for p, ids in sorted(self.order.items()):
-            if row := [u for u in ids if u in targets]:
+            if stage == "technical_groups":
+                stamp = (self.pages_meta.get(p, {}).get("stamp_match") or {}).get("text", "")
+                row = f"S{p} Sheet {p} {enc(stamp)}:"
+                for u in ids:
+                    if u in self.catalog and u not in self.admin:
+                        row += " " + u + " " + self.catalog[u]["representation_kind"] + ","
+                if p in self.registers:
+                    row += " Location index of repeated marks. Inspect for context."
+                elif p in self.position_index:
+                    row += " Recurring local code fragments: " + enc(sorted(self.position_index[p]))
+                    if len(self.position_index[p]) > 1:
+                        row += " Check each separate product across BOTH elevation and plan. Give the regional boxes."
+                lines.append(row)
+            elif row := [u for u in ids if u in targets]:
                 lines.append(enc(row))
+        if stage == "technical_groups":
+            marks = [f"S{p} " + info["stamp_match"]["text"] for p, info in sorted(self.pages_meta.items())
+                     if p in self.order and (info.get("stamp_match") or {}).get("text")]
+            marks.extend(f"S{p} " + " / ".join(sorted(tokens)) for p, tokens in sorted(self.position_index.items()))
+            lines.append(f"Read the complete package, S{min(self.order)} through S{max(self.order)}. "
+                         + ("Start with all named orders: " + ", ".join(marks) + ". " if marks else "")
+                         + "Give all corresponding views. Where orders share one view, regions are required for EACH order. "
+                           "Keep all views of a repeated mark together.")
         blocks.append({"type": "text", "text": "\n".join(lines)})
         return Task(stage, prompt, schema, blocks, sizes, targets)
 
     def technical(self):
-        other = {
-            u
-            for u in self.catalog
-            if u not in self.admin
-            and self.catalog[u]["representation_kind"] in {"floor_plan", "architectural_plan", "plan_view"}
-        }
-        focus = set(self.tech) | other | self.supports
-        focus.update(self.pointers)
-        pictures = {u: 640 if u in self.tech else 512 for u in focus}
+        focus = set(self.full)
+        pictures = {u: 640 for u in self.catalog}
         observations = ["Registered observations [key, criteria, evidence, additional sources]."]
         for k, t in self.measured.items():
             observations.append(enc([k, t["criteria"], t["basis"], t["refs"]]))
         observations.extend(
             [
                 "Drawings addressing the same views with matching overall spans " + enc(self.sets),
-                "Locating drawings and their cuts (evidence only, not standalone products) "
+                "Possible locating drawings and their cuts. Verify their actual role. "
                 + enc(self.order_views(self.supports)),
                 "Paired section calls [cut, locating drawing, letter] "
                 + enc([[k, v["plan"], v["label"]] for k, v in self.section_uses.items()]),
@@ -453,7 +481,7 @@ class Assembly:
         return self.make(
             "technical_groups",
             self.tech,
-            recipes.TECHNICAL,
+            recipes.technical_schema(self.order),
             recipes.TECHNICAL_PROMPT,
             observations,
             focus,
@@ -538,7 +566,7 @@ class Assembly:
         self.validate(reply, recipes.TECHNICAL)
         self.questions = self.review.questions
         assigned = [v for group in reply["groups"] for v in group["views"]] + reply["support_only"]
-        unique(assigned, "view")
+        # Review has admitted repeated views only with distinct validated portions.
         check(set(assigned) <= self.catalog.keys() - self.admin, "unissued_view")
         # A model may ask whether two already assigned views should be joined.
         # Preserve that disagreement. Only independent conflicting marks and an
@@ -584,26 +612,36 @@ class Assembly:
             unique(proposal["criteria"], "criterion")
             unique(proposal["witnesses"], "witness")
             check(set(proposal["witnesses"]) <= self.catalog.keys(), "unissued_witness")
-            # Never let a provisional type reintroduce a measured reference as an independent item.
+            order = self.orders.get(proposal.get("order_key"))
+            if len(members) == 1 and self.pages[members[0]] in self.registers and set(proposal["criteria"]) == {"D"}:
+                self.reports.setdefault("to_ownership", {})[members[0]] = "multi-position register only"
+                self.orders.pop(proposal["order_key"], None)
+                continue
+            # Permit type correction with a located position and physical projection evidence.
+            supported = bool(order and order["source"] in members and
+                             set(proposal["criteria"]).intersection("MGS"))
+            # A proven locator or subordinate section still has an independent source test.
             for v in self.order_views(set(members) & self.reserved):
                 members.remove(v)
                 self.reports.setdefault("to_ownership", {})[v] = "reserved source"
             for v in members[:]:
                 if (
-                    v not in self.tech
+                    len(members) > 1
                     and requires_technical_attachment(self.catalog[v]["representation_kind"])
-                    and len(members) > 1
+                    and not (supported and order["source"] == v and "M" in proposal["criteria"])
+                    and any(not requires_technical_attachment(self.catalog[u]["representation_kind"]) for u in members)
                 ):
                     members.remove(v)
                     self.reports.setdefault("to_ownership", {})[v] = "attachment in a technical set"
             if not members:
                 continue
-            if all(requires_technical_attachment(self.catalog[v]["representation_kind"]) for v in members):
+            if not supported and all(requires_technical_attachment(self.catalog[v]["representation_kind"]) for v in members):
                 self.review.ask("standalone_attachment", members)
                 continue
             parts = self.review.options(members, proposal["options"])
             witnesses = self.order_views(set(proposal["witnesses"]) - set(members))
-            groups.append(dict(proposal, views=members, witnesses=witnesses, options=parts))
+            regions = [r for r in proposal.get("regions", ()) if r["view"] in members]
+            groups.append(dict(proposal, views=members, witnesses=witnesses, options=parts, regions=regions))
         # A whole disputed sheet otherwise loses its local recipient before
         # Ownership. Keep only independently supported, non-overlapping drafts.
         occupied = set(assigned) | {u for g in groups for u in g["views"]}
@@ -622,12 +660,17 @@ class Assembly:
         self.held_views = (held & set(self.tech)) - occupied
         check(groups, "no_usable_technical_group")
         groups.sort(key=lambda g: self.positions[g["views"][0]])
+        groups = structure.continuations(self, groups)
         self.groups = {f"I{i:02}": g for i, g in enumerate(groups, 1)}
+        counts = Counter(v for g in self.groups.values() for v in g["views"])
+        self.shared_views = {v for v, count in counts.items() if count > 1}
+        # Whole-island comparisons can never prove claims about a subregion.
+        self.scoped = {r["view"] for g in self.groups.values() for r in g.get("regions", ())}
         self.owner = {u: i for i, g in self.groups.items() for u in g["views"]}
         self.reports["conflicts"] = [
             k
             for k in self.measured
-            if len({self.owner[v] for v in self.idx["pairs"][k] if v in self.owner}) > 1
+            if not self.scoped.intersection(self.idx["pairs"][k]) and len(self.recipients(self.idx["pairs"][k])) > 1
         ]
         for k in self.reports["conflicts"]:
             a, b = self.idx["pairs"][k]
@@ -637,8 +680,17 @@ class Assembly:
                 alternatives=["separate items", "one assembly"],
             )
         self.remaining = self.order_views(
-            self.full.keys() - self.owner.keys() - self.admin - (held & set(self.tech))
+            self.full.keys() - self.owner.keys() - self.admin - (held & set(self.tech)) - self.portion_claims.keys()
         )
+        self.reports["order_facts"] = {}
+        for key, order in self.orders.items():
+            page = self.pages[order["source"]]
+            self.reports["order_facts"][key] = {
+                field: [row["fact_id"] for row in self.ev.readings
+                        if row["page_number"] == page and order[field] != "-"
+                        and " ".join(row["text"].split()).casefold() == " ".join(order[field].split()).casefold()]
+                for field in ("mark", "caption")
+            }
         self.reports["technical_groups"] = self.groups
         self.reports["retained_sources"] = len(self.full)
 
@@ -649,7 +701,7 @@ class Assembly:
         cat = self.context["catalog"]
         owner = {
             self.full[u]: frozenset(self.full[v] for v in self.groups[i]["views"])
-            for u, i in self.owner.items()
+            for u, i in self.owner.items() if u not in self.scoped
         }
         tech = set(owner)
         draft = SimpleNamespace(owners=owner, links=[])
@@ -721,7 +773,9 @@ class Assembly:
         self.fixed = {}
         for s, r in self.reports["source_facts"].items():
             u = self.aliases[s]
-            recipients = {self.owner[v] for v in self.pointers.get(u, ()) if v in self.owner}
+            if any(self.pages[v] == self.pages[u] for v in self.scoped):
+                continue
+            recipients = self.recipients(self.pointers.get(u, ()))
             if r["target"]:
                 item = self.owner[self.aliases[r["target"]]]
                 if recipients - {item}:
@@ -735,6 +789,8 @@ class Assembly:
                 kind = "unrelated"
             self.fixed[u] = {"source": u, "owners": owners, "kind": kind, "basis": r["rule"]}
         for group in self.sets:
+            if self.scoped.intersection(group["spans_mm"]):
+                continue
             peers = {self.owner.get(v) for v in group["spans_mm"]}
             if len(peers) != 1 or None in peers:
                 continue
@@ -758,13 +814,14 @@ class Assembly:
                 )
                 for p in sorted({self.pages[v] for v in g["views"]})
             ]
-            evidence.append(i + " | sheets and marks " + enc(marks) + " | " + ", ".join(g["views"]))
+            evidence.append(i + " | sheets and marks " + enc(marks) + " | " + ", ".join(g["views"])
+                            + " | position and portions " + enc([self.orders.get(g.get("order_key")), g.get("regions", [])]))
         for p, ids in sorted(self.order.items()):
             relevant = active.intersection(ids)
             if not relevant:
                 continue
             stamp = self.pages_meta.get(p, {}).get("stamp_match") or {}
-            local = {self.owner[v] for v in ids if v in self.owner}
+            local = self.recipients(ids)
             evidence.append("Sheet " + str(p) + " " + enc(stamp.get("text", "")) + " TARGETS")
             for i in sorted(local):
                 members = self.groups[i]["views"]
@@ -803,7 +860,7 @@ class Assembly:
                 if not self.dims.get(u):
                     values = list(dict.fromkeys(t for t, _ in self.addr["readings"].get(u, ()) if t.isdigit()))
                     if values:
-                        evidence.append("Printed readings in original units " + enc(values[:20]))
+                        evidence.append("Printed readings in original units " + enc(values))
         previews = {u: 640 for u in targets if u in self.images}
         return self.make(
             "ownership",
@@ -848,10 +905,14 @@ class Assembly:
                     entry["scope"] = kind
                 uses["uses" if kind == "evidence" else "annotations"].append(entry)
         reply = uses
+        def technical_views(g):
+            portions = {r["view"]: r["region"] for r in g.get("regions", ())}
+            return [dict(source_id=v, scope="region", region=portions[v]) if v in portions else v for v in g["views"]]
+
         items = {
             i: {
                 "item_id": i,
-                "technical_views": g["views"],
+                "technical_views": technical_views(g),
                 "basis": g["basis"],
                 "pair_refs": [],
                 "supporting_evidence": [],
@@ -869,12 +930,15 @@ class Assembly:
                     c for c, ok in zip("DMGS", [row["docs"], row["dims"], row["visual"], row["struct"]]) if ok
                 )
             )
-            same = a in self.owner and self.owner.get(b) == self.owner[a]
+            scoped = a in self.scoped or b in self.scoped
+            same = not scoped and a in self.owner and self.owner.get(b) == self.owner[a]
             opts = self.groups[self.owner[a]]["options"] if same else []
             across = any(a in x for x in opts) and any(b in x and a not in x for x in opts)
-            blocked = same and a in self.unresolved
+            blocked = scoped or (same and a in self.unresolved)
             pair_scope[key] = (
-                "unresolved_partition"
+                "regional_comparison"
+                if scoped
+                else "unresolved_partition"
                 if blocked
                 else "different_options"
                 if across
@@ -930,7 +994,7 @@ class Assembly:
                         if u not in (a, b):
                             continue
                         v = b if a == u else a
-                        if self.owner.get(v) != i or k in self.limits:
+                        if v in self.scoped or self.owner.get(v) != i or k in self.limits:
                             continue
                         direct = self.reports["source_facts"].get(self.full[u], {})
                         documented = direct.get("target") == self.full[v]

@@ -107,6 +107,7 @@ def prepare(
     graph,
     queue,
     observations,
+    all_islands=False,
 ):
     """Build only the requested evidence variant, then bind its exact response domain."""
     original_rows = rows
@@ -310,8 +311,9 @@ def prepare(
         "islands_in_queue": len(ends),
         "off_queue": len(islands) - len(ends),
         "crops": len(crop_frames),
+        "all_islands": all_islands,
         "overview_pages": sorted(
-            {g["page_number"] for g in roster.values() if is_membership_view(g)}
+            {g["page_number"] for g in roster.values() if all_islands or is_membership_view(g)}
         ),
         "summarized_ids": [],
         "notes_in_inventory": len(notes) - len(independent),

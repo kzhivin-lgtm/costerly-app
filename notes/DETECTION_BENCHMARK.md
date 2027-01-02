@@ -8,7 +8,226 @@ Require every applicable use of the N26 render and N57 plans. Prefer one
 TV Unit with its base, accepting a separate floor shelf. Keep historical
 results tied to their original keys. Live split handling remains unverified.
 
+## Detection 16.4 isolated staging candidate
+
+[Verified locally] Full positional text, all crops and mandatory sheet keys
+address three distinct failures in 16.3. Check D (Documentary Relations)
+before grouping. A single Type or Role is insufficient to remove a view.
+The order list and technical views use one row per position per originating
+sheet. Retire the draft with separate model-generated order and group lists.
+It omitted products and produced an unusable Floor 06 result.
+
+- Keep the input delivery change. Rebuilding the four archived inputs covered
+  286/286 sources including independent notes and 261/261 issued comparisons.
+  No selected alphanumeric reference was omitted. This tests transport,
+  not accuracy of the OCR or identity with historical requests.
+- Keep the sheet checklist for staging. Model runs with retained inputs reached
+  File Review data with 13 Floor 06, 9 Floor 07 and 11 Apartment cards.
+  The first Apartment answer had conflicting regions for 05 and 06.
+  An issued 9.2 regional check restored two distinct cards on that input.
+- Retest physical boundaries, ownership and repeatability on fresh inputs.
+  A matching count alone cannot establish the A+B grade. Keep changes to
+  mark rereading open for comparison against the frozen OCR reference.
+
 ## Detection 16.3 joint staging trial
+
+[Verified, four live runs] [Physical scores and publication audit](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/four-runs.md).
+Floor 06 13/13 then 12/13, Floor 07 8/9 and Apartment 4/11 A+B.
+All 45 published technical groups matched 9.3. No product boundary
+changed from 8.8. Two scoped calls returned seven note repairs and
+three unresolved questions. Keep the first release check below as
+a single-run observation. Reproducibility and generalization failed.
+
+[Verified, 16.3 offline language check] [Matched fields on the same nine sheets](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/postprocessing/hebrew-comparison.csv).
+No Hebrew letters were available in extracted native PDF text spans on these
+sheets. Retained Hebrew word coverage in full drawing labels was 57/69 on
+Floor 06, 35/45 on Floor 07 and 51/66 on Apartment. Excludes title blocks,
+standalone identifiers, numbers and Latin letters. This checks token content
+at a location, not RTL order. In the separate title-block check, the six
+Latin-prefixed marks matched. All five Hebrew-prefixed marks lost the prefix
+already in OCR. Google supplied the digits and a closing bracket instead.
+The same excerpt logic applies to all languages. In the reconstructed 7.2
+excerpt the two near-duplicate general notes consume the 165-character budget.
+The door label starts at position 188 of 336. This is a reproducible selection
+loss, not proof of what the model perceived in the image or why it grouped items.
+
+[Verified, Apartment fc48ddc3] The reconstructed 16.3 technical grouping
+and Ownership texts match both recorded delivery hashes. The physical
+[position map](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/physical-reference/positions.csv)
+distinguishes three failure modes.
+
+- 04. The first request listed 7.1 and 7.2 by type only, without their
+  crops or the sheet overview. Both were Supporting Evidence. The local
+  candidate restores the pivot label in Ownership, where the product list
+  is already fixed. The initial request still lacks the label.
+- 05 and 06. The technical answer mentions both marks on 8.1 and creates
+  one group. In 8.2 the corridor name survived while the bedroom name was
+  corrupted. Selected variants SF00528, SF00530 and SF02417 contain no
+  letters and are absent from both technical text builds. Removing the
+  character limit alone does not reinstate them. An offline contract probe
+  found that two groups claiming 8.1 cause conflicting_view in both builds.
+  The active technical schema accepts only view IDs. The downstream handoff
+  already supports technical regions.
+- 08 and 09. The initial plan 11.4 text includes both distinct cabinet names
+  and damaged marks. Grouping saw crops of the two 09 elevations B and C.
+  Elevation A of 08 was classified as a supporting section 11.1. Ownership
+  attached it to the 09 group. The local candidate restores an exterior A
+  caption in the initial text. It still omits that crop from grouping.
+  Verification issued seven note disputes and no group question.
+
+These are delivery and response observations. Separate any provider effect
+of restoring text, rereading labels and changing grouping in future tests.
+
+[Verified, offline eligibility probe] Apartment 7.1 had front_elevation with
+detail. Changing only the modifier to empty restores eligibility in the
+existing predicate. Apartment 11.1 had section. Floor 07 11.3 and 11.4
+had unknown. Changing only those types to front_elevation also admits them
+in the predicate. This is a sensitivity test, not a proposed classification.
+All four original islands had no comparison pair and no crop in the
+technical task. Only Apartment page 11 had an overview among these three
+pages. No model outcome was inferred from the predicate.
+
+[Verified, RapidOCR 2.4] Both local PP-OCRv6 Tiny ONNX files matched the
+hashes pinned in detection_coordinate_ocr.py. The recognizer's embedded
+6,904 entries contain no Hebrew letter code points. Four mathematical
+symbols resemble Hebrew letters after compatibility normalization. They do
+not provide an alphabet. The decoder adds a space and a blank. Across all
+four saved runs, including the Floor 06 repeat, the coordinate OCR channel
+completed 54 pages and returned 5,590 readings. Of these, 3,486 contained
+letters and none contained Hebrew. Apartment pages 7, 8 and 11 returned
+205 readings, 123 with letters and none with Hebrew. These are counts of
+outputs, not correct transcriptions. Floor 07 page 2 returned SUITE 7A at
+the same position as native PDF text. Apartment page 7 returned 719 at
+the location of wall cladding (Mistral SF00485). This number was absent
+from that page's final OCR records and dimension inventory. compare_page
+admits measurement candidates only from this channel. No OCR routing changed.
+
+[Verified, initial offline candidate] Commit c1d6541 changed the 16.0 no-truncation
+rule, ranked text by length and cut each source at 165 characters. The 16.1
+pilot changed several factors together and did not validate that number.
+Rebuilt Ownership input text from the saved 16.3 readings, source mappings,
+dimensions, page metadata, groups and targets. Before the change, all four
+text hashes matched the provider delivery receipts. Both conditional
+Verification text hashes matched too. Counts below cover distinct source
+lines with letter-bearing text in each Ownership request, including repeated
+local technical context across runs. They are not counts of OCR errors.
+
+| Run | Text sources | Previously cut | Ownership text characters before / after |
+| --- | ---: | ---: | ---: |
+| Floor 06 edb9d79a | 54 | 12 | 12,465 / 14,608 |
+| Floor 06 dc57100d | 31 | 6 | 7,403 / 8,165 |
+| Floor 07 9d707fb7 | 27 | 14 | 8,553 / 11,273 |
+| Apartment fc48ddc3 | 38 | 26 | 9,905 / 17,400 |
+
+The candidate preserves all 58 previously shortened lines in full. At 7.2
+all 23 eligible readings (336 characters with separators) now reach the
+Ownership text, including the pivot door and wall cladding. Both labels
+were absent at 165 and 175. Five crops without normalized dimensions had
+22 to 68 distinct printed numbers and lost values beyond 20. No sheet hit
+the 12-heading cap. The earlier substring and proximity rule suppressed
+distinct heading pairs. Identical pairs are still shown once. Changes in
+text size do not establish token cost, latency or assembly quality. No new
+provider calls or deployment.
+
+[Verified, scope] The two archived Verification inputs contained 25 text
+source lines, 12 of which had been shortened. For technical grouping the
+Apartment text matched its delivery receipt. The three floor reconstructions
+matched the issued targets and focused crop IDs but differed in their
+full text hashes. Exclude them from exact before/after claims. For all six
+matched Ownership and Verification requests, applying the serialized text
+size difference to the recorded capacity checks stayed below the provider
+count trigger. Token counts for the candidate remain unknown.
+
+[Verified, full-page follow-up] The owner requested all discussed limits
+removed for the next deployment. The local candidate also removed the
+upper-quarter and 2 to 100 character tests. Page text is presented as
+possible headings. The new regression covers a one-letter label, a long
+note and a bottom-of-sheet option label. The four saved rosters retained
+their option labels, target IDs and response schemas in offline reconstruction.
+Adding horizontal positions for newly included page context increased
+Ownership text to 14,953 / 8,270 / 11,633 / 17,610 characters respectively.
+The preceding table records the earlier removal of outgoing cuts alone.
+The 58-block candidate check and 1,407 offline Detection tests passed.
+No provider calls or deployment.
+
+[Verified, initial candidate] The 58-block candidate check against 9178291 passed.
+The isolated Detection profile passed 1,406 tests. The standard application
+profile passed 4,100 unit tests. Running the standard suite under the 16.3
+override is invalid for the legacy compatibility assertions. No live UI
+or physical scores were obtained for this candidate.
+
+[Verified, supplementary] [Hebrew-only comparison and Membership excerpts](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/postprocessing/apartment-hebrew.md).
+Apartment p7/p8/p11 kept 12/13, 17/20 and 22/33 localized Hebrew labels
+before and after selection. Nine standalone prefixed marks were evaluated
+separately. See the supplement for the stamp transcription corrections,
+the 7.2 text selection loss and evidence of marks acknowledged on p8.
+
+[Verified, partial] [Nine-sheet text percentages](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/postprocessing/text-fields.csv) and [item transitions](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/postprocessing/text-field-items.csv).
+Compared with the same frozen fields and scoring rules, localized matches
+in retained facts moved from 269/318 to 265/318 for drawing text, 289/327
+to 289/327 for titles, and 202/374 to 208/374 elsewhere in the left column.
+Page readings agree with all 1,019 statuses. The Floor 06 repeat matches.
+A mismatch can be a partial or cross-provider reading. At F9 V095 the two
+correct words remain in separate providers. The strict test gives no credit.
+Of 31 caption mismatches, 16 concern scale text. Apartment accounts for
+15 of 17 incomplete or missing notes. Only 3/50 codes in material legend
+cells matched locally, compared with 70/72 on the drawings. A field score
+does not establish whether Calculation recovered its meaning.
+
+[Verified, correction to the physical count] [N76B overlay](/Users/qb/Documents/ChatGPT/Costerly/output/pdf/detection-16-3-ocr-n76b.pdf).
+On Floor 07 page 11, the rightmost 5 on the top chain is painted twice.
+P8 and P89 share the same glyph and exact PDF coordinates, paint sequences
+2018 and 2944. Retained SF01042 matches P8. P89 was an artificial miss.
+Count 187 visible labels, 39 correct, 113 missing and 35 inside merged
+readings. The two chains each have 7 correct out of 81 visible labels.
+Preserve the frozen 188-record score for reproducibility. The overlay
+excludes only this confirmed duplicate, leaving the other sheets unchanged.
+
+[Verified, partial] [Postprocessing on the same 820 labels](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/postprocessing/README.md).
+Correct local readings rose from 543 to 657 with native PDF evidence included.
+Recovered 82/244 mismatches and 33/33 misses. Lost 1/543, Apartment p7 value 90.
+The retained facts and page readings agree at all reference positions.
+
+[Verified, partial, 1 January 2027] [Nine-sheet preselection OCR reference](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/README.md).
+Use this reference for OCR availability before postprocessing. The preparation
+audit below measures later stages. Same four saved 16.3 runs, nine sheets
+counted once. At least one engine returned 543/820 localized dimension labels
+and 6/7 values embedded in notes. Of the 277 label failures, 152 came from
+two N76B dimension chains. Drawing text excluding dimensions reached 269/318,
+title blocks 289/327 and other left-column fields 202/374. All 40 main panels
+and 18/20 service areas had matching frames. Frame presence does not measure
+line fidelity. Archived replay matched all per-location statuses, including the
+Floor 06 repeat. No fresh recognition or change to Detection.
+
+[Verified, partial, 1 January 2027] [Owner-requested preparation audit](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/preparation/audit.html) and [private evidence with method](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/preparation/evidence.zip).
+Same four 16.3 runs, no fresh model calls. Floor 06 pages 5, 9 and 13
+twice, Floor 07 pages 4, 9 and 11, Apartment pages 7, 8 and 11.
+The following counts use each sheet once, taking the first Floor 06 run.
+This targeted sample includes known failures. No cross-version uplift inferred.
+
+- Keep storage and traceability. Four byte-identical restored originals.
+  708 native text spans matched with their positions, 846 Mistral image
+  literals matched before selection, 17 embedded image placements and
+  17,635 selected line segments matched. All 5,159 filtered page readings
+  survived in cycle facts, 10 originally unlocalized. Another 85 RapidOCR
+  observations were added. Including the repeat, 7,555/7,555 transferred.
+- Missed the goal for dense or competing readings. 609/770 digits-only PDF
+  paint operations in drawing areas had separate equal-position facts.
+  149 of the 161 misses were on N76B. 137/144 visually sampled labels
+  matched at least one alternative. This is not complete transcription.
+  The archived filter replay reproduced all 12 page results. It excluded
+  27 facts on the nine sheets, including a three-source agreement on 90.
+- Missed the goal for dimensions. Of 514 inventory rows, 435 had an
+  independent position and number match and 30 a compatible visual label.
+  30 need a duplicate or position check. 19 were false dimensions,
+  all unbound. The arithmetic conversion to mm passed. No cost test.
+- Missed the goal for interpretation. 38/40 primary reference rectangles
+  had at least 90% coverage by one crop. 34/40 had compatible broad types.
+  35/40 had any owner. The missing five were on N76B and Apartment 04.
+  N33 plan 9.2 preserved the same crop digest, bounds and 100 evidence IDs,
+  yet lost 53 dimensions and six incident pairs on the repeated run.
+  N41B still had six views and both option headings in both runs.
+  Retest the handoff and downstream grouping independently.
 
 [Verified locally] [Saved-input comparisons](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/report.md).
 Compare the same 8.8 groups and attachments before and after one conditional
@@ -18,8 +237,26 @@ returned to their correct owners. The remaining fragment does not cover
 the corner plan. No invented view. In the second, all uses stayed intact.
 One boundary question remains per input. Check these separately from
 physical coverage. The historical 8.8 responses were reused. Only 9.2 was
-fresh in this comparison. The five-document offline controls cover stable
+fresh in this comparison.
+
+[Verified on frozen inventories] The two additional sets per input bring the
+total to six. All six yielded 13 cards. The first inventory scored 12 A
+and one provisional B (N33, 27/28 supporting sources). The second scored
+13 A. Each kept 38/38 technical views, with no unexpected owners or extras
+on the scored map. Five retained questions. In the first repeat a late
+shared source in Ownership allowed 9.1 to apply the same alternative proof
+to a 14-card draft. The first additional response needed the provisional
+marked recipient for N33. No new upstream recognition was evaluated.
+The five-document offline controls cover stable
 handoff, not fresh product recognition. No production acceptance.
+
+[Verified on staging] [edb9d79a](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/report.md#fresh-floor-06).
+The same PDF yielded 97 islands and 115 pairs. All 13 cards reached
+File Review. The scored 38 technical and 28 supporting depictions survived,
+including the corner plan and the schedule. One repeated elevation counts
+once. Four provisional roles differ. No change from 8.8 to 9.3 and no
+verification call. Discovery held one page 5 association. Naming errors
+are tracked separately. One run cannot establish repeatability.
 
 ## Detection 16.2 Floor 06 on 1 January 2027
 

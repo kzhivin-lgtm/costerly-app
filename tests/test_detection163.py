@@ -46,6 +46,19 @@ def test_clean_exact_identity_without_provider():
     assert audit["status"] == "skipped" and (audit["checked_items"], audit["checked_sources"]) == (1, 4)
 
 
+def test_verification_receives_the_complete_disputed_text():
+    a, answer = draft(held=["2.3"])
+    note = "long instruction " * 15
+    a.addr["readings"]["2.3"] = [("B1", "a"), (note, "b"), ("סוף", "c")]
+
+    def send(task):
+        assert "B1 / " + note.strip() + " / סוף" in task.blocks[-1]["text"]
+        return {"sources": [owner("2.3", ["I01"], "written_item")]}
+
+    _, _, audit = verify_membership(a, answer, send)
+    assert audit["status"] == "verified"
+
+
 def test_shared_source_and_local_instruction_both_survive():
     a, answer = draft(split=True, held=["2.3", "2.10"])
     final, out, audit = run(a, answer, {"sources": [

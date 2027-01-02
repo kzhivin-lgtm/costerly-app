@@ -1371,6 +1371,7 @@ def build_detection_v5_review_page_context_images(
     max_side: int = DETECTION_V5_MEMBERSHIP_PAGE_CONTEXT_MAX_SIDE,
     overlay_labels_by_group_id: dict[str, str] | None = None,
     overlay_colours_by_group_id: dict[str, str] | None = None,
+    include_all_islands: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Render bounded full-page context with deterministic Island overlays.
 
@@ -1385,7 +1386,7 @@ def build_detection_v5_review_page_context_images(
 
     groups_by_page: dict[int, list[dict[str, Any]]] = {}
     for group in visual_groups:
-        if not is_membership_view(group):
+        if not include_all_islands and not is_membership_view(group):
             continue
         try:
             page_number = int(group.get("page_number"))
@@ -4306,16 +4307,22 @@ def run_anthropic_detection_visual_registry_agent(
         visual_groups=review_groups
     )
     overview_labels = None
+    two_tasks = False
     if joint_membership:
+        from agents import detection_version
+
+        two_tasks = detection_version.STAGED_MEMBERSHIP and membership_variant is None
         from agents.membership16.request import alias
 
         # Page context is rendered before the packet. Use its exact island ID format.
-        overview_labels = {uid: alias(uid) for uid in view_ids}
+        overview_ids = [g["group_id"] for g in review_groups] if two_tasks else view_ids
+        overview_labels = {uid: alias(uid) for uid in overview_ids}
     review_page_context_images, review_page_context_audit = build_detection_v5_review_page_context_images(
         page_images=page_images,
         visual_groups=proposal_for_review["visual_groups"],
         coordinate_frames=review_coordinate_frames,
         overlay_labels_by_group_id=overview_labels,
+        include_all_islands=two_tasks,
     )
     pixel_outlines, pixel_horizontal_spans = measure_view_outlines(
         review_groups, required_same_page_pairs, membership_crops, membership_crop_audit
@@ -4447,7 +4454,6 @@ def run_anthropic_detection_visual_registry_agent(
     pair_mode = False
     ownership_call = None
     staged = None
-    two_tasks = False
     ownership_audit = []
     verification_calls = []
     verification_audit = None
@@ -4456,7 +4462,6 @@ def run_anthropic_detection_visual_registry_agent(
         from agents.membership16.request import prepare
 
         variant = detection_version.membership_variant(membership_variant)
-        two_tasks = detection_version.STAGED_MEMBERSHIP and membership_variant is None
         observations_key = "membership_evidence_161" if two_tasks else "membership_observations_16"
         if observations_key not in cache:
             cache[observations_key] = membership_evidence.compute(
@@ -4468,7 +4473,7 @@ def run_anthropic_detection_visual_registry_agent(
             )
         observations16 = cache[observations_key]
         packet = prepare(
-            variant=variant, image_audit=island_image_audit, catalog=zone_sources, frames=review_coordinate_frames,
+            variant=variant, all_islands=two_tasks, image_audit=island_image_audit, catalog=zone_sources, frames=review_coordinate_frames,
             overview_maps=overview_maps(review_coordinate_frame_audit, review_page_context_audit),
             rows=page_readings, notes=sheet_annotations, shown=shown_fact_ids, context=document_context,
             marks=item_marks, adjacent=adjacent, inventory=dimension_inventory_audit, ledger=dimensions.ledger,
@@ -5649,7 +5654,7 @@ def run_anthropic_detection_visual_registry_agent(
             from agents.membership16.handoff import bind_review_objects
 
             membership.coverage["pending_object_ids"] = bind_review_objects(
-                diagnostics["membership_output"], anchor_to_object_id
+                diagnostics["membership_output"], anchor_to_object_id, assembly_audit["technical_regions"]
             )
         registry_payload = {"objects": registry_objects}
         registry = validate_detection_registry(

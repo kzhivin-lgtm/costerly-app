@@ -140,11 +140,15 @@ def assemble(payload, *, packet, catalog, diagnostics, assemblies=None):
     return Membership(edges, [], links, notes, included, cross, coverage)
 
 
-def bind_review_objects(output, anchor_to_object_id):
+def bind_review_objects(output, anchor_to_object_id, projections=None):
     """Bind provisional item IDs through their views, independently of Registry enumeration."""
     mapping = {}
+    def address(view):
+        return view["source_id"], tuple((view.get("location") or {}).get("region", ()))
+
+    projected = {address(view): key for key, view in (projections or {}).items()}
     for item in output["items"]:
-        ids = {anchor_to_object_id[v["source_id"]] for v in item["technical_views"]}
+        ids = {anchor_to_object_id[projected.get(address(v), v["source_id"])] for v in item["technical_views"]}
         if len(ids) != 1:
             raise ValueError("Membership item spans multiple Registry objects")
         mapping[item["item_id"]] = ids.pop()

@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from copy import deepcopy
+from itertools import combinations
 
 from jsonschema import Draft202012Validator
 
@@ -14,6 +15,11 @@ def envelope(reply, schema):
     fields = schema["properties"].keys()
     check(isinstance(reply, dict) and reply.keys() == fields
           and all(isinstance(reply[k], list) for k in fields), "reply_schema")
+
+
+def separate_boxes(boxes):
+    return all(x[2] <= y[0] or y[2] <= x[0] or x[3] <= y[1] or y[3] <= x[1]
+               for x, y in combinations(boxes, 2))
 
 
 def strings(value):
@@ -81,9 +87,53 @@ class Review:
             self.ask("technical_question" if technical else "ownership_question", known,
                      question=row["question"], alternatives=row["alternatives"])
 
+    def sheet_orders(self, raw):
+        """Keep the original ledger independent of filtering and grouping the views."""
+        schema = recipes.technical_schema(self.a.order)
+        check(isinstance(raw, dict) and raw.keys() == schema["properties"].keys()
+              and isinstance(raw["orders"], dict) and isinstance(raw["support_only"], list)
+              and isinstance(raw["uncertain"], list), "reply_schema")
+        orders, groups = [], []
+        for page in sorted(self.a.order):
+            rows = raw["orders"].get(f"S{page}")
+            issued = [v for v in self.a.order[page] if v in self.a.catalog and v not in self.a.admin]
+            if not isinstance(rows, list):
+                self.ask("missing_sheet", issued, scope="item")
+                continue
+            for n, row in enumerate(rows, 1):
+                if not isinstance(row, dict):
+                    self.ask("invalid_order", issued, scope="item")
+                    continue
+                key = f"S{page}.{n}"
+                group = {k: v for k, v in row.items() if k not in {"source", "caption", "mark"}}
+                known = [v for v in strings(group.get("views")) if v in self.a.catalog]
+                source = row.get("source")
+                if not isinstance(source, str) or source not in self.a.catalog:
+                    self.ask("invalid_order_source", known or issued, scope="item")
+                    source = next(iter(known or issued), None)
+                order = dict(key=key, mark=row.get("mark"), caption=row.get("caption"), source=source)
+                orders.append(order)
+                groups.append(dict(group, order_key=key))
+        for sheet in raw["orders"].keys() - schema["properties"]["orders"]["properties"].keys():
+            self.unknown("unissued_sheet")
+        return dict(orders=orders, groups=groups, support_only=raw["support_only"], uncertain=raw["uncertain"])
+
     def technical(self, reply):
+        reply = self.sheet_orders(reply)
         envelope(reply, recipes.TECHNICAL)
         self.questions_from(reply["uncertain"], technical=True)
+        orders = self.a.orders = {}
+        validator = Draft202012Validator(recipes.ORDER)
+        for order in reply["orders"]:
+            if not valid(order, validator) or order["source"] not in self.a.catalog or order["key"] == "-":
+                self.unknown("invalid_order")
+                continue
+            key = order["key"]
+            if key in orders:
+                self.ask("duplicate_order", [orders[key]["source"], order["source"]], scope="item")
+                continue
+            orders[key] = dict(order)
+        self.a.reports["orders"] = orders
         groups = []
         allowed = self.a.catalog.keys() - self.a.admin
         validator = Draft202012Validator(recipes.GROUP)
@@ -97,8 +147,10 @@ class Review:
                 self.ask("invalid_group", known, scope="item")
                 continue
             proposal = deepcopy(row)
-            if set(views) != known:
+            if set(views) - self.a.catalog.keys():
                 self.ask("unissued_view", known, scope="item")
+            elif set(views) != known:
+                self.a.reports.setdefault("administrative_witnesses", []).extend(sorted(set(views) - known))
             if len(set(views)) != len(views):
                 self.ask("duplicate_view", known, scope="item")
             proposal["views"] = self.a.order_views(known)
@@ -109,24 +161,59 @@ class Review:
             if set(row["witnesses"]) - self.a.catalog.keys():
                 self.ask("unissued_witness", known, scope="item")
                 proposal["witnesses"] = self.a.order_views(set(row["witnesses"]) & self.a.catalog.keys())
+            boxes = {}
+            invalid = set()
+            for part in row["regions"]:
+                u = part["view"]
+                try:
+                    check(u in known and u not in boxes, "invalid_region")
+                    resolve_region(u, part["region"], self.a.addr)
+                    boxes[u] = part["region"]
+                except Violation:
+                    # A rejected partial claim must never grow into an entire view.
+                    invalid.add(u)
+                    self.ask("invalid_region", [u] if u in known else known, scope="item")
+            proposal["views"] = [v for v in proposal["views"] if v not in invalid]
+            for u in invalid:
+                boxes.pop(u, None)
+            proposal["regions"] = [{"view": u, "region": box} for u, box in boxes.items()]
             groups.append(proposal)
 
         support = strings(reply["support_only"])
-        if len(support) != len(reply["support_only"]) or set(support) - allowed:
+        if len(support) != len(reply["support_only"]) or set(support) - self.a.full.keys():
             self.unknown("unissued_support")
+        support = [u for u in support if u in allowed]
         counts = Counter([v for g in groups for v in g["views"]] + support)
         disputed = {v for v, n in counts.items() if n > 1 and v in allowed}
+        self.a.portion_claims = {}
+        for v in self.a.order_views(disputed - set(support)):
+            claimants = [g for g in groups if v in g["views"]]
+            boxes = [r["region"] for g in claimants for r in g["regions"] if r["view"] == v]
+            if len(boxes) == counts[v] and separate_boxes(boxes):
+                disputed.remove(v)
+                continue
+            marks = {orders[g["order_key"]]["mark"].casefold() for g in claimants if g["order_key"] in orders}
+            if (len(marks) == len(claimants) and "-" not in marks and v not in self.a.reserved
+                    and all("D" in g["criteria"] and not g["options"] for g in claimants)):
+                self.a.portion_claims[v] = {g["order_key"]: deepcopy(g) for g in claimants}
         for v in self.a.order_views(disputed):
-            self.ask("conflicting_view", [v])
+            if v in self.a.portion_claims:
+                self.ask("regional_boundary", [v], scope="item",
+                         question="Which portion belongs to each ordered product?",
+                         alternatives=["separate regions", "unresolved boundary"])
+            else:
+                self.ask("conflicting_view", [v])
         for group in groups:
             group["views"] = [v for v in group["views"] if v not in disputed]
+            group["regions"] = [r for r in group["regions"] if r["view"] not in disputed]
         assigned = set(counts)
         held = {v for q in self.questions for v in q["affected_ids"]}
         for v in self.a.order_views(set(self.a.tech) - assigned - held):
             self.ask("missing_view", [v])
         # An explicit doubt about a target takes precedence over a support-only vote.
         support = self.a.order_views((set(support) & allowed) - held - disputed)
-        return dict(groups=[g for g in groups if g["views"]], support_only=support, uncertain=self.questions)
+        return dict(orders=list(orders.values()), groups=[g for g in groups if g["views"]],
+                    support_only=support, uncertain=self.questions)
 
     def options(self, members, parts):
         if len(parts) == 1 and sorted(parts[0]) == sorted(members):
@@ -235,7 +322,7 @@ class Review:
         for q in self.questions:
             ids = q["affected_ids"]
             detail = self.details[tuple(ids), q["question"].strip().casefold()]
-            item_ids = set(detail["item_ids"]) | {a.owner[u] for u in ids if u in a.owner}
+            item_ids = set(detail["item_ids"]) | a.recipients(ids)
             scope = detail["scope"]
             if detail["reason"] == "technical_question" and item_ids:
                 scope = "item"

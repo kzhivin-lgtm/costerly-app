@@ -49,8 +49,10 @@ def solo_membership(group_id):
     from agents.detection_version import STAGED_MEMBERSHIP
 
     if STAGED_MEMBERSHIP:
-        return dict(groups=[dict(views=[alias(group_id)], criteria=["G"], witnesses=[], options=[],
-                                 basis="Complete independent elevation.")], support_only=[], uncertain=[])
+        return dict(orders={"S" + alias(group_id).split(".")[0]: [
+            dict(mark="-", caption="-", source=alias(group_id), regions=[], views=[alias(group_id)],
+                 criteria=["G"], witnesses=[], options=[], basis="Complete independent elevation.")]},
+                    support_only=[], uncertain=[])
     return dict(pair_decisions=[], items=[
         dict(item_id="I01", technical_views=[alias(group_id)], pair_refs=[], supporting_evidence=[],
              annotations=[], basis="Complete dimensioned elevation with no competing view.")

@@ -1,5 +1,6 @@
 """Choose bounded rereads from observed geometry. All returned regions are hypotheses."""
 
+import re
 from collections import defaultdict
 from itertools import pairwise
 
@@ -63,6 +64,41 @@ def reading_index(p, evidence, pc):
     }
 
 
+def mark_context(refs, views):
+    """Locate uncertain item codes and nearby captions in either writing direction."""
+    from agents.detection_page_fusion import valid, measurement
+    from agents.ocr_conflicts import containing, technical
+
+    # Codes can be numeric with a missing prefix or suffix. A lone decimal,
+    # a dimension chain or a letter without a number is not a mark trigger.
+    broken = re.compile(r"(?:\d+\s*[-‐‑–/]\s*[\[\]()?]|[\[\]()?]\s*[-‐‑–/]\s*\d+|0\d+[-‐‑–/]\d*)")
+    marks, damaged = [], {}
+    for rid, row in refs.items():
+        text = row.get("text", "").strip()
+        if not (box := valid(row.get("bbox"))) or not any(c.isdigit() for c in text):
+            continue
+        gap = broken.fullmatch(text)
+        if not gap and (measurement(text) or not technical(text)):
+            continue
+        if not containing(box, views):
+            continue
+        marks.append(box)
+        if gap:
+            damaged[rid] = box
+
+    def adjacent(b):
+        for l, t, r, bottom in marks:
+            dx = max(0, b[0] - r, l - b[2])
+            dy = max(0, b[1] - bottom, t - b[3])
+            # Use the short edge as scale for both vertical and horizontal codes.
+            scale = min(r - l, bottom - t)
+            if min(dx, dy) <= scale and max(dx, dy) <= 3 * scale:
+                return True
+        return False
+
+    return damaged, adjacent
+
+
 def reread_regions(page, evidence, views, *, vectors=()):
     """One decision per printed occurrence, including gaps on a partial OCR page."""
     from agents.detection_page_fusion import valid, same, center, inside, union, reading_key, measurement
@@ -100,6 +136,13 @@ def reread_regions(page, evidence, views, *, vectors=()):
             region["conflict_kind"] = category
         result.append(region)
 
+    from agents import detection_version
+
+    if detection_version.STAGED_MEMBERSHIP:
+        damaged, adjacent = mark_context(refs, views)
+        for rid, box in damaged.items():
+            if rid not in confirmed:
+                add("damaged_mark", box, [rid], "item_mark")
     for group in pc.get("unresolved", ()):
         if confirmed.intersection(group):
             continue
@@ -139,6 +182,10 @@ def reread_regions(page, evidence, views, *, vectors=()):
                               if match is None or value_key(r["text"]) == match]))
             continue
         category = conflict_kind(rows, owners, refs.values(), vectors)
+        if detection_version.STAGED_MEMBERSHIP and adjacent(b) and (
+            not category or any(any(c.isalpha() for c in r["text"]) for r in rows)
+        ):
+            category = "item_mark"
         if category:
             add("conflicting_readings", b, group, category)
         else:
@@ -234,6 +281,11 @@ def reconcile_crop(page, region, rows, *, primary=()):
             providers = {provider(r) for r in near}
             votes = near + [r for r in primary if provider(r) not in providers
                             and same(b, valid(r.get("bbox")))]
+            if region.get("conflict_kind") == "item_mark":
+                # The numeric recognizer cannot corroborate a mixed-script code.
+                votes = [v for v in votes if provider(v) != "rapid"]
+                if measurement(row["text"]) and any(any(c.isalpha() for c in v["text"]) for v in primary):
+                    continue
             if support(votes) != key:
                 continue
             if region.get("reason") == "direction" and key in {"06", "09", "60", "90"}:
@@ -262,7 +314,10 @@ def resolved_measurements(facts, evidence):
     rejected = defaultdict(list)
     technical = defaultdict(list)
     for vote in evidence.get("reread_decisions", ()):
-        if vote.get("region", {}).get("conflict_kind") in {"technical", "material"}:
+        category = vote.get("region", {}).get("conflict_kind")
+        if category in {"technical", "material"} or (category == "item_mark" and (
+            vote["accepted"] or vote["region"]["reason"] == "conflicting_readings"
+        )):
             technical[vote["page_number"]].append(vote)
         if vote.get("method") == "dimension_chain":
             for i, row in enumerate(vote["observations"]):

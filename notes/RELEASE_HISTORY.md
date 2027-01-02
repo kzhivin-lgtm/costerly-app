@@ -5,6 +5,14 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 16.3 · 1 January 2027 · isolated staging
+
+[Staging](https://staging.costerly.ai/) · [Physical comparison and fault checks](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/report.md) · [Deployment receipt](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/release.json)
+
+- Publish 9178291 over 0c25846 on staging. Keep Labor 14.3. Cloudflare Pages QA 164693461904 and Railway QA 9010244283 served the same revision. Both candidate and staging gates passed.
+- Preserve measured technical sets, complementary sections, alternatives and directed evidence. Retain the 8.8 snapshot. Check all items and island uses in 9.1, request at most one scoped resolution in 9.2, and validate final ownership before Registry in 9.3.
+- Restore confirmed assignments and unresolved questions on optional verification failure. The six local replays cover two inventories of the same file. Fresh signed-in Floor 06 run edb9d79a persisted 13 cards. Repeatability and cross-document acceptance remain open.
+
 ## Detection 16.2 · 1 January 2027 · isolated staging
 
 [Feature catalog](detection_13_features.md) · [Verification](DETECTION_BENCHMARK.md)

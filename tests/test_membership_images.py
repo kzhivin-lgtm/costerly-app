@@ -178,3 +178,13 @@ def test_page_context_is_selective_and_keeps_all_eligible_overlays_on_one_image(
         ["sheet-2-view-1", "sheet-2-view-2"], ["sheet-4-view-1"],
     ]
     assert audits[0]["overlays"][0]["overlay_bbox"] == rectangle((28, 10, 54, 48))
+
+    # 16.4 must render sheets without an eligible primary view as well.
+    from agents.membership16.request import alias
+    labels = {g["group_id"]: alias(g["group_id"]) for g in inventory}
+    images, audits = adapter.build_detection_v5_review_page_context_images(
+        page_images=[image((2048, 1024))] * 4, visual_groups=inventory,
+        include_all_islands=True, overlay_labels_by_group_id=labels,
+    )
+    assert [p["page_number"] for p in images] == [1, 2, 3, 4]
+    assert {r["group_id"]: r["label"] for p in audits for r in p["overlays"]} == labels
