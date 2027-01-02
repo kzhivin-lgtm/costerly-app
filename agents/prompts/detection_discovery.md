@@ -184,11 +184,19 @@ Specifications arranged in rows and columns.
 
 DOCUMENT CONTEXT
 
-architectural_plan
-Local layout showing placement within a room or building.
-
 floor_plan
-Overall floor layout, rooms and circulation.
+Overall layout of an apartment, floor or project area. It usually occupies
+most of the sheet, often showing several connected rooms and circulation,
+with distinct product marks at installation locations. Identify the layout
+as a whole even on a small inset or if marks are unreadable. Several labels,
+large size or a plan caption alone do not make a drawing a floor plan.
+
+architectural_plan
+Local installation in a specific space. Walls, openings, recesses, clearances
+or adjacent fixtures establish the position of the item in that location.
+A single line behind a product is insufficient. When the subject is the
+product footprint, construction or internal divisions seen from above,
+use top_view, including a shared product drawing with several sections.
 
 heading
 A title introducing a document,

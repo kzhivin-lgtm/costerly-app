@@ -1,4 +1,4 @@
-"""Offline controls for the two-stage 16.4 contract. No project-specific labels."""
+"""Offline controls for the two-stage 16.5 contract. No project-specific labels."""
 
 import base64
 import json
@@ -121,12 +121,12 @@ def test_prompt_schema_and_delivery_coincide():
     for t, sha, fields in [
         (
             first,
-            "53a21947a24692978be2bc19e2d5d595f7d9c92d79a1027c3b1155069570a561",
+            "cf5f9d521eeda1055060455d7199ebeda0cff6ceef9e92c0bb1584d3033d0f7d",
             "orders mark caption source views regions view region criteria basis witnesses options support_only uncertain affected_ids question alternatives",
         ),
         (
             second,
-            "3830b486484b877c0f553fd4a8c5c4c0e1699ee11da54ef1b62163909c8a6fee",
+            "84c0c382c52e5f95335fcdf76466354e23b7081ebcf4a127cc614a73907052ae",
             "assignments source owners kind basis region uncertain affected_ids question alternatives",
         ),
     ]:

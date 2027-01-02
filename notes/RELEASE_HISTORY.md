@@ -5,6 +5,14 @@
 Подробные проверки, неудачные кандидаты и rollback остаются в протоколах по ссылкам.
 Запись о публикации не означает полной пользовательской приёмки.
 
+## Detection 16.4 · 2 January 2027 · isolated staging
+
+[Staging](https://staging.costerly.ai/) · [Evaluation](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/report.md) · [Release receipt](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/release.json)
+
+- Publish 288a9e0 over 9178291 on isolated staging. Keep Labor 14.3. Pages QA 164984188249 and Railway QA 9021028768 served the same version. Production stayed on fb86692.
+- Preserve positional text and provisional classifications. Apply Documentary Relations before grouping. Bind disjoint shared portions and verify unresolved ownership without dropping the remaining document.
+- Keep acceptance open for physical ownership of shared drawings, Hebrew mark accuracy and repeatability.
+
 ## Detection 16.3 · 1 January 2027 · isolated staging
 
 [Staging](https://staging.costerly.ai/) · [Physical comparison and fault checks](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/report.md) · [Deployment receipt](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/release.json)

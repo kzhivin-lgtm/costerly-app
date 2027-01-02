@@ -73,6 +73,11 @@ do not establish an error.
 
 Keep repeated depictions at different locations.
 Preserve shared headings and contextual information.
+Distinguish drawing captions from independent schedules and title panels.
+Keep the drawing, its leaders, dimensions and extension lines separate
+from adjacent stamps. Preserve a useful table or legend as its own source.
+If a mixed zone contains both, retain both with their correct boundaries.
+A locating plan includes its product callouts even near the sheet margin.
 
 Follow dimension lines, leaders and arrows.
 Respect reading direction and graphic continuity.

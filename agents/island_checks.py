@@ -9,7 +9,7 @@ from statistics import median
 from agents.detection_coordinates import edge_slack, near_contains
 from agents.detection_page_fusion import center, inside, measurement, rectangle, union
 from agents.island_inventory import PRODUCT, area, graphic_refs, intersection, iou, locate, role, validate
-from agents.island_geometry import protect_edges, refine
+from agents.island_geometry import protect_edges, refine, table_reading
 from agents.island_envelopes import clear_gutter, covered, finish_split, grow_envelopes, thickness, GAP
 from agents.island_layout import enclose_core, layout_gaps
 from agents.island_vector_edges import complete_views, native_linework
@@ -528,6 +528,21 @@ def inspect_sheet(sheet, page, image, *, issues=None, input_size=None, outlines=
             and not _covered_container(page["cr"][ref], cards, ink)
         ):
             issue("missing", b, refs=[ref])
+    # A serialized stamp can cover a single OCR row, bypassing the field cluster below.
+    # Ask the existing verification pass about any unresolved table or mixed boundary.
+    for row in ev.values():
+        if not (q := row["box"]) or not table_reading(row):
+            continue
+        if any(v["t"] in {"title_block", "specification_table", "legend"} and near_contains(v["bbox"], q)
+               for v in cards):
+            continue
+        mixed = [i for i, v in enumerate(cards)
+                 if intersection(q, v["bbox"]) and v["t"] not in {"title_block", "specification_table", "legend"}
+                 and not near_contains(q, v["core_bbox"])]
+        if mixed:
+            issue("merged", q, mixed)
+        elif not covered(q, cards) and sample(ink, q).any():
+            issue("missing", q)
     fields = [(r["box"], m[0].casefold()) for r in ev.values()
               if r["box"] and (m := FIELD.search(r["text"]))]
     unstamped = [(b, name) for b, name in fields if not any(

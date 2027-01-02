@@ -186,7 +186,15 @@ class Compiler:
             i = row["item_id"]
             vs = [rid(e) for e in row["technical_views"]]
             check(vs, "empty_item", i)
-            unique(vs, "view")
+            if assemblies is not None:
+                # Multiple disjoint occurrences of the same source belong to a single logical view.
+                # Compare the full set with the original, normalized claims before collapsing IDs.
+                expected = sorted((r["view"], tuple(r["region"])) for r in assemblies[i].get("regions", ()))
+                actual = sorted((rid(v), tuple(v["region"])) for v in row["technical_views"] if isinstance(v, dict))
+                check(expected == actual, "assembly_regions", i)
+                vs = list(dict.fromkeys(vs))
+            else:
+                unique(vs, "view")
             unique(row["pair_refs"], "pair_ref")
             group = set(vs)
             groups[i] = group

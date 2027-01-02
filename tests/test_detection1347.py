@@ -95,7 +95,7 @@ def test_unknown_retains_only_a_corroborated_stamp_and_its_role(monkeypatch):
     blocks = sheet(card('title_block'), card('title_block', b=[140, 20, 235, 120]))
 
     def stream(client, **kw):
-        numbers = [json.loads(x["text"])["n"] for x in kw['messages'][0]['content'][::2]]
+        numbers = [t["n"] for x in kw['messages'][0]['content'][::2] for t in json.loads(x["text"])["targets"]]
         return mock_response(dict(rows=[[n, 'unknown'] for n in numbers]), kw['model'])
 
     indexed = issue_ids([blocks], classify=lambda rows:
@@ -111,5 +111,4 @@ def test_caption_inside_tight_core_uses_the_existing_raster():
         ([44, 100, 92, 117], 'חתך B-B'), ([49, 64, 90, 70], 'plan'),
         ([75, 110, 130, 120], 'top view'), ([24, 24, 75, 36], 'wood'))]
     item, = classification.crops({'a': view}, {1: dict(size=(400, 300), ev=ev)}, [image()])
-    row = classification.numbered_crop(item, 1)
-    assert json.loads(row['text'])['margin_text'] == [['חתך B-B', [24, 80, 72, 97]]]
+    assert item[1]['margin_text'] == [['חתך B-B', [24, 80, 72, 97]]]

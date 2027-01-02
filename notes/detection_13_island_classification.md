@@ -1,11 +1,11 @@
 # Island classification
 
-Detection 14.9 · Block 3.9 · Revision in the [block map](detection_13_blocks.json)
+Detection 16.5 · Block 3.9 · Revision in the [block map](detection_13_blocks.json)
 
 Use one branch for each verified island. A decision ends at one value of
 [`t`](../agents/schemas/island_discovery.json). A missing cue does not establish
 the opposite view. Without evidence of a cut through the product,
-continue to the projection axes. Use measured dimensions across crops.
+continue to the projection axes. Use measured dimensions on the same sheet.
 If the rules leave other choices indistinguishable, keep the island as `unknown`.
 
 A dimensioned flat projection uses the drawing branch even when shaded.
@@ -23,7 +23,7 @@ flowchart TD
     drawing -->|Yes| space{"Room context, walls or openings locate an item in plan?"}
     drawing -->|No| image{"Photo, render or material sample?"}
 
-    space -->|Yes| extent{"Entire floor or multiple rooms with circulation?"}
+    space -->|Yes| extent{"Overall layout of apartment, floor or project area?"}
     extent -->|Yes| fp["floor_plan"]
     extent -->|No| ap["architectural_plan"]
     space -->|No| links{"Symbolic links without a physical projection?"}
@@ -84,15 +84,15 @@ Supporting Evidence. Both preserve `t` and leave Document Context unchanged.
 
 ## Application
 
-Discovery and Island Verification retain the 14.7 shared instructions and provisional
-types. Two shared-prompt trials did not preserve coverage. Apply the tree
+Discovery and Island Verification assign provisional types. Apply the tree
 once to the corrected inventory, including any islands created by splitting.
 
-1. Python issues the final IDs and keeps them local. Render each BBox once.
-   Map its CoreBBox into crop pixels. Print the batch number of the crop
-   on a separate band below it. Send that same integer as `n` together
-   with `sheet`, `crop_size` and `core_in_crop`.
-   Where available, add `margin_text` as pairs of text and crop-pixel box.
+1. Python keeps the final IDs local. Render the complete oriented sheet with
+   numbered CoreBBox outlines, once per page in the request. Send its
+   sheet, size and targets. Each target has a batch number n, provisional
+   hint, core and outer bounds in displayed sheet pixels. Each optional
+   margin_text pair uses the same frame. Keep local crops private to
+   Python for projection checks after the reply.
    Use merged OCR lines fully within the BBox. Include text at least partly
    outside the CoreBBox. When the core includes captions, also allow short
    view names or paired cut labels up to four line thicknesses from an edge
@@ -105,7 +105,7 @@ once to the corrected inventory, including any islands created by splitting.
    This step neither requests new OCR nor modifies the source readings.
 2. Use one Haiku request if it fits the shared byte, image and context budgets.
    Send overflow in up to two concurrent requests. No per-sheet calls.
-   Restart numbering at 1 and substitute the actual image count in each batch.
+   Restart numbering at 1 and substitute the actual target count in each batch.
 3. Decode [rows](../agents/schemas/island_classification.json) as pairs
    `[n, type]`. Require one in-range integer and one of the 23 types.
    Resolve each number through the Python mapping for its own batch.
@@ -168,21 +168,21 @@ once to the corrected inventory, including any islands created by splitting.
 ```text
 ISLAND CLASSIFICATION
 Classify each fixed island once. Return only the schema JSON.
-Each input gives the sequence number n and sheet of the ONE image immediately following it.
-Every image is a crop of exactly one target island. No overview images.
-Return exactly {count} rows, one per image in the supplied order, from image 1 to image {count}.
-Each row is a two-element array [n, type name]. Use the input number n as an integer, once.
-The target is core_in_crop [left, top, right, bottom] in pixels
-from the top left. The crop also includes nearby annotations.
-Compare shapes and dimensions on the same sheet.
-Crops are scaled separately. Ignore their relative pixel sizes.
+Each image is a complete sheet. Its metadata lists targets with an integer n,
+a provisional hint, and core and outer bounds [left, top, right, bottom] in sheet
+pixels from the top left. Colored frames and numbered tags identify the targets.
+They are overlays, never printed marks. Classify the contents of each core.
+Use the whole sheet to understand placement and distinguish neighboring views.
+The hint can be wrong. There may be several different types on one sheet.
+Return exactly {count} rows ordered by n, one [n, type name] per target.
+Use each integer from 1 through {count} once, including small islands.
 Choose drawing types from visible geometry.
 A flat projection with dimension lines is a drawing
 even with realistic shading and textures. Choose its
 view by the axes. A realistic perspective with depth
 belongs to the photo or render branch.
 The optional margin_text contains OCR pairs
-[text, box] near the drawing in crop pixels.
+[text, box] near the drawing in sheet pixels.
 Use a local caption only if it fits this view.
 Read captions in the drawing language. A short
 title at the edge names this drawing. A reference
@@ -201,15 +201,18 @@ Check these questions in order. Stop at a match.
 1. Is the subject a space or a symbolic relationship?
 
 floor_plan
-An entire floor or several rooms linked by circulation.
-An item marked on an overall layout does not make it local.
+Overall layout of an apartment, floor or project area. It usually occupies
+most of the sheet, often showing several connected rooms and circulation,
+with distinct product marks at installation locations. Identify the layout
+as a whole even on a small inset or if marks are unreadable. Several labels,
+large size or a plan caption alone do not make a drawing a floor plan.
 
 architectural_plan
-Local plan showing placement relative to room
-boundaries, openings or adjacent fixtures. Require
-visible spatial context. A plan caption alone or
-one line behind the item is insufficient. For the
-item footprint alone continue to the product rules.
+Local installation in a specific space. Walls, openings, recesses, clearances
+or adjacent fixtures establish the position of the item in that location.
+A single line behind a product is insufficient. When the subject is the
+product footprint, construction or internal divisions seen from above,
+use top_view, including a shared product drawing with several sections.
 
 diagram
 Symbolic links without a physical projection.
@@ -334,7 +337,7 @@ the remaining types after applying the rules above.
 
 ## Acceptance
 
-Compare paired crops to the same manually labeled views. Score information
+Compare the sheet targets to the same manually labeled views. Score information
 blocks and section confusion separately. Preserve the original geometry.
 The 13.4.5 staging baseline on Floor 06 has 11 matched sections and six
 matched side elevations. Compare correct sections, false positives, other

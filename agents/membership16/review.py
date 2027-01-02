@@ -135,6 +135,9 @@ class Review:
             orders[key] = dict(order)
         self.a.reports["orders"] = orders
         groups = []
+        # Preserve the initial order keys before role or geometry checks can remove a view.
+        claims = self.a.reports["view_claims"] = {}
+        invalid_views = set()
         allowed = self.a.catalog.keys() - self.a.admin
         validator = Draft202012Validator(recipes.GROUP)
         for row in reply["groups"]:
@@ -161,22 +164,23 @@ class Review:
             if set(row["witnesses"]) - self.a.catalog.keys():
                 self.ask("unissued_witness", known, scope="item")
                 proposal["witnesses"] = self.a.order_views(set(row["witnesses"]) & self.a.catalog.keys())
-            boxes = {}
+            boxes = defaultdict(list)
             invalid = set()
             for part in row["regions"]:
                 u = part["view"]
                 try:
-                    check(u in known and u not in boxes, "invalid_region")
+                    check(u in known, "invalid_region")
                     resolve_region(u, part["region"], self.a.addr)
-                    boxes[u] = part["region"]
+                    check(separate_boxes([*boxes[u], part["region"]]), "overlapping_portions")
+                    boxes[u].append(part["region"])
                 except Violation:
-                    # A rejected partial claim must never grow into an entire view.
                     invalid.add(u)
                     self.ask("invalid_region", [u] if u in known else known, scope="item")
-            proposal["views"] = [v for v in proposal["views"] if v not in invalid]
-            for u in invalid:
-                boxes.pop(u, None)
-            proposal["regions"] = [{"view": u, "region": box} for u, box in boxes.items()]
+            for u in proposal["views"]:
+                claims.setdefault(u, {})[row["order_key"]] = dict(
+                    regions=boxes.get(u, []), invalid=u in invalid)
+            invalid_views.update(invalid)
+            proposal["regions"] = [{"view": u, "region": b} for u, parts in boxes.items() for b in parts]
             groups.append(proposal)
 
         support = strings(reply["support_only"])
@@ -184,16 +188,17 @@ class Review:
             self.unknown("unissued_support")
         support = [u for u in support if u in allowed]
         counts = Counter([v for g in groups for v in g["views"]] + support)
-        disputed = {v for v, n in counts.items() if n > 1 and v in allowed}
+        disputed = {v for v, n in counts.items() if n > 1 and v in allowed} | (invalid_views & set(claims))
         self.a.portion_claims = {}
         for v in self.a.order_views(disputed - set(support)):
             claimants = [g for g in groups if v in g["views"]]
             boxes = [r["region"] for g in claimants for r in g["regions"] if r["view"] == v]
-            if len(boxes) == counts[v] and separate_boxes(boxes):
+            if (v not in invalid_views and separate_boxes(boxes)
+                    and all(any(r["view"] == v for r in g["regions"]) for g in claimants)):
                 disputed.remove(v)
                 continue
             marks = {orders[g["order_key"]]["mark"].casefold() for g in claimants if g["order_key"] in orders}
-            if (len(marks) == len(claimants) and "-" not in marks and v not in self.a.reserved
+            if (len(claimants) > 1 and len(marks) == len(claimants) and "-" not in marks and v not in self.a.reserved
                     and all("D" in g["criteria"] and not g["options"] for g in claimants)):
                 self.a.portion_claims[v] = {g["order_key"]: deepcopy(g) for g in claimants}
         for v in self.a.order_views(disputed):
@@ -201,7 +206,7 @@ class Review:
                 self.ask("regional_boundary", [v], scope="item",
                          question="Which portion belongs to each ordered product?",
                          alternatives=["separate regions", "unresolved boundary"])
-            else:
+            elif v not in invalid_views:
                 self.ask("conflicting_view", [v])
         for group in groups:
             group["views"] = [v for v in group["views"] if v not in disputed]
@@ -271,6 +276,19 @@ class Review:
         result = []
         for s in a.targets:
             rows = by_source[s]
+            candidates = a.owner_candidates.get(s, {})
+            retained = a.retained_parts.get(s, [])
+            if retained:
+                # Passing through Supporting Evidence cannot erase a validated region.
+                # A second, incomplete response is a local dispute, never blanket permission.
+                proposed = {(i, tuple(r["region"])) for r in rows
+                            if r.get("kind") == "evidence" and valid(r, validator) and "region" in r
+                            for i in r["owners"]}
+                original = {(r["owners"][0], tuple(r["region"])) for r in retained}
+                if proposed != original or len(rows) != len(retained):
+                    self.ask("changed_portions", [s], owners=candidates)
+                result.extend(retained)
+                continue
             if not rows:
                 if not any(s in q["affected_ids"] for q in self.questions):
                     self.ask("missing_ownership", [s])
@@ -279,6 +297,8 @@ class Review:
             if any(r.get("kind") == "unrelated" for r in rows):
                 if len(rows) != 1 or any(s in q["affected_ids"] for q in self.questions):
                     self.ask("overlapping_exclusion", [s], owners=recipients)
+                elif candidates:
+                    self.ask("unresolved_recipient", [s], owners=candidates)
                 elif "owners" in rows[0] or "region" in rows[0]:
                     self.ask("owned_exclusion", [s], owners=recipients)
                 elif not valid(rows[0], validator):
@@ -303,6 +323,10 @@ class Review:
                     self.ask(error.code, [s], owners=recipients)
                     continue
                 uses.append(row)
+            assigned = {i for row in uses for i in row["owners"]}
+            if candidates.keys() - assigned:
+                self.ask("unresolved_recipient", [s], owners=candidates.keys() | assigned)
+                uses = [row for row in uses if "region" in row]
             # A whole assignment and a portion cannot both determine who gets that portion.
             # Disjoint, independently addressed uses of the same crop remain usable.
             whole = any("region" not in row for row in rows)

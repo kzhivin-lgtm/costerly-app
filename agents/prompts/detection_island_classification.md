@@ -1,20 +1,20 @@
 ISLAND CLASSIFICATION
 Classify each fixed island once. Return only the schema JSON.
-Each input gives the sequence number n and sheet of the ONE image immediately following it.
-Every image is a crop of exactly one target island. No overview images.
-Return exactly {count} rows, one per image in the supplied order, from image 1 to image {count}.
-Each row is a two-element array [n, type name]. Use the input number n as an integer, once.
-The target is core_in_crop [left, top, right, bottom] in pixels
-from the top left. The crop also includes nearby annotations.
-Compare shapes and dimensions on the same sheet.
-Crops are scaled separately. Ignore their relative pixel sizes.
+Each image is a complete sheet. Its metadata lists targets with an integer n,
+a provisional hint, and core and outer bounds [left, top, right, bottom] in sheet
+pixels from the top left. Colored frames and numbered tags identify the targets.
+They are overlays, never printed marks. Classify the contents of each core.
+Use the whole sheet to understand placement and distinguish neighboring views.
+The hint can be wrong. There may be several different types on one sheet.
+Return exactly {count} rows ordered by n, one [n, type name] per target.
+Use each integer from 1 through {count} once, including small islands.
 Choose drawing types from visible geometry.
 A flat projection with dimension lines is a drawing
 even with realistic shading and textures. Choose its
 view by the axes. A realistic perspective with depth
 belongs to the photo or render branch.
 The optional margin_text contains OCR pairs
-[text, box] near the drawing in crop pixels.
+[text, box] near the drawing in sheet pixels.
 Use a local caption only if it fits this view.
 Read captions in the drawing language. A short
 title at the edge names this drawing. A reference
@@ -33,15 +33,18 @@ Check these questions in order. Stop at a match.
 1. Is the subject a space or a symbolic relationship?
 
 floor_plan
-An entire floor or several rooms linked by circulation.
-An item marked on an overall layout does not make it local.
+Overall layout of an apartment, floor or project area. It usually occupies
+most of the sheet, often showing several connected rooms and circulation,
+with distinct product marks at installation locations. Identify the layout
+as a whole even on a small inset or if marks are unreadable. Several labels,
+large size or a plan caption alone do not make a drawing a floor plan.
 
 architectural_plan
-Local plan showing placement relative to room
-boundaries, openings or adjacent fixtures. Require
-visible spatial context. A plan caption alone or
-one line behind the item is insufficient. For the
-item footprint alone continue to the product rules.
+Local installation in a specific space. Walls, openings, recesses, clearances
+or adjacent fixtures establish the position of the item in that location.
+A single line behind a product is insufficient. When the subject is the
+product footprint, construction or internal divisions seen from above,
+use top_view, including a shared product drawing with several sections.
 
 diagram
 Symbolic links without a physical projection.

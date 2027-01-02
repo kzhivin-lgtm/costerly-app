@@ -178,6 +178,8 @@ def build_document_context(*, content, page_numbers, islands, readings, lines, o
             if matches:
                 row["stamp_match"] = {"text": mark, "islands": matches}
         pages.append(row)
+    from agents.membership_plans import index_plans
+    index_plans(pages, islands, readings, lines)
     return {
         "pages": pages, "templates": templates,
         "type_counts": dict(Counter(v["t"] for v in islands.values())),

@@ -1,12 +1,12 @@
 {
-  "detection": "16.4",
+  "detection": "16.5",
   "status": "release",
   "count": 58,
-  "base": "91782918be9d95cbf7204c45f95ddfa4b276a603",
+  "base": "288a9e024d897c7dc60ad8ddae7e6d63a3d28c57",
   "blocks": {
     "1.1": {
       "name": "Intake",
-      "revision": "1.41",
+      "revision": "1.42",
       "components": [
         "agents/detection_version.py",
         "tools/staging.py#server_environment",
@@ -31,9 +31,9 @@
         "1.2",
         "1.3"
       ],
-      "note": "Use Detection 16.4 in the isolated staging profile and QA build.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "fe326c38b22be8c9de37341b300ec6a7756a78565e0dff96937ad6261ea7db17"
+      "note": "Select Detection 16.5 in the isolated staging profile.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "4d739d788ae66cf558b936032013d4b5cfa30fa13a7cf8f78c3dbbc77b96a3da"
     },
     "1.2": {
       "name": "Original",
@@ -375,7 +375,7 @@
     },
     "3.4": {
       "name": "Discovery prompt",
-      "revision": "1.9",
+      "revision": "1.10",
       "components": [
         "agents/prompts/detection_discovery.md",
         "agents/island_inventory.py#contract"
@@ -386,13 +386,13 @@
         "3.7",
         "4.5"
       ],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Remove the document unit question and preserve Discovery rules A through G.",
-      "sha256": "7befa07e3e7a984de19efaab57efb6817c9aad645a95b8e8c499d86dcd0999e1"
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "note": "Distinguish floor plans from installation context and item projections during Discovery.",
+      "sha256": "2f25c11e10e52f3fd18c158107e169471b8ad52752996102f3b02dd0f5efa680"
     },
     "3.5": {
       "name": "Island geometry",
-      "revision": "1.14",
+      "revision": "1.15",
       "components": [
         "agents/island_inventory.py#dimensions",
         "agents/island_inventory.py#contain",
@@ -421,9 +421,9 @@
         "3.8",
         "4.1"
       ],
-      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
-      "note": "Index stroke endpoints for edge checks. Use connected parallel borders to recover an isolated fragment and a scaled rail to finish a blocked dimension edge.",
-      "sha256": "b500b512e02fb7e5345d73826e432a719e801a781acca5b3ae8828690fa6a5c4"
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "note": "Detection 16.5 updates shared adapter and testing dependencies for Island geometry. Keep existing stage behavior.",
+      "sha256": "81f92a4db89a8043a3a5635798a2e270c7284ea43e27ba4646bcdd7788e3beff"
     },
     "3.6": {
       "name": "Type and role",
@@ -500,7 +500,7 @@
     },
     "3.9": {
       "name": "Island classification",
-      "revision": "1.15",
+      "revision": "1.16",
       "components": [
         "notes/detection_13_island_classification.md",
         "agents/island_classification.py",
@@ -511,20 +511,21 @@
         "tests/test_island_classification.py",
         "agents/island_classification_evidence.py",
         "tests/test_island_classification_evidence.py",
-        "agents/dimension_selection.py#stamp_corrections"
+        "agents/dimension_selection.py#stamp_corrections",
+        "tests/test_detection165.py"
       ],
       "consumers": [
         "3.6",
         "3.8",
         "5.1"
       ],
-      "note": "Retain Island classification through the shared adapter and offline profile checks with the 15.4 observation contract.",
-      "approval": "Owner approved the observation design, Ownership trials and isolated staging verification. Fresh provider acceptance is pending.",
-      "sha256": "d99cd8f80a2f022da2ca4ca050d64a3896fc4de7bff33abfcce47d2c31695cd1"
+      "note": "Classify target IDs on complete oriented sheets with numbered cores and aligned captions.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "fad302445ff2b2590cf82e4643608a479d58b31d1ab7d5456f37145dc307c770"
     },
     "4.1": {
       "name": "Validation",
-      "revision": "1.19",
+      "revision": "1.20",
       "components": [
         "agents/island_inventory.py#validate",
         "agents/island_checks.py#inspect_sheet",
@@ -544,13 +545,13 @@
       "consumers": [
         "4.2"
       ],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Preserve validation against the shared sheet contract after removing the unit flag.",
-      "sha256": "87b2e9b040b7eff34a29e1594b39c755f205dbb6e9c3ae2d19f5be7dced890f7"
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "note": "Detection 16.5 updates shared adapter and testing dependencies for Validation. Keep existing stage behavior.",
+      "sha256": "cd529ede335fdeb4f7839d7376fe7eed7116b69d55f676d08f0abcb92a60ed43"
     },
     "4.2": {
       "name": "Visual conflicts",
-      "revision": "1.12",
+      "revision": "1.13",
       "components": [
         "agents/island_checks.py",
         "agents/island_geometry.py#_edge_labels",
@@ -560,13 +561,13 @@
         "4.3",
         "5.1"
       ],
-      "approval": "Owner, 28 December 2026. Deploy the tested Detection 14.3 candidate to isolated staging. Checkpoint pending fresh TV Unit and Floor 06 runs.",
-      "note": "Combine labels inside the same partially supported view into its clipped scope. Keep genuinely isolated notes separate.",
-      "sha256": "e20255c897c7faa624845f48bab99367b968d7c78bc6725e35aff890da8ab1ee"
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "note": "Detection 16.5 updates shared adapter and testing dependencies for Visual conflicts. Keep existing stage behavior.",
+      "sha256": "f6705657ac7c720e5f703a0f0139ccf3e0e55cecddd1ad6e83572236ba83f684"
     },
     "4.3": {
       "name": "Conditional verification",
-      "revision": "1.18",
+      "revision": "1.19",
       "components": [
         "agents/island_discovery.py#review",
         "agents/island_discovery.py#review_crop",
@@ -575,20 +576,21 @@
         "agents/island_discovery.py#plan",
         "agents/island_discovery.py#no_mistake_evidence",
         "agents/island_discovery.py#discover",
-        "tests/test_detection1342.py#test_verification_grammar_batches_keep_all_zones_and_page_context"
+        "tests/test_detection1342.py#test_verification_grammar_batches_keep_all_zones_and_page_context",
+        "tests/test_detection165.py"
       ],
       "consumers": [
         "4.4",
         "4.5",
         "4.6"
       ],
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "note": "Split verification and retries at 12 zones. Haiku rejected the larger repeated grammar and accepted the smaller one.",
-      "sha256": "bae25402d884c272fd10dc6fe7142f69a588d797f47c57fa7b44a5d5347bffa1"
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "note": "Check merged or missing table zones in context before downstream assignment.",
+      "sha256": "3986754f280d39c58f8450c8976c61913209b7fb2a465a3e8f10272f3e13527d"
     },
     "4.4": {
       "name": "Verification prompt",
-      "revision": "1.12",
+      "revision": "1.13",
       "components": [
         "agents/prompts/detection_island_verification.md",
         "agents/prompts/detection_discovery.md"
@@ -596,9 +598,9 @@
       "consumers": [
         "4.6"
       ],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Keep the same island rules for verification after retiring Discovery section H.",
-      "sha256": "dd4307b7bcf1caebeba0d28df39c491841b83bebb6754f9c6a009b3acc7c4764"
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "note": "Protect separate drawings, schedules and stamps during the contextual zone check.",
+      "sha256": "a8edc243a2797067002cb9dc2a260db3c1d6de8fae76eb318feaa42adbe1ca53"
     },
     "4.5": {
       "name": "Verification contract",
@@ -623,7 +625,7 @@
     },
     "4.6": {
       "name": "Local correction",
-      "revision": "1.21",
+      "revision": "1.22",
       "components": [
         "agents/island_checks.py#apply_checks",
         "agents/island_discovery.py#review",
@@ -638,19 +640,20 @@
         "agents/island_layout.py#_restore_clipped",
         "agents/island_layout.py#enclose_core",
         "agents/island_recovery.py",
-        "agents/island_vector_edges.py"
+        "agents/island_vector_edges.py",
+        "tests/test_detection165.py"
       ],
       "consumers": [
         "5.1",
         "3.9"
       ],
-      "approval": "Owner authorized four simplifications including vector variant D and merged 7.3 with 7.4 for Detection Gate and isolated staging.",
-      "note": "Preserve correction geometry and retries with the revised request signature.",
-      "sha256": "57d605e4421e341f229ae438d08b81c2618ebf4565430040c9c512047d6fc4e9"
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "note": "Prevent independent tables from enlarging a drawing as a linked label.",
+      "sha256": "0de89f8366cb5ec6ada72b0271c4f7cb30642f9c4a10e32ca2dfbd14850774f1"
     },
     "5.1": {
       "name": "Reread reasons",
-      "revision": "1.14",
+      "revision": "1.15",
       "components": [
         "agents/ocr_reread.py#reread_regions",
         "agents/ocr_reread.py#repeated_regions",
@@ -658,18 +661,19 @@
         "agents/island_discovery.py#review",
         "agents/ocr_reread.py#reading_index",
         "agents/ocr_conflicts.py",
-        "agents/ocr_reread.py#mark_context"
+        "agents/ocr_reread.py#mark_context",
+        "tests/test_detection165.py"
       ],
       "consumers": [
         "5.2"
       ],
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "note": "Locate damaged identifiers and disputed nearby captions in either reading direction.",
-      "sha256": "30a1aa2681f4d4b00dc1bc6764c7030e9f8e7eb94166309994579f231b947fad"
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "note": "Include disputed plan captions in the existing contextual mark reread.",
+      "sha256": "543b6143fe4bf204e424b2e2135071cda3dc71217b6fb44f8023fcc9f186dcb9"
     },
     "5.2": {
       "name": "Reread exclusions",
-      "revision": "1.4",
+      "revision": "1.5",
       "components": [
         "agents/ocr_reread.py#filter_crop",
         "agents/ocr_reread.py#reread_regions",
@@ -680,9 +684,9 @@
       "consumers": [
         "5.3"
       ],
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "note": "Respect confirmed measurements and administrative regions. Keep unresolved damaged mark evidence.",
-      "sha256": "16c6bd4f410952d28d182ad65e7077f38dbaa4b5c211ccae27f2c235f632c46c"
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "note": "Detection 16.5 updates shared adapter and testing dependencies for Reread exclusions. Keep existing stage behavior.",
+      "sha256": "237a64afb9df294faaf6cddce28d190e6e721546b3e07d016b3f947a447e33ec"
     },
     "5.3": {
       "name": "Reread execution",
@@ -713,7 +717,7 @@
     },
     "5.4": {
       "name": "Reread results",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/ocr_reread.py",
         "agents/ocr_pair_fusion.py#merge_readings",
@@ -730,9 +734,9 @@
         "6.1",
         "6.3"
       ],
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "note": "Check independent crop authority, preserve original text and reject a numeric-only tie-break on mixed marks.",
-      "sha256": "6877025fe08bd8c6ba6ddd9c7e3ab1d4f3ef33ee1f7b449915b999f72fec5554"
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "note": "Detection 16.5 updates shared adapter and testing dependencies for Reread results. Keep existing stage behavior.",
+      "sha256": "cc1c711e5e76dfbce86d313d533defd5e8d6e7714747209a1f6a7b4dc9303def"
     },
     "6.1": {
       "name": "Island Inventory",
@@ -862,7 +866,7 @@
     },
     "6.4": {
       "name": "Page Context",
-      "revision": "1.18",
+      "revision": "1.19",
       "components": [
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/anthropic_adapter.py#build_detection_v5_review_page_context_images",
@@ -873,16 +877,18 @@
         "agents/membership_inventory.py#is_membership_view",
         "agents/membership_inventory.py#inventory_line",
         "agents/detection_ordinary_membership.py#ordered_inventory",
-        "agents/membership_input.py#overview_caption"
+        "agents/membership_input.py#overview_caption",
+        "agents/membership_plans.py",
+        "tests/test_detection165.py"
       ],
       "consumers": [
         "6.5",
         "6.7",
         "8.1"
       ],
-      "note": "Render all island IDs, including those on sheets with no previously eligible Product View.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "12c8472e80a82ed39f5459d0b72abd57974a6d6e04a6d7d3dd92d7ab1ba0cbf1"
+      "note": "Index plan callouts, coordinates, possible leader endpoints and context.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "54bb41ce27612587e9803372441ef6ba08d9c232c0bc38a56310e7c9b0b3eef8"
     },
     "6.5": {
       "name": "Document Context",
@@ -893,16 +899,18 @@
         "pyproject.toml",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
         "agents/membership_titles.py",
-        "tests/test_membership_delivery.py"
+        "tests/test_membership_delivery.py",
+        "agents/membership_plans.py",
+        "tests/test_detection165.py"
       ],
       "consumers": [
         "6.7",
         "8.3"
       ],
-      "revision": "1.17",
-      "sha256": "66679a9fc3f6b6e8874adc854cf3fa78a3afeb97d3af62052f0f2a11811793df",
-      "note": "Expose full sheet context and local captions to all candidate products.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate."
+      "revision": "1.18",
+      "sha256": "61702203a61f5deb7a83c8a31f8967b170a6230a3efbfda05363e35d89b4fa87",
+      "note": "Link location references to matching codes across the document without a quantity inference.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged."
     },
     "6.7": {
       "name": "Input Volume & Request Planning",
@@ -1098,7 +1106,7 @@
     },
     "8.1": {
       "name": "Membership Prompt",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/prompts/membership.md",
         "agents/membership_input.py",
@@ -1123,19 +1131,20 @@
         "agents/membership16/structure.py",
         "agents/membership16/recipes.py",
         "tests/test_detection161.py",
-        "agents/membership16/review.py"
+        "agents/membership16/review.py",
+        "tests/test_detection165.py"
       ],
       "consumers": [
         "8.2",
         "8.3"
       ],
-      "note": "Identify ordered products before grouping. Inspect all crops and complete untruncated positional OCR.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "665f48877cff5447a1f54bcac14602a7aa2fcf6d08155fd3e24ee73c2a611bcd"
+      "note": "Use location plans as documentary context in both tasks and preserve regional source use.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "63d67470edb1002c1fe5fea6b9d2b66a9704a1cdf02e8a180c80efdfaa99816a"
     },
     "8.2": {
       "name": "Membership JSON Schema",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/schemas/membership.json",
         "tests/test_detection15.py",
@@ -1159,18 +1168,19 @@
         "agents/membership16/recipes.py",
         "tests/test_detection161.py",
         "agents/membership16/review.py",
-        "tests/test_detection164.py"
+        "tests/test_detection164.py",
+        "tests/test_detection165.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Require orders, order keys and technical portions in the first response. Validate the two downstream task shapes.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "3284ea89c153611dfd7ebe889c3a67aebe5a119d71c0baceca94d09674d7982b"
+      "note": "Exercise existing repeated region rows with distinct physical portions per item.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "8495312d5576f1393b089a49a6e5435402f94ee8bec2b50ef27870a977982696"
     },
     "8.3": {
       "name": "Document Structure & Assembly Set",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/membership_input.py",
         "agents/membership_decisions.py",
@@ -1198,13 +1208,13 @@
         "8.4",
         "8.5"
       ],
-      "note": "Trace each order to a local mark, function and source, including mixed-script codes and unclassified drawings.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "a88a21dccb1987b9feb26aca98877aad930d3aee882f58a559bda3e1d0bfcd3f"
+      "note": "Corroborate location references against product marks without imposing a count.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "59fbd5cc8bee81569f8c44a08e367ec87715d037d18ad2b3b9b4c5f2ff2e2b78"
     },
     "8.4": {
       "name": "Technical View Grouping",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/membership_decisions.py",
         "agents/schemas/detection_registry_schema.py#derive_detection_proof_components",
@@ -1232,18 +1242,19 @@
         "agents/membership16/recipes.py",
         "tests/test_detection161.py",
         "agents/membership16/review.py",
-        "tests/test_detection164.py"
+        "tests/test_detection164.py",
+        "tests/test_detection165.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Use all islands, independent order references and validated disjoint regions. Preserve alternative sets.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "cfc9cd5c986e42b5191ec5c9f17a818c7168f82f4d49dfa6763f2114aec9edb9"
+      "note": "Keep each technical region under its original order claim.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "dd3c90b2833b251c95587495d326cb659f8ff7c368eee52c57be500479381edc"
     },
     "8.5": {
       "name": "Supporting Evidence Assignment",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#normalize_detection_v711_presentation_render_decisions",
@@ -1276,13 +1287,13 @@
         "8.6",
         "8.7"
       ],
-      "note": "Supply marks, captions and technical portions for recipient selection and retain off-queue evidence.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "262103d391d6339895119b945d81cf10f0be750caa14d89f895ecce1ee4eb9f9"
+      "note": "Preserve validated portions through a change in role.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "c56a85592b4c27e17be347b9950f75cd9eb9a13d8e6e305caf30465e2e63bbff"
     },
     "8.6": {
       "name": "Shared Source Ownership",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_shared_sources.py#freeze_source_links",
@@ -1311,18 +1322,19 @@
         "agents/membership16/recipes.py",
         "tests/test_detection161.py",
         "agents/membership16/review.py",
-        "tests/test_detection164.py"
+        "tests/test_detection164.py",
+        "tests/test_detection165.py"
       ],
       "consumers": [
         "8.8"
       ],
-      "note": "Bind disjoint technical regions to independent Registry views without adding a whole-source edge.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "bb9bd3fcb859c438bcd5f7a378fb3058fc3531b47338e15810f2c3b03a2a3086"
+      "note": "Support multiple disjoint regions per owner without a whole-source overwrite.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "e612f33f9994c7ff4c1e725d28e5635ab1aa2453028ab75d27f79580d8310a80"
     },
     "8.7": {
       "name": "Annotation Assignment",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/membership_decisions.py",
         "agents/detection_view_text.py#bind_sheet_annotations",
@@ -1348,13 +1360,13 @@
       "consumers": [
         "8.8"
       ],
-      "note": "Preserve complete instructions, positional text and recipient boundaries.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "2acf618b0b572060c6ff5a7bb505fe9d7daed9c2ed4fcbb71c468c2cbc60ee63"
+      "note": "Detection 16.5 updates shared adapter and testing dependencies for Annotation Assignment. Keep existing stage behavior.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "be6c892c2cff5129c1a0d2fde8e48527a394e96db635713e4a2f31c4ffd3212d"
     },
     "8.8": {
       "name": "Membership Output",
-      "revision": "1.10",
+      "revision": "1.11",
       "components": [
         "agents/membership_decisions.py",
         "agents/anthropic_adapter.py#run_anthropic_detection_visual_registry_agent",
@@ -1382,18 +1394,19 @@
         "agents/membership16/recipes.py",
         "tests/test_detection161.py",
         "agents/membership16/review.py",
-        "tests/test_detection164.py"
+        "tests/test_detection164.py",
+        "tests/test_detection165.py"
       ],
       "consumers": [
         "9.1"
       ],
-      "note": "Compile validated regional claims and bind any review questions through their projected Registry keys.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "6ba2b0d6769703dc46c27256ae08a90da548144a4eed8189f712e3324ff637f0"
+      "note": "Transfer all validated portions into a single logical source per item in Registry.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "44848cfe6b7b0a0d7721fa88223540fe69194a241468ea523bec7a6ea87a1a8e"
     },
     "9.1": {
       "name": "Coverage & Conflict Detection",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/membership16/verification.py",
         "agents/membership16/staged.py",
@@ -1412,13 +1425,13 @@
         "9.2",
         "9.3"
       ],
-      "note": "Reconcile all order references including missing positions on a covered sheet.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "bfe3e483d15dd6c6e99cbaf0551632ce0a453dce41fadb05aa48f3ddc7f9332a"
+      "note": "Detection 16.5 updates shared adapter and testing dependencies for Coverage & Conflict Detection. Keep existing stage behavior.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "4eae43aa73ada9a33349f4ab7e1c640190b26dd33b4952ef1a9f323dbbe47359"
     },
     "9.2": {
       "name": "Targeted Resolution",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/membership16/verification.py",
         "agents/membership16/staged.py",
@@ -1435,13 +1448,13 @@
       "consumers": [
         "9.3"
       ],
-      "note": "Show printed positions and technical regions in the same optional scoped verification request.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "9e92f3a323218c0a9fd3cb47b2e1b0fdca8549efb494901f82f85d9b8a4f1735"
+      "note": "Detection 16.5 updates shared adapter and testing dependencies for Targeted Resolution. Keep existing stage behavior.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "42ea79766ce6ee1e146f6bb26440419a733ad6c0b622c9f63bff20422884c580"
     },
     "9.3": {
       "name": "Final Membership",
-      "revision": "1.1",
+      "revision": "1.2",
       "components": [
         "agents/membership16/verification.py",
         "agents/membership16/staged.py",
@@ -1457,9 +1470,9 @@
         "tests/test_detection164.py"
       ],
       "consumers": [],
-      "note": "Protect separate orders from unsupported joins, preserve unresolved positions and revalidate projected coverage.",
-      "approval": "Owner approved Detection 16.4 OCR, position, evidence and verification changes for isolated staging on 2 January 2027. Physical acceptance remains separate.",
-      "sha256": "c15207e04fb1ff2bad7741fb2365c6cffd4385424dad0aa05503be38154702f4"
+      "note": "Detection 16.5 updates shared adapter and testing dependencies for Final Membership. Keep existing stage behavior.",
+      "approval": "Owner approved Detection 16.5 through 8.8 and isolated staging on 2 January 2027. Track shared dependencies only for block 9. Verification rules unchanged.",
+      "sha256": "3c4683201ca7320d11f691332b21e55ea1abe3d02be43f0996baaa8d02934e7c"
     }
   },
   "removed": {}

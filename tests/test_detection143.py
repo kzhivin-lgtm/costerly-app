@@ -132,7 +132,7 @@ def test_stalled_rail_requires_distinct_values_a_consistent_scale_and_clear_edge
 def test_stamp_protection_does_not_promote_other_types_or_use_outside_fields(original, second, expected):
     cards = {"a": dict(t=original, p=1, bbox=[0, 0, 100, 100])}
     labels = [dict(box=[0, y, 40, y+10], text=t) for y, t in ((0, "Client"), (11, second), (95, "Project"))]
-    with patch.object(types, "plan", return_value=[[1]]), patch.object(types, "send", return_value={"a": "section"}):
+    with patch.object(types, "plan", return_value=[[{"local": [{"key": "a", "text": "{}"}]}]]), patch.object(types, "send", return_value={"a": "section"}):
         assert types.classify_islands(cards, {1: dict(ev=labels)}, [], None, {}) == {"a": expected}
 
 

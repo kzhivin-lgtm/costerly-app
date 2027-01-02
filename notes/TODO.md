@@ -1673,15 +1673,25 @@ The offline replay below used a different Discovery response.
       runs and held-out cases. Record per-block gate revisions before
       release. Preserve previous TV/wardrobe gains. Measure time to end
       of rereading separately from saving or File Review.
-- **P1, active, owner-reported 23% stall.** [verified] Detection 13.2
+- **P1, deferred by owner, progress stalls and rushed finish.**
+  [verified, historical] Detection 13.2
   removed the Processing plan prepared event in 1923454 without updating
   the UI reader. On 13.3.1 staging the 15-sheet trace omitted this event.
   Offline execution of the current progress JS without a plan reproduced
   23.997839% at 210 s, published as 23. All 29 older completed cycles
   on this PDF supplied a plan. Local 13.4.1 restores the work plan before
   Discovery, with separate verification, rereading and saving signals.
-  Python and controlled progress checks passed. Retest on an actual
-  full-length run, including failures. No fix shipped.
+  [Verified, 16.4] All three signed-in runs contained the plan event.
+  The original missing-plan failure was not observed. The owner still
+  sees pauses and a jump near completion. Replaying current progress JS
+  with recorded stage times and two history inputs per run produced
+  79.3–85.9% to 99.2% in 0.70–0.99 s. Actual browser pacing is unknown.
+  [Proposed, P1] Measure stage boundaries, first editable screen and
+  populated fields during the blocks 11–13 scheduling review below.
+  Calibrate the final curve after block 14 readiness stabilizes. Reuse
+  existing events. No artificial wait, no early 100%. Check small and
+  large runs, background tabs, failure, cancellation and user edits.
+  Treat a confirmed freeze or false completion separately and promptly.
 - **P1, active, Floor 06 save and File Review.**
   [verified] Detection 15.0, 31 Dec 2026, 9c5aa461. The Registry audit
   failed before the RFQ and cards were written. 57014 at 08:44:45 UTC,
@@ -4936,7 +4946,7 @@ the array schema after an HTTP 400 for the per-source keyed schema.
 [Pending, P1] Retest on independent documents. Preserve N41B options and
 the genuine N33 schedule. Verify real joins and split ownership on unseen inputs. A synthetic join
 checks that group references, notes and evidence move together in 16.3.
-[Active, P1] [Detection 16.3 isolated QA trial](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/report.md).
+[Completed, P1, trial only] [Detection 16.3 isolated QA trial](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/report.md).
 [Verified, delivery] [Staging receipt](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-3/release.json). Cloudflare Pages
 QA and Railway QA served 9178291. Both gates passed for both branches.
 The three approved verification stages now feed Registry in the QA profile.
@@ -4965,6 +4975,33 @@ Floor 06 repeated with a false N41B split. Floor 07 omitted N76B.
 Apartment missed 04, split 02 and 07, and merged 05/06 and 08/09.
 All four retained the same visual groups after verification. Seven
 apartment notes changed scope. Complete accounting missed product errors.
+[Verified, staging delivery] [16.4 report](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/report.md) and [receipt](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/release.json). Both QA endpoints served 288a9e0. Keep physical acceptance open. Fresh local calls produced 13/9/11 cards. A 26-zone schema was rejected without images. Batching at 12 retained all zones, with no HTTP 400 in the final three runs.
+[Completed, P1, owner-requested evaluation] [Three signed-in staging runs, 288a9e0](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/three-runs.md).
+All 32 cards matched the stored groups. Provisional physical A+B 13/13,
+9/9 and 3/11. Initial OCR saved 57.9 seconds across three documents.
+Membership took 13.9 seconds longer and used 3.0 times the input tokens.
+One run per PDF cannot establish repeatability. Retest the two floor text
+reconstructions before attributing any change to exact prompt content.
+[Completed, P1, owner-requested analysis] [16.4 architecture, loss review and proposed checks](/Users/qb/Documents/ChatGPT/Costerly/DETECTION_16_4_MEMBERSHIP_AND_LOSSES_RU.md).
+[Aggregate controls](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/architecture-audit.json).
+The implementation proposals below remain pending owner approval.
+[Completed, P1, owner-requested diagnosis] [D, Verification and Shared Source Ownership](/Users/qb/Documents/ChatGPT/Costerly/DETECTION_16_4_SHARED_SOURCE_OWNERSHIP_RU.md)
+with [aggregate evidence](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/ownership-trace.json).
+[Completed, P1, owner-requested diagnosis] [Four runs, dimensions, Adda, plan index and verification](/Users/qb/Documents/ChatGPT/Costerly/DETECTION_16_4_DIMENSIONS_AND_ADDA_RU.md)
+with [160 pair observations and frozen controls](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/dimensions-adda-trace.json).
+[Completed, P1, owner-requested follow-up] [16.5 decisions and open questions](/Users/qb/Documents/ChatGPT/Costerly/DETECTION_16_5_DISCUSSION_RU.md)
+and [numeric and verification controls](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/verification-and-m-controls.json).
+[Verified follow-up] [Annotated plans and label expansion](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/plan-and-stamp-controls.json).
+[Verified follow-up] [9.2 questions and replies](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/verification-model-trace.json).
+[Active, P1, owner approved for isolated staging] Detection 16.5 covers the full-sheet
+classification, general plan evidence under D and shared source work through
+8.8 described below. Keep the existing block 9 running unchanged. Defer all
+block 9 changes to the next iteration. Compare the 8.8 draft and actual
+final assignments separately on both versions. Live recognition, physical
+acceptance and repeatability need their own evidence.
+[Completed, owner-requested collaboration rule] Before acting on a
+dictated message, summarize all questions, tasks, constraints and deferrals
+for the owner, then address them in order. See the project manifesto.
 [Active, P1, owner approved] Include complete selected OCR in Membership and
 Verification in Detection 16.4 on isolated staging. The change removes
 length priority, character truncation, heading suppression by substring and
@@ -4983,14 +5020,23 @@ Retest physical ownership, region placement and repeatability on fresh
 runs before accepting the new path. Card counts are not grades.
 Resolve the mismatch between the three archived floor technical task text
 hashes and the local reconstruction before using those replays for exact
-comparisons. On a separately authorized model run check request volume,
-timing, complete text delivery and physical grades before acceptance.
+comparisons. Three fresh local runs measured request volume and timing.
+Four archived inputs retained all 14,800 selected text references with
+repeated uses counted. Verify repeatability and grade the complete
+physical evidence before acceptance.
 [Completed, P1, owner-requested explanation] [Initial Hebrew OCR and text selection](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/postprocessing/hebrew-comparison.csv). Reproduced the 7.2 excerpt cutoff. See DETECTION_BENCHMARK.md for the distinction between OCR and excerpt loss.
 [Completed, P1, owner-requested diagnosis] Checked RapidOCR's pinned decoder
 and raw text on the four saved runs. The recognizer has no Hebrew alphabet.
 The separate measurement-only admission rule is intentional. See
 DETECTION_BENCHMARK.md for the Latin control and the numeric false reading.
 [Completed, P1, owner-requested assessment] [Apartment Hebrew, pages 7, 8 and 11](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/ocr-nine-sheets/postprocessing/apartment-hebrew.md).
+[Verified locally, partial] The nine-sheet controls yielded 680/820 dimension fields and 240/318 drawing text fields. Google was unavailable on Floor 06 pages 5 and 7. Check mixed codes separately. Apartment still has 51/66 Hebrew drawing fields and 0/9 complete marks. Keep the larger OCR task deferred until after Membership.
+[Verified on staging, missed goal] Nine frozen sheets gave 655/820 dimension
+and 261/318 drawing text matches. Apartment Hebrew 50/66, mixed marks 0/9.
+Keep raw recognition distinct from full positional text delivery.
+[Verified, 16.4] Of 269 correct raw drawing text fields, six turned
+into mismatches and two went missing. Trace those eight selection
+decisions independently of the mixed-code problem (0/9 before and after).
 [Active, P1, owner approved] Improve recognition of damaged and conflicting
 item marks and captions in Detection 16.4 using the existing
 localized reread path. Retain both readings and evaluate exact code, full
@@ -5033,9 +5079,35 @@ when OCR recovery work resumes. No implementation or live calls requested now.
   distinguish coincident duplicate paint. Measure recoveries, false additions
   and losses at the original locations on the nine sheets and independent
   drawings. The examples are test cases only.
+- [Verified, 16.4] Raw 544/820, retained 655/820. Of 112 recovered
+  matches, the selected source was native PDF text for 110 and chain
+  resolution for two. Two long numeric rows overlap 75 and 74 N76B
+  reference locations. The other eight sheets retained 616/632.
+  Apartment p11 lost 190 after Mistral 190 and Google 1.90 each
+  repeated its own reading. Keep this case alongside true decimals.
+  [Proposed, P1] Test interval-level recovery and selection reversals
+  separately. Score availability, correct view and final owner separately.
 [Active, P1, owner approved] Detection 16.4, prevent a single Type,
 Role or modifier error from hiding an ordered product. Scope is isolated
 staging. Physical performance and repeatability require separate evidence.
+- [Verified locally, partial] Floor 07 matched 32 physical depictions including N76B. Apartment 02, 04 and 07 are present. 05 and 06 have correct mark facts but their drawing sides are reversed. The 08/09 shared plan was withheld after overlapping boxes in 9.2. Keep these scoped questions open. Verify ownership against local printed marks, alignment and corroborating projections on independent inputs. Check shared note handling and presentation of open questions separately from the quantity flag. No fixed sheet, mark, language or side rules.
+- [Verified on staging, partial] N76B and 04 returned despite no initial
+  technical targets. Apartment sheets 3 to 5 lost plans inside title_block
+  crops. Floor 07 retained title-strip content on N76 and N76B.
+  [Active, P1, 16.5 boundary protection] Test separating mixed islands before administrative
+  exclusion. Check preserved drawing portions and rejected pure stamps.
+  [Verified, 16.4] Apartment 3.2, 4.2 and 5.2 retained plan readings
+  inside the core. The printed 42 on 5.2 is outside the core. Include
+  extension lines and labels before accepting an isolated plan region.
+  [Verified, 16.4] All three Discovery rectangles were separate from the
+  stamp table. Island Verification expanded them via linked_label by
+  2.26 to 3.37 times in area. None was a 4.3 edit target. All three
+  subsequently became title_block. The isolated edge label check attached
+  the observed table to each view even with no vector connections.
+  [Proposed, P1] Check for independent table and stamp structure before
+  growing a view in block 4. Send ambiguous boundaries to 4.3. Retain
+  real captions, useful schedules, extension lines and both source
+  references. The lost-claim check in 9.1 is deferred with block 9.
 - Keep original classification as a hint.
   Make every island visible before the item roster freezes. Use page and
   source evidence independent of the label to identify possible products.
@@ -5045,25 +5117,157 @@ staging. Physical performance and repeatability require separate evidence.
   N76B, Apartment 04 and 08, the detached N74 chain and repeated N33 plan.
   Preserve valid support, headings and shared regions. Measure missed and
   extra products, assignment, tokens and latency on independent drawings.
-[Pending, P1, owner request] Diagnose the four 16.3 runs across blocks 8
-and 9 before resuming OCR work. Distinguish the effects of repeated Floor 06
-tuning, source layout, evidence routing and verification. Check both Floor 06
-runs, Floor 07 and Apartment against their physical references. Compare
-independent layouts before attributing differences to tuning. The 7.2
-cutoff was traced to text delivery. The Apartment routing and schema probe
-is in DETECTION_BENCHMARK.md. Provider effects remain unknown.
-[Active, P1, owner approved] Extend Documentary Relations
-to identify distinct ordered positions before grouping, including on a
+[Active, P1, owner request] Distinguish repeated Floor 06 tuning from layout,
+routing and verification effects before resuming broader OCR work.
+The physical comparisons for all four 16.3 runs are recorded above. The
+7.2 cutoff was traced to text delivery. The Apartment routing and schema
+probe is in DETECTION_BENCHMARK.md. Compare independent layouts before
+attributing differences to tuning. Provider effects remain unknown.
+[Verified, 16.4] 25/27 single-position single-sheet products were usable.
+Within Apartment 3/5 such products were usable vs 0/2 continuations and
+0/4 sharing technical drawings. All 34 first-call rows stayed on one sheet.
+[Verified, independent layout] Adda 09eeb056 formed two multi-sheet
+orders and assigned all six front, side and top views correctly. No hard
+one-order-per-sheet rule. One run cannot measure the effect of the hints.
+[Proposed, P1] Separate the document roster from sheet coverage in the
+instructions. Compare this change and the impact of prelisted marks in
+separate controls. Do not infer a causal effect from the three runs.
+[Active, P1, owner approved] 8.3 Documentary Relations in 16.4.
+Use 8.1 and 8.2 to record mark, caption and source for every order
+before grouping. Check distinct positions against local evidence on a
 shared drawing. Bind mark, caption and region to supporting facts. Preserve
 explicit sets, variants and cross-sheet views. Reuse the existing technical
 region handoff and allow evidence to correct the initial role. Test 04,
 05/06 and 08/09 against the position map with 02, 07, N26, N41B and N57
 as controls. The owner approved Type and Role as provisional signals in 16.4.
-[Active, P1, owner approved] Compare the identified order positions with
+[Verified on staging, partial] D returned all 33 marks. Apartment 02 split,
+05 and 06 lost all valid portions, 07 lost two elevations and 08/09 lost
+the shared plan. The 03 elevation was incomplete before Membership.
+[Active, P1, owner approved for 16.5] Reserve the existing floor_plan type
+for the overall project, apartment, or floor layout. It commonly fills the
+sheet, spans several connected rooms and locates distinct marked products.
+These are supporting cues. A local installation relative to walls or
+openings is architectural_plan. A product projection from above is top_view.
+Use the same distinction in Discovery, verification and Classification.
+Give block 3 the whole sheet, including 3.9, with target identities and
+locations. Preserve island crops for downstream uses. Keep floor_plan as
+Document Context with possible item links. Use it as a document index under
+Documentary Relations (D). Include OCR callouts, comments and lists.
+Account for orientation and location anywhere in the file. A plan filling
+the sheet is important. Keep marks, installation locations and explicit
+quantities distinct. Do not count a plan as a fifth independent criterion.
+[Verified, 16.4] Three of eight floor_plan islands were general maps.
+Five were technical views of products. The Apartment register recovered
+10/11 codes. Removing page 2 from the register computation erased the
+index. Neither floor generated a register in that path.
+[Verified, 16.4] Ownership lists an overall floor map as an example of
+unrelated context. Floor 07 source 2.2 was classified as unrelated in
+9.2 despite the answer identifying kitchen locations. Apartment 2.2
+remained open despite visible callouts. Floor 06 2.2 was already
+unrelated when 9.1 ran.
+[Verified, 16.4] The three maps already had floor_plan before final
+Classification. The five extra floor_plan labels were assigned in 3.9
+from separately scaled crops. The effect of supplying whole pages is untested.
+[Active, P1, 16.5] Preserve an unreadable map as context. In 5 use
+existing local rereading for disputed identifiers. In 6.4–6.5 retain
+marks, endpoints, comments, lists, original coordinates and explicit counts.
+Start with existing calls. Use relevant references in 8.3–8.4 for search,
+then assign substantiated regions and instructions in 8.5–8.7. Revise the
+overall floor map example in Ownership. One map entry cannot establish
+an order, merge, deletion or quantity by itself. Test 3/3 maps and preserve
+all five technical views, small details, large single-item drawings, a
+small map, absent, repeated, rotated and conflicting marks. Check coverage
+and cost of full-page 3.9 separately. No new M or pair selection rules.
+[Deferred, P1, next iteration] Compare the extracted index in both
+directions in 9.1. Supply local callouts and competing views to 9.2 for
+actual disputes. Preserve the current verification contract in 16.5.
+[Proposed, P1] Preserve open orders and evidence references through invalid
+regions. Validate both local identity and projected portions before acceptance.
+[Verified, 16.4 controls] A rejected zero-area claim can disappear before
+the claimant list is built. A region task can then repair a plan but not
+its companion elevation. The three disputed Apartment crops delivered
+zero of seven physical uses. [Proposed, P1] Preserve candidates before
+coordinate validation, including a file with no other usable group. Protect
+confirmed portions. Check multiple disconnected uses per recipient, with
+explicit evidence for each fragment before any Calculation handoff.
+[Verified, Adda 09eeb056] Both initial claims on 1.1 lost their regions
+on transfer to Ownership. Only I01 received the whole source. Published
+technical references cover 7/8 expected images. The six specification
+lines on 1.3 had no recipients. Check note applicability separately.
+[Active, P1, owner approved for 16.5] Keep one source with recipient IDs and
+locations per recipient. Preserve claimants, including provisional order
+keys, when roles change. Derive whole or regional use. Keep unknown
+locations open and avoid transferring nearby measurements. Retire the
+four-way use proposal. Test both perspectives and seven Apartment uses.
+[Verified, 16.4] The 8.8 technical_views helper keys regions by view.
+The compiler also requires a unique view ID per item. Preserve multiple
+disconnected regions for one recipient without duplicating that item or
+the original drawing. Exercise the unchanged verifier and Registry path.
+[Deferred, P1, owner approved, next iteration] Compare the identified order positions with
 assembled items in 9.1. Refer conflicting counts and assignments to scoped
 verification. Use the four archived inputs to test omitted orders, shared
 regions, repeated marks across sheets and conflicting option groups.
 Preserve the clean first case and the seven valid note repairs.
+[Verified on staging, partial] Questions fell from 34 to 27 without a
+visual assignment change. [Proposed, P1] For repeated marks provide both
+fragments to 9.2, and supply possible recipients for omitted continuations.
+Replay the three receipts and test independent layouts before a new rollout.
+[Verified, 16.4 controls] The verifier accepted swapped owners and
+one-unit corner boxes. Two separate order keys for the same printed
+mark raised no automatic group question and a proposed join was blocked.
+[Proposed, P1] Test valid mirrored projections, wrong sides and partial failures. Limit
+the existing resolution step to issued, applicable actions, including
+repair of invalid shared boundaries, assignment of a missing technical
+view and corroborated reconciliation of distinct keys. No blind same-mark
+merges or repeated model loop. Test prompt, schema, application and the
+actual Registry projection together. Keep the original 8.8 evidence.
+[Verified, 16.4] The recovered sheet 10 mark was missing from the local
+9.2 checklist and R18 lacked a candidate recipient. Ten initial role
+conflicts came from views also in support_only and 13 from empty owners.
+[Proposed, P1] Carry the triggering evidence and candidate recipients
+into each dispute. Address whole uses and multiple noncontiguous portions,
+requiring an evidence reference and allowing explicit abstention.
+[Verified, four runs] 9.1 covered 203 islands and seven notes across 34
+groups. Nine accepted decisions changed no visual assignments. All five
+schema-valid R18 answers failed to attach the two missing elevations.
+Supplying I06 alone still hit incomplete_group for every active decision.
+[Proposed, P1] Test the full action from prompt to Registry for a missing
+view and a displaced shared source. Prevent a review answer from silently
+validating an unsupported whole-island assignment.
+[Verified, four signed-in runs] 24 issued source tasks received 47 rows
+including 23 unissued IDs. Ten source answers and all seven regular group
+answers requested review. Both portion lists were empty. Testing all 35
+regular group actions independently against the seven saved questions
+allowed keep on three and no membership change on any. The case coverage
+is limited to these questions.
+[Deferred, P1, owner approved, next iteration] Redesign 9.2 and 9.3 together.
+Retain full inventory coverage in 9.1 and one conditional model pass.
+[Deferred, P1, owner approved, next iteration] Extend 9.1 with three checks.
+Flag potential false splits across distinct keys for the same printed
+mark with corroborating references. Check missing assignments against
+the order and plan evidence and trace original claims through role changes
+and failed regions. Check each physical region against its recipient,
+leader endpoint and corresponding view after rotation or mirroring.
+Report a concrete discrepancy without an automatic change of owner.
+The precise triggers and resolution actions still need agreement.
+[Verified, 16.4] All 23 unissued source rows used technical view IDs
+already in the 8.8 inventory. The local R18 text missed the 07- token
+held in the index for both sheets. Its item and pair lists were empty.
+[Proposed, P1] Issue only executable actions, separate comparison evidence
+from editable targets and validate owner cardinality by kind. Preserve
+held claims. Return one decision with a concrete reference or a specific
+missing fact per issued dispute. Evaluate bounded attachment and recovery
+of previously claimed regions before allowing ID creation or retirement.
+Define action and acceptance
+for missing views (07), potentially repeated orders (02) and regional
+ownership (05/06 and 08/09). Verify through Registry. These specific
+actions and automatic acceptance conditions need separate agreement.
+[Pending, P1, agent proposal] Prevent unresolved administrative notes
+from becoming confirmed item instructions. N76B 11.3 was marked unrelated
+with a nonempty owner in 9.2. The fallback retained 87 of the 93 sheet
+annotation records in the local Understanding input. Check mutually
+exclusive response shapes and protected note delivery on N27. Retain
+the source in audit and verify the actual Calculation handoff again.
 [Pending, P2, agent observation] On edb9d79a, 8.5 duplicates a front
 inside 8.3 on N31. All its readings and vector indices are contained.
 Test general containment against separately detailed sections before
@@ -5150,6 +5354,24 @@ Geometric & Visual Compatibility as a sole basis for identity. Assess
 the specific evidence within each criterion. Consider a rare registered
 span, a distinctive arrangement of common spans on one sheet and a
 distinctive physical feature visible in corresponding positions.
+[Verified, 16.4] M appeared on 35/36 order rows. Of 160 comparisons,
+49 carried a dimensional signal and 23 got same_item with M. Apartment
+had 10 pairs with exact shared values and no dimensional signals. No X
+compared sheets 4/5 or 9/10. With all other conditions held, substituting
+two shared level marks also passed the continuation test for 02.
+[Verified clarification] Numeric equality matched 206/206 distinct
+pair-value combinations on Floor 06, 369/369 across all four saved queues.
+38 of 73 Floor 06 pairs with exact values had M. Three more had only
+chain matches. This assesses prepared values on issued pairs only.
+No general matching-threshold change is justified by these counts.
+[Deferred by owner, P1, outside 16.5] No change to M or pair selection
+this round. On eight reference sheets 616/632 values matched after
+processing. N76B separately matched 39/188. This does not measure
+ownership or recall of needed pairs. Deferred proposal for later review:
+recover dimensions for reinstated views,
+retain measured endpoints and distinguish level marks from physical spans.
+Test D-based nomination without a shared axis. Protect Adda X1 and keep
+N68/N70 separate even with five common values including a rare height.
 [approved A/C contract] Any one criterion can suffice if the evidence
 identifies one item across the views without a credible competitor or
 unresolved contradiction. Treat frequency and uniqueness of the match
@@ -7620,6 +7842,10 @@ assertions and timeout. If repeated, capture the tab event and target
 readiness before changing the test or interaction. Cause unknown.
 
 ### Разобрать отдельную legacy Workers Builds интеграцию
+
+[Verified, deferred] Detection 16.4, 288a9e0. Legacy Workers failure IDs
+164979945237, 164983806692. Pages QA and Railway QA served the tested commit.
+See the [release receipt](/Users/qb/Documents/ChatGPT/Costerly/benchmarks/detection/membership-8/detection-16-4/release.json).
 
 [Verified, deferred] Detection 16.3, 9178291. Legacy Workers failure IDs
 164692941988, 164688628874. QA Pages 164693461904 and Railway QA 9010244283 succeeded.

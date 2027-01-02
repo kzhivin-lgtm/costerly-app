@@ -45,6 +45,7 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         "candidate_queue.py",
         "candidate_captions.py",
         "candidate_geometry.py",
+        "membership_plans.py",
         "membership16/contract.py",
         "membership16/request.py",
         "membership16/output.py",
@@ -79,7 +80,7 @@ def test_detection_gate_rejects_stale_code_changes_and_missing_connections():
         assert any("content or wiring" in err for err in gate.verify(baseline, read=changed))
     assert list(gate.missing_links(lambda spec: gate.component(spec).replace("reconcile_crop", "unwired")))
     assert list(gate.missing_links(lambda spec: gate.component(spec).replace("project_sheet", "unwired")))
-    for name in ("select_working_evidence", "_drawing_core", "refine", "trace_edges", "layout_gaps", "improved_sheet", "prepare_dimensions", "resolve_unit", "bind_labels",
+    for name in ("index_plans", "table_reading", "map_lines", "_transfer_regions", "numbered_page", "select_working_evidence", "_drawing_core", "refine", "trace_edges", "layout_gaps", "improved_sheet", "prepare_dimensions", "resolve_unit", "bind_labels",
                  "document_weights", "refresh_stamp_pages", "_primary_page_inventory", "parse_bytes",
                  "comparison_sets", "_resolve_competitors", "projection_markers", "enclosures",
                  "resolve_overlap", "nominations", "projection_links", "CandidatePairQueue", "cross_lines", "scope_ids", "compile_payload", "source_zones", "annotation_bindings", "bind_review_objects", "verify_membership", "_directed", "_references", "tasks_from"):
@@ -131,6 +132,7 @@ def test_detection_13_offline():
             "tests/test_detection161.py",
             "tests/test_detection163.py",
             "tests/test_detection164.py",
+            "tests/test_detection165.py",
             "tests/test_membership16_structure.py",
             "tests/test_detection15_audit.py",
             "tests/test_membership_evidence.py",
@@ -198,7 +200,7 @@ def test_detection_13_offline():
             "tests/test_detection_11_7.py",
             "tests/test_detection_11_9.py",
         ],
-        env={**os.environ, "COSTERLY_DETECTION_VERSION": "16.4"},
+        env={**os.environ, "COSTERLY_DETECTION_VERSION": "16.5"},
         check=True,
         cwd=Path(__file__).resolve().parents[1],
         timeout=120,

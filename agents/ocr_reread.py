@@ -138,7 +138,10 @@ def reread_regions(page, evidence, views, *, vectors=()):
 
     from agents import detection_version
 
+    plans = []
     if detection_version.STAGED_MEMBERSHIP:
+        from agents.ocr_conflicts import kind
+        plans = [v for v in views if kind(v) == "floor_plan"]
         damaged, adjacent = mark_context(refs, views)
         for rid, box in damaged.items():
             if rid not in confirmed:
@@ -182,10 +185,16 @@ def reread_regions(page, evidence, views, *, vectors=()):
                               if match is None or value_key(r["text"]) == match]))
             continue
         category = conflict_kind(rows, owners, refs.values(), vectors)
-        if detection_version.STAGED_MEMBERSHIP and adjacent(b) and (
-            not category or any(any(c.isalpha() for c in r["text"]) for r in rows)
-        ):
-            category = "item_mark"
+        if detection_version.STAGED_MEMBERSHIP:
+            words = any(any(c.isalpha() for c in r["text"]) for r in rows)
+            # Check disputed plan references, comments and schedule text even
+            # when no item code was successfully recognized in their vicinity.
+            plan_text = plans and words and any(
+                v in plans or kind(v) in {"text_notes", "legend", "specification_table", "heading"}
+                for v in owners
+            )
+            if (adjacent(b) and (not category or words)) or (plan_text and category != "dimension"):
+                category = "item_mark"
         if category:
             add("conflicting_readings", b, group, category)
         else:

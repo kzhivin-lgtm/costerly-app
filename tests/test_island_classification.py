@@ -4,11 +4,11 @@ from io import BytesIO
 import json
 
 import pytest
-from PIL import Image, ImageChops
+from PIL import Image
 
 from agents import anthropic_adapter as adapter, compact_json, island_discovery as discovery
 from agents.detection_ordinary_membership import kind_of
-from agents.island_classification import classify_islands, crops, decode, numbered_crop, stamp
+from agents.island_classification import classify_islands, crops, decode, classification_pages, numbered_page
 from agents.island_inventory import pack
 from island_fixture import card, image, mock_response, sheet
 
@@ -26,7 +26,8 @@ def exercise(monkeypatch, reply, *, calls, count=2, stages=None):
         wire, inverse = compact_json.prepare(request)
         assert inverse is None and wire == request
         calls.append(wire)
-        meta = [json.loads(item["text"]) for item in wire["messages"][0]["content"][::2]]
+        meta = [dict(t, sheet=page["sheet"]) for item in wire["messages"][0]["content"][::2]
+                for page in [json.loads(item["text"])] for t in page["targets"]]
         return reply(request["model"], meta)
 
     _, _, report = discovery.discover(
@@ -59,11 +60,12 @@ def test_reordered_reply_changes_only_type_and_role(monkeypatch):
         assert row["t"] == report["sheets"][i]["islands"][0]["t"] == kind
         assert row["role"] == role and row["p"] == i+1
         assert json.loads(content[2*i]["text"]) == dict(
-            n=i+1, sheet=i+1, crop_size=[100, 100], core_in_crop=[0, 0, 100, 100],
+            sheet=i+1, size=[400, 300], targets=[dict(n=i+1, hint="front_elevation",
+                                                       core=[20,20,120,120], bounds=[20,20,120,120])],
         )
         data = base64.b64decode(content[2*i+1]["source"]["data"])
         with Image.open(BytesIO(data)) as tile:
-            assert tile.height == 132 and tile.crop((0, 100, tile.width, 132)).getextrema()[0][0] < 100
+            assert tile.size == (400, 300) and tile.crop((20, 0, 55, 20)).getextrema()[0][0] < 150
 
 
 def test_confirmed_whole_view_updates_sheet_and_membership(monkeypatch):
@@ -121,14 +123,13 @@ def test_margin_captions_follow_the_same_pixel_maps_as_the_core():
     ]
     pages = {1: dict(size=(200, 100), ev=readings)}
     source = [image((400, 300))]
-    with_text = numbered_crop(next(crops({"view": view}, pages, source)), 1)
-    plain = numbered_crop(next(crops({"view": view}, {1: dict(size=(200, 100))}, source)), 1)
-    assert with_text["images"] == plain["images"]
-    meta = json.loads(with_text["text"])
+    _, meta, photo = next(crops({"view": view}, pages, source))
+    _, plain, clean_photo = next(crops({"view": view}, {1: dict(size=(200, 100))}, source))
+    assert photo == clean_photo
     assert meta.pop("margin_text") == [
         ["מבט צד", [4, 30, 16, 132]], ["A-A", [20, 135, 60, 165]], ["B - B", [40, 180, 90, 210]],
     ]
-    assert meta == json.loads(plain["text"])
+    assert meta == plain
     assert meta["core_in_crop"] == [30, 45, 120, 150]
     assert readings[1]["text"] == "B  -  B"
 
@@ -137,18 +138,19 @@ def test_no_margin_text_for_stamps_or_empty_margins():
     inset = card(t="title_block", b=(35, 35, 70, 70), bbox=[10, 10, 80, 80], p=1)
     views = {"stamp": inset, "tight": card(p=1)}
     page = dict(size=(400, 300), ev=[dict(text="Name", box=[22, 22, 64, 32])])
-    for n, item in enumerate(crops(views, {1: page}, [image()]), 1):
-        row = numbered_crop(item, n)
-        assert "margin_text" not in json.loads(row["text"])
+    for _, meta, _ in crops(views, {1: page}, [image()]):
+        assert "margin_text" not in meta
 
 
-def test_strip_never_covers_or_moves_the_smallest_crop():
-    photo = image((3, 2))
-    stamped, size = stamp(photo, "100")
-    with Image.open(BytesIO(stamped)) as tile:
-        assert tile.size == size and size[0] > 3 and size[1] == 34
-        assert ImageChops.difference(tile.crop((0, 0, 3, 2)), Image.open(BytesIO(photo))).getbbox() is None
-        assert tile.getpixel((0, 4)) == (247, 247, 247)
+def test_one_whole_sheet_even_for_tiny_targets():
+    views = {"left": card(p=1, b=(0, 0, 3, 2)), "right": card(p=1, b=(395, 296, 400, 300))}
+    original = image()
+    row = numbered_page(next(classification_pages(views, {1: dict(size=(400, 300))}, [original])), 1)
+    assert len(row["images"]) == 1
+    assert Image.open(BytesIO(row["images"][0])).size == (400, 300)
+    assert [t["core"] for t in json.loads(row["text"])["targets"]] == [[0,0,3,2], [395,296,400,300]]
+    assert [t["n"] for t in json.loads(row["text"])["targets"]] == [1,2]
+    assert Image.open(BytesIO(row["local"][0]["images"][0])).size == (3,2)
 
 
 @pytest.mark.parametrize("bad", [

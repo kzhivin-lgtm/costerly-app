@@ -7,7 +7,7 @@ from functools import lru_cache
 from io import BytesIO
 from time import perf_counter
 
-from PIL import Image, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from agents.detection_coordinates import PixelMap, encode_image, model_size
 from agents.island_checks import FIELD
@@ -16,7 +16,6 @@ from agents.island_inventory import ROOT, area, contract, intersection, pack
 from config import CLAUDE_HAIKU_MODEL
 from observability import model_calls
 
-STRIP = 32
 FONT = ROOT.parent / "assets/fonts/proposal/SpaceGrotesk-600.ttf"
 TEXT_BLOCKS = frozenset("title_block sheet_index legend cover specification_table text_notes heading".split())
 VIEW_CAPTION = re.compile(
@@ -44,24 +43,23 @@ def font_at(size):
     return ImageFont.truetype(str(FONT), size)
 
 
-def stamp(photo, key):
-    """Append a label below the crop, keeping its origin and all its pixels."""
-    with Image.open(BytesIO(photo)) as image:
-        w, h = image.size
-        for pt in range(23, 10, -1):
-            font = font_at(pt)
-            if font.getlength(key) <= w - 6:
-                break
-        mask = font.getmask(key, mode="L")
-        dw, dh = mask.size
-        width = max(w, dw + 6)
-        result = Image.new("RGB", (width, h + STRIP), (247,) * 3)
-        result.paste(image, (0, 0))
-        ink = Image.frombytes("L", mask.size, bytes(mask)).point(lambda x: min(247, 255 - x))
-        result.paste(ink, ((width - dw) // 2, h + (STRIP - dh) // 2))
-    data = BytesIO()
-    result.save(data, "PNG", compress_level=4)
-    return data.getvalue(), result.size
+def mark_target(draw, size, n, core, occupied):
+    """Number the core on the entire sheet. Prefer a free margin to printed geometry."""
+    w, h = size
+    l, t, r, b = core
+    font = font_at(max(11, min(20, round(max(size) / 80))))
+    label = str(n)
+    tw, th = round(font.getlength(label)) + 6, font.size + 4
+    def rect(x, y):
+        x, y = max(0, min(x, w - tw)), max(0, min(y, h - th))
+        return x, y, x + tw, y + th
+    candidates = (rect(l, t-th), rect(l-tw, t), rect(r, t), rect(l, b), rect(r-tw, b))
+    tag = min(candidates, key=lambda q: sum(intersection(q, v) for v in occupied))
+    occupied.append(tag)
+    color = ("#1764b2", "#922779", "#00725d")[n % 3]
+    draw.rectangle((l, t, r-1, b-1), outline=color)
+    draw.rectangle(tag, fill=color)
+    draw.text((tag[0]+3, tag[1]+2), label, font=font, anchor="lt", fill="white")
 
 
 def margin_text(view, readings, transform, origin, resize):
@@ -109,9 +107,6 @@ def crops(indexed, pages, images):
                 x, y, r, d = transform.box(view["bbox"], enclosing=True)
                 tile = pic.crop((x, y, r, d))
                 size = model_size(tile.size, high_resolution=False)
-                # Reserve the number band on very tall islands.
-                if size[1] + STRIP > 1568:
-                    size = max(1, round(size[0] * (1568 - STRIP) / size[1])), 1568 - STRIP
                 u, z, w, h = transform.box(view["core_bbox"], enclosing=True)
                 resize = PixelMap(tile.size, size)
                 core = resize.box([u-x, z-y, w-x, h-y], enclosing=True)
@@ -122,11 +117,42 @@ def crops(indexed, pages, images):
                 yield key, meta, encode_image(tile, size)
 
 
-def numbered_crop(source, number):
-    """Use one batch-local integer in the image and metadata. The key stays in Python."""
-    key, meta, photo = source
-    data, actual = stamp(photo, str(number))
-    return dict(p=meta["sheet"], key=key, text=pack(dict(n=number, **meta)), images=[data], sizes=[actual])
+def classification_pages(indexed, pages, images):
+    """Prepare each oriented sheet once. Private raster evidence stays in Python."""
+    grouped = defaultdict(list)
+    for key, meta, data in crops(indexed, pages, images):
+        grouped[meta["sheet"]].append(dict(key=key, text=pack(meta), images=[data]))
+    for p, local in grouped.items():
+        with Image.open(BytesIO(images[p-1])) as src:
+            sheet = ImageOps.exif_transpose(src).convert("RGB")
+            size = model_size(sheet.size, high_resolution=False)
+            if size != sheet.size:
+                sheet = sheet.resize(size, Image.Resampling.LANCZOS)
+        frame = PixelMap(pages[p]["size"], size)
+        targets = []
+        for row in local:
+            view = indexed[row["key"]]
+            item = dict(hint=view["t"], core=frame.box(view["core_bbox"], enclosing=True),
+                        bounds=frame.box(view["bbox"], enclosing=True))
+            captions = margin_text(view, pages[p].get("ev", ()), frame, (0, 0), PixelMap(size, size))
+            if captions:
+                item["margin_text"] = captions
+            targets.append(item)
+        yield p, sheet, targets, local
+
+
+def numbered_page(source, first):
+    p, image, targets, local = source
+    sheet = image.copy()
+    draw = ImageDraw.Draw(sheet)
+    occupied = [row["core"] for row in targets]
+    items = []
+    for n, target in enumerate(targets, first):
+        mark_target(draw, sheet.size, n, target["core"], occupied)
+        items.append(dict(n=n, **target))
+    return dict(p=p, text=pack(dict(sheet=p, size=sheet.size, targets=items)),
+                images=[encode_image(sheet, sheet.size)], sizes=[sheet.size],
+                reading_count=len(items), local=local)
 
 
 def decode(raw, keys, audit):
@@ -160,13 +186,14 @@ def send(number, batch, prompt, schema, stream, audit):
     from agents import anthropic_adapter as adapter
 
     pages = sorted({row["p"] for row in batch})
-    prompt = prompt.replace("{count}", str(len(batch)))
+    keys = [v["key"] for row in batch for v in row["local"]]
+    prompt = prompt.replace("{count}", str(len(keys)))
     model_calls.bind(stage="island_classification", pages=pages, batch=number, attempt=1)
     content = []
     for row in batch:
         content.extend([dict(type="text", text=row["text"]), image_block(row["images"][0])])
     response, diag = stream(
-        adapter.get_anthropic_client(), model=CLAUDE_HAIKU_MODEL, max_tokens=4096,
+        adapter.get_anthropic_client(), model=CLAUDE_HAIKU_MODEL, max_tokens=max(4096, 20 * len(keys)),
         thinking={"type": "disabled"}, system=[dict(type="text", text=prompt)],
         messages=[{"role": "user", "content": content}],
         output_config={"format": {"type": "json_schema", "schema": schema}},
@@ -181,7 +208,7 @@ def send(number, batch, prompt, schema, stream, audit):
     audit["finished"] = diag.get("request_finished_at")
     if response.stop_reason != "end_turn":
         raise ValueError("incomplete_response")
-    return decode(adapter.extract_text_from_claude_response(response), [row["key"] for row in batch], audit)
+    return decode(adapter.extract_text_from_claude_response(response), keys, audit)
 
 
 def classify_islands(indexed, pages, images, stream, report):
@@ -194,10 +221,21 @@ def classify_islands(indexed, pages, images, stream, report):
     try:
         prompt = (ROOT / "prompts/detection_island_classification.md").read_text().strip()
         schema = json.loads((ROOT / "schemas/island_classification.json").read_text())
-        batches = list(plan(crops(indexed, pages, images), len(prompt) + len(pack(schema)),
-                            prepare_row=numbered_crop))
+        # The planner calls prepare again with position 1 after any overflow.
+        offset = 0
+        def prepare(source, position):
+            nonlocal offset
+            if position == 1:
+                offset = 0
+            row = numbered_page(source, offset + 1)
+            offset += len(row["local"])
+            return row
+
+        batches = list(plan(classification_pages(indexed, pages, images), len(prompt) + len(pack(schema)),
+                            prepare_row=prepare))
         info["prepare_ms"] = round((perf_counter() - started) * 1000)
-        audits = [dict(batch=i, count=len(batch)) for i, batch in enumerate(batches, 1)]
+        audits = [dict(batch=i, count=sum(len(r["local"]) for r in batch), sheets=len(batch))
+                  for i, batch in enumerate(batches, 1)]
 
         def run(pair):
             audit, batch = pair
@@ -237,7 +275,7 @@ def classify_islands(indexed, pages, images, stream, report):
             evidence_start = perf_counter()
             try:
                 from agents.island_classification_evidence import corrections
-                changes = corrections(indexed, labels, pages, batches)
+                changes = corrections(indexed, labels, pages, [r["local"] for batch in batches for r in batch])
                 labels.update({row["id"]: row["after"] for row in changes})
                 for row in changes:
                     if row.get("removed_detail"):

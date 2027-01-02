@@ -41,15 +41,17 @@ def assemble(payload, *, packet, catalog, diagnostics, assemblies=None):
         projected_ids[uid, region] = key
     for item in output["items"]:
         members = {}
+        component = []
         for view in item["technical_views"]:
             uid = view["source_id"]
             key = uid
             if view["location"]:
                 key = projected_ids[uid, tuple(view["location"]["region"])]
-            members[uid] = key
+            members.setdefault(uid, key)
+            component.append(key)
             included.add(key)
         if assemblies is not None:
-            diagnostics.setdefault("item_components", []).append(sorted(members.values()))
+            diagnostics.setdefault("item_components", []).append(sorted(component))
         anchor = next(iter(members.values()))
         for token in item["pair_refs"]:
             proof = decisions[token]

@@ -263,6 +263,9 @@ class Assembly:
                 continue
             self.headings[p].append((pos, text, row["fact_id"]))
 
+        self.maps = {f[m["source"]]: m for row in self.pages_meta.values()
+                     for m in row.get("location_plans", ()) if m["source"] in f}
+        self.reports["location_plans"] = self.maps
         self.position_index, self.registers = structure.position_index(self)
         self.reports["position_index"] = self.position_index
         self._prepare_structure(tech)
@@ -456,6 +459,29 @@ class Assembly:
         blocks.append({"type": "text", "text": "\n".join(lines)})
         return Task(stage, prompt, schema, blocks, sizes, targets)
 
+    def map_lines(self, active):
+        """Give both tasks the same D references, never use them as a mandatory roster."""
+        by_id = {r["fact_id"]: r for r in self.ev.readings if r.get("fact_id")}
+        result = []
+        for u, record in self.maps.items():
+            if u not in active:
+                continue
+            p = self.pages[u]
+            dims = self.frames[p]["fusion_dimensions"]
+            def point(x, y):
+                return [round(100*x/dims["width"], 1), round(100*y/dims["height"], 1)]
+            labels = [[r["printed"], self.centers.get(r["fact_id"]), r["matching_pages"],
+                       [point(*xy) for xy in r["possible_endpoints"]]]
+                      for r in record["labels"] if r["matching_pages"] or r["possible_endpoints"]]
+            result.append("Possible location plan " + u +
+                          " D [text, label page %, candidate sheets, possible line ends page %] " + enc(labels))
+            # Detached text can carry the only list of marks. Island text is already on its own line.
+            free = [[self.centers.get(k), by_id[k]["text"]] for k in record["context_facts"]
+                    if k in by_id and not by_id[k].get("island_ids") and self.literal(by_id[k]["text"])]
+            if free:
+                result.append("Unattached sheet text [page %, text] " + enc(free))
+        return result
+
     def technical(self):
         focus = set(self.full)
         pictures = {u: 640 for u in self.catalog}
@@ -478,6 +504,7 @@ class Assembly:
                 + enc([[s, sorted(v)] for s, v in sorted(self.pointers.items())]),
             ]
         )
+        observations.extend(self.map_lines(focus))
         return self.make(
             "technical_groups",
             self.tech,
@@ -682,6 +709,7 @@ class Assembly:
         self.remaining = self.order_views(
             self.full.keys() - self.owner.keys() - self.admin - (held & set(self.tech)) - self.portion_claims.keys()
         )
+        self._transfer_regions()
         self.reports["order_facts"] = {}
         for key, order in self.orders.items():
             page = self.pages[order["source"]]
@@ -693,6 +721,38 @@ class Assembly:
             }
         self.reports["technical_groups"] = self.groups
         self.reports["retained_sources"] = len(self.full)
+
+    def _transfer_regions(self):
+        """Keep references to order keys when IDs do not exist yet. Never fill gaps with a whole view."""
+        from .review import separate_boxes
+
+        self.owner_candidates, self.retained_parts = {}, {}
+        keys = defaultdict(list)
+        for i, g in self.groups.items():
+            keys[g.get("order_key")].append(i)
+        moves = self.reports.get("continuations", {})
+        for s in self.remaining:
+            claims = self.reports["view_claims"].get(s, {})
+            if not claims:
+                continue
+            pending = {}
+            for order, claim in claims.items():
+                ids = keys.get(moves.get(order, order), [])
+                if len(ids) == 1:
+                    pending.setdefault(ids[0], []).extend(claim["regions"])
+            if not pending:
+                continue
+            self.owner_candidates[s] = pending
+            boxes = [box for parts in pending.values() for box in parts]
+            if (len(pending) == len(claims) and all(pending.values()) and separate_boxes(boxes)
+                    and not any(c["invalid"] for c in claims.values())
+                    # Open questions remain on the source. They must not erase its scoped claims.
+                    and not any(structure.foreign_without_reference(self, s, i) for i in pending)):
+                self.retained_parts[s] = [
+                    dict(source=s, owners=[i], kind="evidence", region=box, basis=self.groups[i]["basis"])
+                    for i, parts in pending.items() for box in sorted(parts)
+                ]
+        self.reports["ownership_candidates"] = self.owner_candidates
 
     def source_facts(self):
         """Evaluate existing source tests at their original resolution before preview reduction."""
@@ -773,7 +833,8 @@ class Assembly:
         self.fixed = {}
         for s, r in self.reports["source_facts"].items():
             u = self.aliases[s]
-            if any(self.pages[v] == self.pages[u] for v in self.scoped):
+            if u in self.maps or u in self.owner_candidates or any(
+                    self.pages[v] == self.pages[u] for v in self.scoped):
                 continue
             recipients = self.recipients(self.pointers.get(u, ()))
             if r["target"]:
@@ -800,12 +861,16 @@ class Assembly:
                 if cut["plan"] in group["plans"]:
                     uses[s] = "Section " + cut["label"] + " on coordinated drawing " + cut["plan"]
             for s, basis in uses.items():
-                if s in self.remaining and s not in self.fixed:
+                if s in self.remaining and s not in self.fixed and s not in self.maps and s not in self.owner_candidates:
                     self.fixed[s] = dict(source=s, owners=sorted(peers), kind="evidence", basis=basis)
         self.reports["local_sources"] = self.fixed
         targets = self.targets = [u for u in self.remaining if u not in self.fixed]
         active = set(targets)
         evidence = ["FIXED ITEMS. Context only. Never copy a fixed view as a source."]
+        evidence.extend(self.map_lines(active))
+        for u in self.order_views(active.intersection(self.owner_candidates)):
+            evidence.append("Previous claims to recheck independently [source, item, proposed crop regions] " +
+                            enc([[u, i, parts] for i, parts in self.owner_candidates[u].items()]))
         for i, g in self.groups.items():
             marks = [
                 (
@@ -861,7 +926,7 @@ class Assembly:
                     values = list(dict.fromkeys(t for t, _ in self.addr["readings"].get(u, ()) if t.isdigit()))
                     if values:
                         evidence.append("Printed readings in original units " + enc(values))
-        previews = {u: 640 for u in targets if u in self.images}
+        previews = {u: (1568 if u in self.maps else 640) for u in targets if u in self.images}
         return self.make(
             "ownership",
             targets,
@@ -906,8 +971,11 @@ class Assembly:
                 uses["uses" if kind == "evidence" else "annotations"].append(entry)
         reply = uses
         def technical_views(g):
-            portions = {r["view"]: r["region"] for r in g.get("regions", ())}
-            return [dict(source_id=v, scope="region", region=portions[v]) if v in portions else v for v in g["views"]]
+            portions = defaultdict(list)
+            for row in g.get("regions", ()):
+                portions[row["view"]].append(row["region"])
+            return [dict(source_id=v, scope="region", region=box) if box else v
+                    for v in g["views"] for box in sorted(portions[v]) or [None]]
 
         items = {
             i: {

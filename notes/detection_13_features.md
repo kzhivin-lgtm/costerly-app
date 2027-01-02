@@ -1,4 +1,4 @@
-# Detection feature catalog · 16.4
+# Detection feature catalog · 16.5
 
 Isolated staging release over Detection 16.3. The feature list describes the contract. Production approval and physical acceptance are separate.
 
@@ -20,7 +20,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 1. Preparation
 
-### 1.1 Intake · 1.41
+### 1.1 Intake · 1.42
 
 - Assign a server run ID. Record the uploaded file name, content hash, page count and Detection version.
 - Start preparation, report progress and record stage timings, provider attempts, usage, costs and errors. Claude request archives have their own delivery status.
@@ -177,7 +177,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_recovery.py](../agents/island_recovery.py) · [island_discovery.py](../agents/island_discovery.py)
 
-### 3.4 Discovery prompt · 1.9
+### 3.4 Discovery prompt · 1.10
 
 - Find each distinct depiction or self-contained information block, even without labels or a graphic candidate. Include small projections and the entire sheet identification panel.
 - Return two boundaries and a provisional type. Give a reason for each candidate excluded as empty or lacking independent content.
@@ -185,7 +185,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [detection_discovery.md](../agents/prompts/detection_discovery.md)
 
-### 3.5 Island geometry · 1.14
+### 3.5 Island geometry · 1.15
 
 - Index endpoints once per sheet for label checks. Recover a clipped projection only with a unique measured region, parallel edges, connecting lines and labels outside the fragment. Preserve adjacent cores and layout gaps.
 - `core_bbox` encloses the complete depiction or information block. `bbox` additionally includes its titles, notes, symbols, dimensions, leaders and extension lines.
@@ -222,12 +222,12 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_inventory.py](../agents/island_inventory.py)
 
-### 3.9 Island classification · 1.15
+### 3.9 Island classification · 1.16
 
 - After rereading, reclassify a text-dominant island inside a confirmed stamp only with corroborating fields and grid lines and no counterevidence for a projection. Preserve its ID and update the Role.
 
-- Classify the verified crops in one request when they fit. Print a Python-assigned number on each crop. Send short local `margin_text` cues within the outer box when justified.
-- Keep the provisional Type in Python. Classification compares visible faces and dimensions on the same sheet. Each crop has its own scale. A room plan requires spatial context. A marked item on an overall layout does not make it a local plan.
+- Classify all numbered targets on full oriented sheets in the fewest batches that fit. Use sheet pixels for core, bounds and margin_text. Keep local crops for Python only.
+- Use the provisional Type as a hint. Distinguish a location index (floor_plan), an architectural installation context (architectural_plan) and an item projection (top_view) by what the drawing depicts. Area and sheet order alone do not identify a location index.
 - Require evidence that the product itself is cut, including for horizontal sections. Otherwise continue through the projection axes. A narrow profile alone does not establish an end view.
 - Read `[number, type]` pairs. Apply unique valid rows and preserve provisional types for missing, duplicate or invalid numbers. Protect a provisional `title_block` from a competing type when at least two distinct field labels lie fully inside its BBox. Keep an audit of retained IDs.
 - On valid rows use [local evidence](../agents/island_classification_evidence.py) for measured projections, cut captions and corroborated side views. A direct local cut can override even two matching predictions.
@@ -241,7 +241,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 4. Island Verification
 
-### 4.1 Validation · 1.19
+### 4.1 Validation · 1.20
 
 - Skip the second OpenCV line search only when every drawing has separated long PDF strokes on both axes. Keep OpenCV for scans, mixed drawings, unknown types and overview gaps. Always inspect raster content.
 - Record per-page timing for layout, attempted recovery, local repeat selection, inspection, preparation of review inputs and final validation. These intervals exclude model calls.
@@ -251,7 +251,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_layout.py](../agents/island_layout.py) · [island_checks.py](../agents/island_checks.py) · [island_vector_edges.py](../agents/island_vector_edges.py)
 
-### 4.2 Visual conflicts · 1.12
+### 4.2 Visual conflicts · 1.13
 
 - Use one `clipped` zone for an incomplete measured projection with insufficient connecting strokes and its enclosed framed labels.
 - Route six visual conflict reasons. `missing` is an unrepresented area, `merged` combines independent views, `split` fragments a single view, `duplicate` repeats a view, `clipped` loses an edge and `association` questions the placement of an annotation.
@@ -260,8 +260,9 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_checks.py](../agents/island_checks.py)
 
-### 4.3 Conditional verification · 1.18
+### 4.3 Conditional verification · 1.19
 
+- Keep independent OCR tables out of label growth. Route mixed drawings and missing or merged table areas through the existing contextual zone check.
 - Emit local validation times before Classification. Retain them in the comparison manifest even if the later Membership stage fails.
 - Call Haiku only for remaining zones. Send the full page once per batch and sheet, with local crops and evidence. Reserve input headroom and run at most two batches concurrently. Issue at most 12 verification zones per request, preserving every zone in order. A 26-key verification grammar was rejected by the provider even without images. Repeat the full page when its remaining zones continue in the next batch. Apply the same planning to the bounded second attempt.
 - Record residual evidence after each accepted no_mistake, including uncovered zones, unassigned candidates and outlines still sharing a core across a gutter. This audit cannot change the verdict or trigger another request.
@@ -269,7 +270,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_discovery.py](../agents/island_discovery.py)
 
-### 4.4 Verification prompt · 1.12
+### 4.4 Verification prompt · 1.13
 
 - Review only the supplied area. Use the wider page context, visible gaps, geometry and annotation positions. Distinguish a standalone note from a drawing.
 - Require a visual reason for leaving the area unchanged or proposing a correction. Product grouping and OCR value disputes stay outside this call.
@@ -283,7 +284,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [island_verification.json](../agents/schemas/island_verification.json)
 
-### 4.6 Local correction · 1.21
+### 4.6 Local correction · 1.22
 
 - Extend a blocked BBox edge along a single continuous PDF rail with three distinct scale-consistent dimensions. Ignore a blocker only when printed on top of a numeral. Respect other cores and open layout gaps.
 - Before a layout retry, the missing-view recovery step only adds islands. Discard the full proposal if any gap remains, a chain is reused across views, or a frame, duplicate or boundary check fails. Run ordinary Verification on the resulting sheet. Leave a recovered view as `unknown` for Classification and let Python assign IDs.
@@ -295,15 +296,16 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 5. OCR rereading
 
-### 5.1 Reread reasons · 1.14
+### 5.1 Reread reasons · 1.15
 
+- Include disputed plan captions in the existing mark reread. Retain the original observation and its position.
 - Select disputes about dimensions, orientation, technical identifiers and material information. Use field names, specifications, parameters, leaders and nearby text in the same island as context.
 - Reread damaged numeric identifiers and conflicting captions next to technical codes, including vertical and mixed-script labels. Preserve original candidates. Exclude numeric-only votes from the measurement reader when resolving an item code.
 - Consider suspicious counting sequences, regular repetitions, visible unreadable marks and Mistral labels that could not be located.
 
 [ocr_reread.py](../agents/ocr_reread.py)
 
-### 5.2 Reread exclusions · 1.4
+### 5.2 Reread exclusions · 1.5
 
 - Suppress resolved or equivalent forms, derivative fragments, redundant windows and ordinary text differences outside an identifier context. Keep significant numeric distinctions.
 - Skip administrative readings inside `title_block` or `legend` when there is no drawing sharing that location.
@@ -320,7 +322,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [ocr_comparison.py](../agents/ocr_comparison.py) · [ocr_dimension_chain.py](../agents/ocr_dimension_chain.py)
 
-### 5.4 Reread results · 1.10
+### 5.4 Reread results · 1.11
 
 - Keep coincident source observations in the audit. Rejecting one reading by PDF intervals must preserve a confirmed reading with the same value and position.
 - Compare local observations and record `confirmed`, `disputed` or `unlocated`. Keep the basis of each decision and the rejected variants for diagnostics.
@@ -332,7 +334,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ### 6.1 Island Inventory · 1.21
 
-- Keep the 3.8 ID for every island in Python. Membership 16.4 uses its reversible page.view alias on image labels, OCR references, source and owner links, pair endpoints and replies. Retained Registry views keep their original IDs even when the sequence has gaps.
+- Keep the 3.8 ID for every island in Python. Membership 16.5 uses its reversible page.view alias on image labels, OCR references, source and owner links, pair endpoints and replies. Retained Registry views keep their original IDs even when the sequence has gaps.
 - Check every ID, page, Type, Role, modifier and both source boxes against the verified inventory after OCR rereading. Reject missing or duplicated islands and inconsistent handoffs before requesting Membership.
 - Pass the complete inventory once to Membership for assembly and ownership. Keep `unknown`, `detail`, `reference` and heading scope. Include `detail_parent` only for a detail with an established, different island ID in the same inventory.
 - Keep BBox and CoreBBox in source pixels in Python. Supply BBox in the overview frame when available and give its dimensions. Keep full island labels within the page edges.
@@ -364,16 +366,18 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 [membership_ocr.py](../agents/membership_ocr.py) · [drawing text](../agents/detection_view_text.py) · [handoff checks](../tests/test_membership_ocr.py)
 
-### 6.4 Page Context · 1.18
+### 6.4 Page Context · 1.19
 
+- Index candidate plans with page and island IDs, labels, boxes, possible leader endpoints and comments. Preserve orientation and distinguish a leader endpoint from a label location.
 - For staged Membership include one full-page overview for each sheet with islands, including sheets without a Product View. Keep the selective policy on the original control path.
-- Render the oriented page at up to 1024 pixels on the long side. Overlay each eligible island and its BBox once. For Membership 16.4 draw the same short label used in the inventory and crop caption. Preserve the original Python ID on the audit record. Send each overview before the crops on that page. Allow open comparisons, projection calls and ownership checks. Keep the global inventory.
+- Render the oriented page at up to 1024 pixels on the long side. Overlay each eligible island and its BBox once. For Membership 16.5 draw the same short label used in the inventory and crop caption. Preserve the original Python ID on the audit record. Send each overview before the crops on that page. Allow open comparisons, projection calls and ownership checks. Keep the global inventory.
 - Express inventory BBoxes in the actual overview frame when available. Retain source pixel coordinates and page dimensions for sheets without an overview. Preserve the original boxes in Python.
 
 [Page rendering](../agents/anthropic_adapter.py) · [Eligibility](../agents/membership_inventory.py) · [Coordinate transforms](../agents/detection_coordinates.py) · [Checks](../tests/test_membership_images.py)
 
-### 6.5 Document Context · 1.17
+### 6.5 Document Context · 1.18
 
+- Match codes to documentary references across sheets. Keep leading zeroes, suffixes and repeated occurrences. Do not infer quantity or a new product from the index.
 - Index every sheet in source order, including sheets with no island or Product View. Preserve island IDs, Type and Role counts and the presence of a 6.4 overview. Reference covers, indexes, plans, schedules and other context by existing IDs. A sheet without a Product View keeps all its islands in the context index with their original Roles.
 - Decode native PDF PageLabels. Compare a sheet mark with complete OCR literals in the same sheet's title_block. Preserve unmatched labels internally and all matches when multiple stamp boxes overlap.
 - Compare title_block and legend separately across pages. Count repeated and page-specific OCR literals. When vector references exist, compare horizontal and vertical stroke profiles within each BBox. Report the median of the best similarity per other sheet. No threshold removes a candidate, joins products or changes an island.
@@ -450,20 +454,21 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 8. Membership
 
-### 8.1 Membership Prompt · 1.10
+### 8.1 Membership Prompt · 1.11
 
-- Select the two tasks with COSTERLY_DETECTION_VERSION=16.4. An explicit A/C comparison still selects the 16.0 control. The isolated QA server selects 16.4. Keep the control out of normal QA requests.
+- Show the location index to both tasks under Documentary Relations. Require local corroboration. Do not count a repeated observation as independent evidence.
+- Select the two tasks with COSTERLY_DETECTION_VERSION=16.5. An explicit A/C comparison still selects the 16.0 control. The isolated QA server selects 16.5. Keep the control out of normal QA requests.
 - Treat a plain separator as a layout clue. Supply option headings, corresponding projections, paired section calls and possible locating drawings separately. Require the model to account for the full list after context-only sheets.
 - Verify the complete local packet first. Include the full short-ID inventory, ordered Q/X comparisons, focused OCR, original units, normalized dimensions, marks, plans, headings, measured D/M/G/S observations and every island preview in the technical packet. Check the separate ownership packet against the remaining targets.
 - For every source, send text, damaged identifiers and leading-zero codes with page centers where available in incoming order after whitespace normalization. Preserve short labels and whole instructions. Include unassigned page text and explicit option headings across the entire sheet regardless of length. Keep each distinct combination of position and text in position order, including short labels contained in longer ones. Ordinary page text does not establish alternatives. For eligible Ownership crops without normalized dimensions, include all distinct digit-only readings in their original units. Check capacity on the resulting request.
 - Preserve the complete inventory and the original positional evidence independently of preview reductions. Only raw evidence can establish measurements. A model rationale can be inaccurate.
 
-### 8.2 Membership JSON Schema · 1.10
+### 8.2 Membership JSON Schema · 1.11
 
 - The first literal response contains orders, support_only and uncertain. Require every issued sheet key (S followed by its page number) under orders. Each row has mark, caption, source, views, regions, criteria, basis, witnesses and options. Use an empty array for a non-product sheet or an already covered continuation. Python derives a unique order_key and a technical group from each row. Each portion includes view and region. The second response contains assignments and uncertain. Restrict assignments to unresolved source IDs and established item IDs. Omit region on a whole source. Exclusions allow only source, kind and basis. Evidence portions require an integer box. Instructions can also cite an exact text fragment.
 - Preserve literal keys during transport. Verify strings, uniqueness, headings, IDs, options, bounds, owner directions and full accounting in Python. Isolate conflicts with known IDs before compilation. Stop on invalid envelopes, unusable technical structure, broken source identity or failed internal reconciliation. An empty or truncated provider response remains fatal.
 
-### 8.3 Document Structure & Assembly Set · 1.10
+### 8.3 Document Structure & Assembly Set · 1.11
 
 - Apply D (Documentary Relations) across all sheets before grouping, in the same first call. Record the printed identifier, local function and source for each position. Respect distinct order marks on one drawing and the same set across sheets. Bind exact text matches to original fact IDs for audit. A room label or sheet number alone does not prove identity.
 - Group by the ordered assembly. Check named sets located on multiple coordinated drawings with independent pointers and shared overall spans. Separate a locating plan from its portions. Never infer identity by sheet number or shared material alone.
@@ -474,7 +479,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 - Keep a provisional local recipient for an entire disputed technical set only when the title, an independent schedule and multiple registered spans agree. Reject competing marks, heading layouts, dividers or incomplete measurements. Keep the item question and withhold identity proofs.
 
-### 8.4 Technical View Grouping · 1.10
+### 8.4 Technical View Grouping · 1.11
 
 - Treat Type, Role and modifiers as hints. Preserve the original labels in the inventory. Inspect every island, even outside the queue. A physical projection may be promoted, while a pure reference cannot independently establish a product.
 - Use independent routing, original PDF paths, registered geometry and technical sets. Keep disagreement records and question conflicting measured links. Keep distinct alternatives within one product where supported by the headings and partitioned views.
@@ -482,7 +487,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 - Recover separate single-option proposals as one set only for an exact headed layout with one corroborated mark and a common visual reference. Retain any explicit question.
 - Compile confirmed sets directly into the Registry partition. Keep direct same_item proofs separate. A set needs no fabricated bridge between alternative executions. A missing answer cannot establish a negative relation.
 
-### 8.5 Supporting Evidence Assignment · 1.10
+### 8.5 Supporting Evidence Assignment · 1.11
 
 - Reuse the plan, section, repeated legend, local instruction, schedule, native joint and photographic feature checks at source resolution. Preserve full provenance. Resolve measured uses only against established groups.
 - Attach coordinated plans and linked cuts locally only with one confirmed recipient. Preserve named local schedules. Exclude repeated legends inside a title block only after checking their text, membership in the parent, local marks and pointers.
@@ -490,18 +495,20 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 - When the local recipient is missing or disputed, require a directed pointer or an explicit target mark before sending its sources to another sheet.
 
-### 8.6 Shared Source Ownership · 1.10
+### 8.6 Shared Source Ownership · 1.11
 
+- Preserve the original claims before resolving geometry or changing a role. A recipient may own several disjoint regions of one source. Preserve unresolved claims without expanding ownership to the full image.
 - Accept multiple owners of a reference, including separate source regions. Resolve crop thousandths to page coordinates and exact text fragments to original facts. Use disjoint technical regions for separate products on a common drawing. Project each validated claim to an independent Registry key and retain the original source and page coordinates. A whole-island observation cannot prove a local link. Hold conflicting claims for review.
 - Verify each published reference against the original technical partition. Exclude administrative context from item assignments and preserve document context.
 
-### 8.7 Annotation Assignment · 1.10
+### 8.7 Annotation Assignment · 1.11
 
 - Retain explicit item, shared, page and document scope on target notes. An example cited for a finish does not become the recipient. Keep independent notes and measured schedule references. Separate recipient assignments for text embedded in an already assigned technical view remain a follow-up.
 - Keep confirmed uses while recording any uncertainty about further recipients or portions.
 
-### 8.8 Membership Output · 1.10
+### 8.8 Membership Output · 1.11
 
+- Carry each valid region into the handoff with its own coordinates. Count a source once per owner. Keep separate regions in the same item.
 - Preserve original labels and full source IDs, final items, direct pair decisions, options, witnesses, shared sources, status, review questions, coverage, both original responses and model receipts. Log the Python comparison scope separately from direct pair proofs.
 - Check coverage before Registry. Represent omitted sources as explicit questions. Keep original answers unchanged. A source can have one accepted portion and another disputed portion. A disputed item stays provisional. Suppress direct identity edges within an unresolved partition.
 - Expose review_required with reason, scope (island or item), affected_ids, item_ids, pair_ids, question and alternatives. Bind object_ids using technical views. Keep complete false with open questions. Keep the quantity flag independent. Keep the 8.8 snapshot immutable. Only 9.2 may request a resolution. Preserve the full measurement and coordinate ledger outside the model response. Grade only against an independent physical key.
@@ -511,7 +518,7 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 ## 9. Membership Verification
 
-### 9.1 Coverage & Conflict Detection · 1.1
+### 9.1 Coverage & Conflict Detection · 1.2
 
 - Reconcile the order roster against group keys, source membership, independently indexed marks and local stamp evidence, including on already covered sheets. Keep unrepresented positions and invalid region assignments open. A keep decision cannot supply a missing product or repair a region.
 - Compare all items and source statuses with the measured relationships, paired sections and original title-block geometry. Check for missing recipients of coordinated plans. Hold confirmed portions outside whole-source edits. Retain a separate 8.8 snapshot for grading and audit.
@@ -519,13 +526,13 @@ Block numbers identify responsibility. For example, 3.9 runs after 4.6. The code
 
 - Recheck the same option proof if the common illustration first appears in Ownership. Require two or more complete single-option claims, a matching headed layout, one corroborated product mark and a shared whole image without a contested use. Collapse duplicate uses, remap all owners and retain the product question until resolved. A shared photo alone never licenses a merge.
 
-### 9.2 Targeted Resolution · 1.1
+### 9.2 Targeted Resolution · 1.2
 
 - Skip the call when there are no actionable disputes. Otherwise send the affected crops, local views, sheet context, measured references and reversible IDs once. Request only the applicable fields among sources, group_decisions and portions. For an issued conflict over one shared technical view with distinct D-supported position marks, request a question_id and parts containing each order_key and its region. Use an empty parts array for unresolved boundaries. Use visual_evidence for depicted material and written scopes for instructions.
 - Apply the same full source text rule as 8.1 to the disputed sources and the local views. A text presence check must not imply a length budget.
 - Preserve the provider receipt separately. Reject unissued rows, duplicates and invalid owners. No recursive resolution or paid SDK retries on this call.
 
-### 9.3 Final Membership · 1.1
+### 9.3 Final Membership · 1.2
 
 - Recompile assignments, options, source uses and pair scope in one draft. Require additional physical proof for a change of technical boundaries. Restore shared technical views only for a complete set of issued owners with in-bounds, non-overlapping regions. Project each use separately to the Registry. Only a directly corroborated complementary pair can retire a product ID. Remap every use and recheck all references. Leave unsupported splits or joins open.
 - Keep an invalid or missing answer local. On transport or draft failure retain the valid baseline and scoped questions. Publish the final result as membership_output for the Registry, note bindings and File Review. Retain the initial output at membership_verification.input_8_8.

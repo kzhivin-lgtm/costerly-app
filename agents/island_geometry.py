@@ -302,6 +302,11 @@ def _trim_foreign_margin(ink, card, own, foreign):
     return b
 
 
+def table_reading(row):
+    """A serialized table is an independent OCR block, never a margin caption."""
+    return bool(re.search(r"<table(?:\s|>)", row.get("text", ""), re.I))
+
+
 def _edge_labels(cards, page, ev, touching):
     """Repair only a local clipped label, an aligned title or a traced callout."""
     linked = defaultdict(list)
@@ -310,7 +315,7 @@ def _edge_labels(cards, page, ev, touching):
             linked[ref].append(i)
     for k, r in ev.items():
         q = r["box"]
-        if not q or linked[k] or not r["text"].strip():
+        if not q or linked[k] or not r["text"].strip() or table_reading(r):
             continue
         title = k in page.get("titles", ()) or r["text"].startswith("# ")
         if title:
@@ -536,6 +541,9 @@ def refine(cards, page, ink, segments, gray, *, merged=None, note_frames=None):
             if not q or len(linked[ref]) != 1:
                 continue
             b = card["bbox"]
+            if (table_reading(ev[ref]) and card["t"] not in {"title_block", "specification_table", "legend"}
+                    and intersection(b, q) < area(q)):
+                continue
             if intersection(b, q) < area(q) and not _justified(
                 q, b, card["core_bbox"], others, touching(q)
             ):

@@ -145,7 +145,8 @@ LINKS = {
     "agents/dimension_fingerprint.py#read_positions": {"millimetres", "resolve", "suspects", "dimension_token"},
     "agents/dimension_selection.py#select_labels": {"levels", "service", "compatible_anchors", "package_builder"},
     "agents/dimension_normalization.py#select": {"calibrated", "document", "traced_to_lengths"},
-    "agents/membership_context.py#build_document_context": {"_source", "_sheet_marks", "_repetitions"},
+    "agents/membership_context.py#build_document_context": {"_source", "_sheet_marks", "_repetitions", "index_plans"},
+    "agents/membership_plans.py#index_plans": {"_candidate", "code", "_endpoints", "_tips"},
     "agents/anthropic_adapter.py#plan_membership_request": {
         "_prepare_stream_request", "prepare", "measure_membership_input",
         "needs_membership_count", "count_input_tokens", "check_membership_capacity",
@@ -227,7 +228,7 @@ LINKS = {
     "agents/membership16/staged.py": {
         "Review", "receipt", "options", "section_links", "nested_context", "complementary_proof", "regroup_options", "disputed_set",
         "ownership_case", "grade_context", "assess", "route", "ownership_schema",
-        "source_facts", "validate", "check_schema", "check_strings", "TECHNICAL_PROMPT", "OWNERSHIP_PROMPT",
+        "map_lines", "_transfer_regions", "source_facts", "validate", "check_schema", "check_strings", "TECHNICAL_PROMPT", "OWNERSHIP_PROMPT",
     },
     "agents/ocr_pair_fusion.py#project_readings": {"fit_reading"},
     "agents/island_layout.py#improved_sheet": {"enclose_core", "_restore_clipped", "near_contains"},
@@ -238,11 +239,12 @@ LINKS = {
     "agents/anthropic_adapter.py#_PageInventory": {"selected_rows", "_add_source_fact", "resolved_measurements"},
     "agents/membership_ocr.py#refresh_stamp_pages": {"classify_page_readings", "prepare_island_ocr", "annotation_regions"},
     "agents/island_checks.py#inspect_sheet": {
-        "refine", "grow_envelopes", "_text_copies", "_finish_leaders", "_visible_overrun", "_duplicate", "_covered_container", "protect_edges", "layout_gaps",
+        "refine", "table_reading", "grow_envelopes", "_text_copies", "_finish_leaders", "_visible_overrun", "_duplicate", "_covered_container", "protect_edges", "layout_gaps",
         "merge_duplicates", "_finish_label_edges", "_resolve_candidates", "_one_gap", "native_linework", "complete_views",
     },
     "agents/island_checks.py#merge_duplicates": {"_duplicate", "locate"},
-    "agents/island_geometry.py#refine": {"locate", "_edge_labels", "_headings", "_drawing_core", "_recover_image", "_justified", "trace_edges", "_endpoint_lookup"},
+    "agents/island_geometry.py#_edge_labels": {"table_reading"},
+    "agents/island_geometry.py#refine": {"table_reading", "locate", "_edge_labels", "_headings", "_drawing_core", "_recover_image", "_justified", "trace_edges", "_endpoint_lookup"},
     "agents/island_geometry.py#finish_additions": {"_paths", "_complete_paths", "grow_envelopes"},
     "agents/island_envelopes.py#grow_envelopes": {"finish_dimensions", "_captions", "_caption_choices", "locate"},
     "agents/island_envelopes.py#finish_dimensions": {"_touches", "_crosses", "rail_box"},
@@ -253,9 +255,10 @@ LINKS = {
     "agents/island_checks.py#checked_patch": {"validate", "locate", "finish_split", "enclose_core"},
     "agents/island_inventory.py#locate": {"graphic_refs", "inside", "intersection"},
     "agents/island_inventory.py#issue_ids": {"classify", "role"},
-    "agents/island_classification.py#classify_islands": {"plan", "crops", "numbered_crop", "send"},
+    "agents/island_classification.py#classify_islands": {"plan", "classification_pages", "numbered_page", "send"},
     "agents/island_classification.py#crops": {"encode_image", "PixelMap"},
-    "agents/island_classification.py#numbered_crop": {"stamp", "pack"},
+    "agents/island_classification.py#classification_pages": {"crops", "margin_text", "PixelMap"},
+    "agents/island_classification.py#numbered_page": {"mark_target", "pack", "encode_image"},
     "agents/island_classification.py#send": {"decode", "summarize_detection_provider_call"},
     "agents/island_inventory.py#validate": {"graphic_refs", "contain"},
     "agents/ocr_comparison.py#OCRComparison": {
@@ -383,7 +386,7 @@ def verify(current, previous=None, read=component, *, publishing=False):
     if status not in {"candidate", "release"} or publishing and status != "release":
         errors.append("Only a release manifest can be published")
     if (
-        current.get("detection") != "16.4"
+        current.get("detection") != "16.5"
         or current.get("count") != len(blocks)
         or set(blocks) != INVENTORY
     ):
