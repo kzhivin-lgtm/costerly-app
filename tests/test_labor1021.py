@@ -6,6 +6,7 @@ import runpy
 import pytest
 
 from agents import document_scale
+from tools.staging import server_environment
 from agents.anthropic_adapter import extract_detection_document_dimension_unit_profile
 from use_cases.labor9 import drawing_evidence as de, general_resolution, lab, runtime92
 from use_cases.labor9.source_requirements import tray_specification
@@ -13,8 +14,16 @@ from use_cases.labor9.labor91 import expectations, composition
 
 
 def test_staging_selects_existing_discovery_and_new_units(monkeypatch):
-    monkeypatch.setenv("COSTERLY_DETECTION_VERSION", "16.3")
+    project = "a" * 20
+    profile, _ = server_environment(dict(
+        RAILWAY_ENVIRONMENT_NAME="qa", RAILWAY_GIT_BRANCH="staging",
+        RAILWAY_GIT_COMMIT_SHA="a" * 40, QA_SUPABASE_PROJECT_REF=project,
+        QA_SUPABASE_URL=f"https://{project}.supabase.co",
+        QA_SUPABASE_SERVICE_ROLE_KEY="test-secret", QA_SUPABASE_ANON_KEY="test-anon",
+    ))
+    monkeypatch.setenv("COSTERLY_DETECTION_VERSION", profile["COSTERLY_DETECTION_VERSION"])
     flags = runpy.run_path(str(Path("agents/detection_version.py")))
+    assert flags["STAGED_MEMBERSHIP"]
     assert flags["DETECTION_1117"] and flags["JOINT_MEMBERSHIP"]
     assert document_scale.printed_reading("2 470", document_scale.BASE) == ("2470", "")
     assert document_scale.printed_reading("35 ס״מ", document_scale.BASE) == ("35", "cm")
